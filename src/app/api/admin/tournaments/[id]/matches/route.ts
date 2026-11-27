@@ -7,7 +7,7 @@ import { getManagedLeague, getManagedTournamentCategory } from "@/lib/supabase/t
 
 export const dynamic = "force-dynamic";
 
-// Pakai daftar kategori bersama supaya semua kategori liga IKA17 diterima
+// Pakai daftar kategori bersama supaya semua kategori liga diterima
 // saat admin membuat match.
 const CATEGORIES: MatchCategory[] = VALID_CATEGORIES;
 
@@ -78,7 +78,7 @@ export async function POST(
   const title =
     typeof payload.title === "string" && payload.title.trim()
       ? payload.title.trim()
-      : "Pertandingan Liga Tennis IKA17";
+      : "Pertandingan Liga Tennis Season 1 Makassar";
 
   if (!matchDate || !startTime || !courtName) {
     return NextResponse.json(

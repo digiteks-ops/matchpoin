@@ -18,7 +18,7 @@ const routeSource = await readFile(
 
 const openLeague = {
   category: "mens_singles",
-  name: "Liga Tennis IKA17 — Single Man",
+  name: "Liga Tennis Season 1 Makassar — Single Man",
   status: "registration_open",
   max_participants: 24,
   registration_deadline: "2099-12-31",

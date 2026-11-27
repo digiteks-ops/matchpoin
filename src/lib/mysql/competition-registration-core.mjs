@@ -1,10 +1,10 @@
-import { IKA17_CATEGORIES } from "../tournaments/ika17-core.mjs";
+import { LEAGUE_CATEGORIES } from "../tournaments/league-core.mjs";
 
 const MAX_ID_LENGTH = 36;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
-/** Kategori yang benar-benar dibuka sebagai liga (sumber: ika17-core.mjs). */
-const LEAGUE_CATEGORIES = new Set(IKA17_CATEGORIES.map((entry) => entry.id));
+/** Kategori yang benar-benar dibuka sebagai liga (sumber: league-core.mjs). */
+const LEAGUE_CATEGORY_IDS = new Set(LEAGUE_CATEGORIES.map((entry) => entry.id));
 
 /** Nomor WhatsApp Indonesia setelah dinormalkan ke awalan 62. */
 const WA_PATTERN = /^62(8[1-9][0-9]{6,11})$/;
@@ -34,8 +34,8 @@ export function normalizeId(value) {
 }
 
 /**
- * League identifiers are stored in `tournaments.id` (CHAR(36)). The seeded
- * IKA 17 leagues use slug identifiers such as `ika17-mens-singles`, so a UUID
+ * League identifiers are stored in `tournaments.id` (CHAR(36)). Legacy seeded
+ * leagues use slug identifiers such as `league-q1-2027-mens-singles`, so a UUID
  * check would reject valid leagues. Accept any non-empty identifier that fits
  * the column and has a safe character set; existence is verified in MySQL.
  */
@@ -144,9 +144,9 @@ export function evaluateLeagueRegistration(input) {
   const category = tournament.category || inferCategory(tournament.name || "");
   const doubles = isDoubles(category);
 
-  // Double Mix sudah dihapus dari liga IKA17. Tolak juga baris liga lama yang
-  // masih menyimpan kategori tersebut.
-  if (!LEAGUE_CATEGORIES.has(category)) {
+  // Double Mix bukan kategori liga. Tolak juga baris liga lama yang masih
+  // menyimpan kategori tersebut.
+  if (!LEAGUE_CATEGORY_IDS.has(category)) {
     return { ok: false, message: "Kategori liga tidak valid." };
   }
 

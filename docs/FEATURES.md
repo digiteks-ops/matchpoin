@@ -26,13 +26,13 @@ Status legend: **PASS** = verified by build/unit test; **MANUAL** = requires liv
 | 18 | Rating engine (MPR) | services | PASS | Start 1000, K=80 (+40/-40 balanced), 2-match calibration, tiers 0-1099 / 1100-1599 / 1600-1999 / 2000+; `test:rating` |
 | 19 | Match history + stats | `/api/profile/history` | PASS | `getPlayerStats` |
 | 20 | Dashboard | `/dashboard` | PASS | Profile, rating, upcoming, invites |
-| 21 | Tournament/league registration | `/tournaments`, `/league`, `/api/tournaments/register` | PASS | IKA17 3 categories (Single Man, Double Man, Double Woman), no level selection, no quota cap, pending/accepted/rejected, gender and partner rules |
+| 21 | Tournament/league registration | `/tournaments`, `/league`, `/api/tournaments/register` | PASS | Liga Tennis Season 1 Makassar dengan 3 kategori (Single Man, Double Man, Double Woman), no level selection, no quota cap, pending/accepted/rejected, gender and partner rules |
 | 22 | League overview/standings | `/league`, `/api/leagues/[category]` | PASS | Supabase reads; class (Beginner < 1100 MPR, Intermediate >= 1100) derived from match results, doubles use team average MPR |
 | 23 | Admin dashboard | `/admin` | PASS | Supabase counts + audit log |
 | 24 | Admin settings (users/players/matches/tournaments) | `/admin/settings` | PASS | Supabase reads |
 | 25 | Admin registration approvals | `/admin/tournaments`, `/api/admin/*` | PASS | Admin/super_admin guard, atomic RPC, quota enforcement + audit |
-| 25a | IKA17 league admin | `/admin/tournaments/[id]` | PASS | Category tabs, accept/reject, quota, edit dates, create/cancel matches |
-| 25b | Admin seed + IKA17 seed | `npm run db:seed-admin` | PASS | `ADMIN_EMAIL`/`ADMIN_PASSWORD` from env; Supabase Auth hashes the password |
+| 25a | Liga Tennis Season 1 Makassar admin | `/admin/tournaments/[id]` | PASS | Category tabs, accept/reject, quota, edit dates, create/cancel matches |
+| 25b | Admin seed + liga seed | `npm run db:seed-admin` | PASS | `ADMIN_EMAIL`/`ADMIN_PASSWORD` from env; Supabase Auth hashes the password |
 | 26 | RBAC (player/admin/super_admin) | `src/lib/supabase/rbac-service.ts` | PASS | RPCs mirror MySQL rules; last Super Admin protected |
 | 27 | Notifications (list/read + realtime broadcast) | `/notifications`, `/api/notifications*` | PASS | Supabase table + Realtime broadcast |
 | 28 | RLS isolation | all tables | MANUAL | Policies in 00001–00013, rewritten chat policies in 00015, registration RLS in 00017; verify on deployed DB |

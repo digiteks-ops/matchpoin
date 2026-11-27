@@ -3,19 +3,18 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
-  IKA17_CATEGORIES,
-  IKA17_CLASSES,
-  IKA17_ELIGIBILITY_STATEMENT,
-  IKA17_INTERMEDIATE_MIN_RATING,
-  IKA17_MAIN_EVENT_SLOTS,
-  IKA17_MIN_MATCHES,
-  IKA17_QUOTA,
-  ika17Category,
-  ika17ClassLabel,
-  ika17ClassOfRating,
-  ika17EligibilityStatement,
-  ika17TeamRating,
-} from "../../src/lib/tournaments/ika17-core.mjs";
+  LEAGUE_CATEGORIES,
+  LEAGUE_CLASSES,
+  LEAGUE_ELIGIBILITY_STATEMENT,
+  LEAGUE_INTERMEDIATE_MIN_RATING,
+  LEAGUE_MAIN_EVENT_SLOTS,
+  LEAGUE_QUOTA,
+  leagueCategory,
+  leagueClassLabel,
+  leagueClassOfRating,
+  leagueEligibilityStatement,
+  leagueTeamRating,
+} from "../../src/lib/tournaments/league-core.mjs";
 import {
   evaluateLeagueRegistration,
   inferCategory,
@@ -34,7 +33,7 @@ const USER = "11111111-1111-4111-8111-111111111111";
 const PARTNER = "22222222-2222-4222-8222-222222222222";
 
 const league = (category) => ({
-  name: "Liga Tennis IKA17",
+  name: "Liga Tennis Season 1 Makassar",
   category,
   status: "registration_open",
   max_participants: 24,
@@ -56,23 +55,23 @@ const evaluate = (category, overrides = {}) =>
 
 test("kategori turnamen tepat tiga: Single Man, Double Man, Double Woman", () => {
   assert.deepEqual(
-    IKA17_CATEGORIES.map((entry) => entry.label),
+    LEAGUE_CATEGORIES.map((entry) => entry.label),
     ["Single Man", "Double Man", "Double Woman"]
   );
   assert.deepEqual(
-    IKA17_CATEGORIES.map((entry) => entry.id),
+    LEAGUE_CATEGORIES.map((entry) => entry.id),
     ["mens_singles", "mens_doubles", "womens_doubles"]
   );
 
   // Kategori lama (level, tunggal putri, dan Double Mix) sudah tidak ada.
-  assert.equal(ika17Category("womens_doubles_intermediate"), null);
-  assert.equal(IKA17_CATEGORIES.some((entry) => entry.id === "womens_singles"), false);
-  assert.equal(ika17Category("womens_singles"), null);
-  assert.equal(ika17Category("mixed_doubles"), null);
+  assert.equal(leagueCategory("womens_doubles_intermediate"), null);
+  assert.equal(LEAGUE_CATEGORIES.some((entry) => entry.id === "womens_singles"), false);
+  assert.equal(leagueCategory("womens_singles"), null);
+  assert.equal(leagueCategory("mixed_doubles"), null);
 });
 
 test("setiap kategori punya aturan gender dan status ganda yang jelas", () => {
-  const byId = new Map(IKA17_CATEGORIES.map((entry) => [entry.id, entry]));
+  const byId = new Map(LEAGUE_CATEGORIES.map((entry) => [entry.id, entry]));
   assert.equal(byId.get("mens_singles").doubles, false);
   assert.equal(byId.get("mens_singles").genderRule, "male");
   assert.equal(byId.get("mens_doubles").doubles, true);
@@ -80,15 +79,14 @@ test("setiap kategori punya aturan gender dan status ganda yang jelas", () => {
   assert.equal(byId.has("mixed_doubles"), false);
 });
 
-test("tanpa batas kuota; minimal 17 pertandingan untuk semua kategori", () => {
+test("tanpa batas kuota; 8 besar setiap kategori lolos ke Main Event", () => {
   // Kuota peserta dihapus: null menandakan "tanpa batas".
-  assert.equal(IKA17_QUOTA, null);
-  assert.equal(IKA17_MIN_MATCHES, 17);
-  assert.equal(IKA17_MAIN_EVENT_SLOTS, 8);
+  assert.equal(LEAGUE_QUOTA, null);
+  assert.equal(LEAGUE_MAIN_EVENT_SLOTS, 8);
 });
 
 test("pendaftaran tidak lagi membutuhkan pilihan level", () => {
-  for (const category of IKA17_CATEGORIES.map((entry) => entry.id)) {
+  for (const category of LEAGUE_CATEGORIES.map((entry) => entry.id)) {
     assert.equal(evaluate(category).ok, true, category);
   }
 
@@ -98,33 +96,33 @@ test("pendaftaran tidak lagi membutuhkan pilihan level", () => {
 });
 
 test("kelas liga dibentuk dari MPR: beginner < 1100, intermediate >= 1100", () => {
-  assert.deepEqual(IKA17_CLASSES, ["beginner", "intermediate"]);
-  assert.equal(IKA17_INTERMEDIATE_MIN_RATING, 1100);
+  assert.deepEqual(LEAGUE_CLASSES, ["beginner", "intermediate"]);
+  assert.equal(LEAGUE_INTERMEDIATE_MIN_RATING, 1100);
 
-  assert.equal(ika17ClassOfRating(0), "beginner");
-  assert.equal(ika17ClassOfRating(1000), "beginner");
-  assert.equal(ika17ClassOfRating(1099), "beginner");
-  assert.equal(ika17ClassOfRating(1100), "intermediate");
-  assert.equal(ika17ClassOfRating(2500), "intermediate");
-  assert.equal(ika17ClassLabel(1500), "Intermediate");
+  assert.equal(leagueClassOfRating(0), "beginner");
+  assert.equal(leagueClassOfRating(1000), "beginner");
+  assert.equal(leagueClassOfRating(1099), "beginner");
+  assert.equal(leagueClassOfRating(1100), "intermediate");
+  assert.equal(leagueClassOfRating(2500), "intermediate");
+  assert.equal(leagueClassLabel(1500), "Intermediate");
   // Nilai kosong/rusak tidak menyembunyikan peserta.
-  assert.equal(ika17ClassOfRating(null), "beginner");
-  assert.equal(ika17ClassOfRating(Number.NaN), "beginner");
+  assert.equal(leagueClassOfRating(null), "beginner");
+  assert.equal(leagueClassOfRating(Number.NaN), "beginner");
 });
 
 test("MPR tim ganda memakai rata-rata kedua pemain", () => {
-  assert.equal(ika17TeamRating([1000]), 1000);
-  assert.equal(ika17TeamRating([1000, 1200]), 1100);
-  assert.equal(ika17TeamRating([900, 1100, 1300]), 1100);
-  assert.equal(ika17TeamRating([]), null);
-  assert.equal(ika17TeamRating([null, undefined]), null);
+  assert.equal(leagueTeamRating([1000]), 1000);
+  assert.equal(leagueTeamRating([1000, 1200]), 1100);
+  assert.equal(leagueTeamRating([900, 1100, 1300]), 1100);
+  assert.equal(leagueTeamRating([]), null);
+  assert.equal(leagueTeamRating([null, undefined]), null);
   // Satu pemain tanpa rating tidak membuat tim kehilangan kelas.
-  assert.equal(ika17TeamRating([1400, null]), 1400);
+  assert.equal(leagueTeamRating([1400, null]), 1400);
 });
 
 test("setiap kategori tetap mensyaratkan pernyataan PORDA/PORPROV/PON", () => {
-  assert.match(IKA17_ELIGIBILITY_STATEMENT, /PORDA, PORPROV, atau PON/);
-  assert.equal(ika17EligibilityStatement(), IKA17_ELIGIBILITY_STATEMENT);
+  assert.match(LEAGUE_ELIGIBILITY_STATEMENT, /PORDA, PORPROV, atau PON/);
+  assert.equal(leagueEligibilityStatement(), LEAGUE_ELIGIBILITY_STATEMENT);
   assert.deepEqual(evaluate("mens_singles", { eligibilityConfirmed: false }), {
     ok: false,
     message: "Konfirmasi bahwa Anda belum pernah mengikuti PORDA, PORPROV, atau PON.",
@@ -181,26 +179,27 @@ test("form pendaftaran tidak lagi menampilkan pilihan level", () => {
   ]) {
     assert.doesNotMatch(source, /Pengalaman Bermain/, name);
     assert.doesNotMatch(source, /TOURNAMENT_LEVEL_LABELS/, name);
-    assert.doesNotMatch(source, /ika17AllowedLevels/, name);
+    assert.doesNotMatch(source, /leagueAllowedLevels/, name);
   }
 });
 
-test("leaderboard memakai kelas beginner/intermediate dan 8 besar per kelas", () => {
-  assert.match(leaderboard, /ika17ClassOfRating/);
-  assert.match(leaderboard, /IKA17_CLASSES/);
-  assert.match(leaderboard, /IKA17_MAIN_EVENT_SLOTS/);
+test("leaderboard memakai 8 besar per kategori, bukan per kelas", () => {
+  assert.match(leaderboard, /leagueClassOfRating/);
+  assert.doesNotMatch(leaderboard, /LEAGUE_CLASSES/);
+  assert.match(leaderboard, /LEAGUE_MAIN_EVENT_SLOTS/);
+  assert.match(leaderboard, /\.slice\(0, LEAGUE_MAIN_EVENT_SLOTS\)/);
   assert.doesNotMatch(leaderboard, /"advanced"/);
   assert.doesNotMatch(leaderboard, /"expert"/);
 });
 
 test("klasemen menghitung MPR tim (rata-rata) dan kelas dari rating", () => {
-  assert.match(standingsService, /ika17TeamRating/);
-  assert.match(standingsService, /ika17ClassOfRating\(teamRating\)/);
+  assert.match(standingsService, /leagueTeamRating/);
+  assert.match(standingsService, /leagueClassOfRating\(teamRating\)/);
 });
 
 test("tidak ada lagi salinan yang menyebut level liga beginner–intermediate", async () => {
   const files = [
-    "src/lib/tournaments/ika17-core.mjs",
+    "src/lib/tournaments/league-core.mjs",
     "src/lib/mysql/competition-registration-core.mjs",
     "src/lib/matches/constants.ts",
     "src/lib/services/match-history-service.ts",

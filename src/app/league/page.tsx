@@ -9,14 +9,13 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Clock, Trophy, Users, CheckCircle2, AlertCircle, Loader2, MapPin, ListChecks } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import {
-  IKA17_CATEGORIES,
-  IKA17_ELIGIBILITY_STATEMENT,
-  IKA17_CLASS_LABELS,
-  IKA17_INTERMEDIATE_MIN_RATING,
-  ika17Category,
-  IKA17_REGISTRATION_OPEN,
-  IKA17_REGISTRATION_DEADLINE,
-} from "@/lib/tournaments/ika17";
+  LEAGUE_CATEGORIES,
+  LEAGUE_ELIGIBILITY_STATEMENT,
+  LEAGUE_NAME,
+  leagueCategory,
+  LEAGUE_REGISTRATION_OPEN,
+  LEAGUE_REGISTRATION_DEADLINE,
+} from "@/lib/tournaments/league";
 import { isValidWhatsapp } from "@/lib/mysql/competition-registration-core.mjs";
 import { LEAGUE_WHATSAPP_GROUP_URL } from "@/lib/notifications/whatsapp-core.mjs";
 import { formatIndonesianDate } from "@/lib/utils";
@@ -91,10 +90,10 @@ interface LeagueOverviewPayload {
   }>;
 }
 
-// Satu sumber kategori: lihat src/lib/tournaments/ika17-core.mjs. Daftar lokal
+// Satu sumber kategori: lihat src/lib/tournaments/league-core.mjs. Daftar lokal
 // sebelumnya masih memuat `womens_singles` dan tidak punya level/gender,
 // sehingga pendaftaran kategori baru ikut gagal.
-const CATEGORIES = IKA17_CATEGORIES;
+const CATEGORIES = LEAGUE_CATEGORIES;
 
 interface PartnerOption {
   id: string;
@@ -104,9 +103,9 @@ interface PartnerOption {
 
 type RegStep = 1 | 2 | 3;
 
-// Sumber tunggal: src/lib/tournaments/ika17-core.mjs.
-const REG_OPEN = IKA17_REGISTRATION_OPEN;
-const REG_CLOSE = IKA17_REGISTRATION_DEADLINE;
+// Sumber tunggal: src/lib/tournaments/league-core.mjs.
+const REG_OPEN = LEAGUE_REGISTRATION_OPEN;
+const REG_CLOSE = LEAGUE_REGISTRATION_DEADLINE;
 
 function todayJakarta(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -400,7 +399,7 @@ export default function LeaguePage() {
       setRegAlready(Boolean(uid) && activeEntries.some((e) => e.user_id === uid));
 
       // Kategori ganda: muat calon partner sejenis (campuran: lawan jenis).
-      const definition = ika17Category(cat);
+      const definition = leagueCategory(cat);
       if (definition?.doubles && uid) {
         setRegPartnersLoading(true);
         try {
@@ -451,7 +450,7 @@ export default function LeaguePage() {
         setRegError("Anda sudah terdaftar di kategori liga ini.");
         return;
       }
-      const definition = ika17Category(regCategory);
+      const definition = leagueCategory(regCategory);
       if (definition?.doubles && !regPartnerId) {
         setRegError("Pilih partner untuk kategori ganda.");
         return;
@@ -572,11 +571,12 @@ export default function LeaguePage() {
               <Trophy className="w-3.5 h-3.5 text-matchpoin-tennis" />
               <span>{league?.season || "Season 1 League"}</span>
             </div>
-            <h1 className="text-3xl font-extrabold font-heading text-slate-900 tracking-tight">Liga Season 1 MATCHPOIN</h1>
+            <h1 className="text-3xl font-extrabold font-heading text-slate-900 tracking-tight">{LEAGUE_NAME}</h1>
             <p className="text-slate-600 text-xs sm:text-sm max-w-xl leading-relaxed">
               Daftar per kategori (Single Man, Double Man, Double Woman), lihat peserta
-              &amp; klasemen. Pendaftaran: 1–31 Desember 2026 (WITA). Kelas Beginner/Intermediate
-              dibentuk otomatis dari hasil pertandingan. Peringkat ditentukan berdasarkan MatchPoin Rating (MPR).
+              &amp; klasemen. Pendaftaran: 1–31 Desember 2026 (WITA). Turnamen adalah main event
+              dari pertandingan kualifikasi yang dicatat Host Komunitas; 8 besar setiap kategori
+              lolos ke Main Event.
             </p>
             <Badge variant={regPeriodOpen ? "outline" : "secondary"} className={regPeriodOpen ? "border-emerald-200 text-emerald-700 bg-emerald-50 w-fit" : "w-fit"}>
               Status Pendaftaran: {regPeriodOpen ? "OPEN" : regClosed ? "CLOSED" : `Dibuka ${formatLeagueDate(REG_OPEN)}`}
@@ -596,7 +596,7 @@ export default function LeaguePage() {
                   : `Pendaftaran dibuka ${formatLeagueDate(REG_OPEN)}`
               }
             >
-              Daftar Season 1 League
+              Daftar Liga
             </Button>
             <div className="bg-white border border-slate-200 rounded-xl p-3 text-center">
               <Clock className="w-5 h-5 text-matchpoin-navy mb-1 mx-auto" />
@@ -670,7 +670,7 @@ export default function LeaguePage() {
                         <div><span className="text-slate-500">Pendaftar saat ini:</span> <strong>{regParticipantsCount}</strong></div>
                       </div>
 
-                      {ika17Category(regCategory)?.doubles && (
+                      {leagueCategory(regCategory)?.doubles && (
                         <div className="space-y-1">
                           <label htmlFor="regPartner" className="font-semibold text-slate-700">Partner</label>
                           <select
@@ -699,13 +699,11 @@ export default function LeaguePage() {
                       )}
 
                       <div className="rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600">
-                        <span className="font-semibold text-slate-700">Kelas liga otomatis</span>
+                        <span className="font-semibold text-slate-700">Kualifikasi lewat Host Komunitas</span>
                         <p className="mt-0.5">
-                          Tidak ada pilihan level saat mendaftar. Hasil pertandingan menentukan
-                          kelas Anda: {IKA17_CLASS_LABELS.beginner} (MPR di bawah{" "}
-                          {IKA17_INTERMEDIATE_MIN_RATING}) atau {IKA17_CLASS_LABELS.intermediate}{" "}
-                          (MPR {IKA17_INTERMEDIATE_MIN_RATING} ke atas). Tim ganda memakai
-                          rata-rata MPR kedua pemain.
+                          Tidak ada pilihan level saat mendaftar. Setelah terdaftar, hasil
+                          pertandingan yang dicatat Host Komunitas pada kategori ini masuk ke
+                          klasemen kualifikasi. 8 besar setiap kategori lolos ke Main Event.
                         </p>
                       </div>
 
@@ -737,13 +735,13 @@ export default function LeaguePage() {
                           onChange={(e) => setRegEligibility(e.target.checked)}
                           className="mt-0.5 h-4 w-4 shrink-0 rounded border-rose-300 text-rose-600"
                         />
-                        <span>Saya menyatakan {IKA17_ELIGIBILITY_STATEMENT}</span>
+                        <span>Saya menyatakan {LEAGUE_ELIGIBILITY_STATEMENT}</span>
                       </label>
 
                       <p className="text-slate-500">Pastikan data profil benar. Satu pemain hanya dapat terdaftar 1x per kategori liga, tetapi boleh mengikuti kategori lain.</p>
                       <div className="flex justify-between gap-2">
                         <Button variant="outline" size="sm" onClick={() => setRegStep(1)} disabled={regLoading}>Kembali</Button>
-                        <Button variant="tennis" size="sm" className="text-matchpoin-navy font-bold" onClick={confirmRegistration} disabled={regLoading || !currentUser || regAlready || !regLeague || (ika17Category(regCategory)?.doubles && !regPartnerId) || !isValidWhatsapp(regWhatsapp) || !regEligibility}>
+                        <Button variant="tennis" size="sm" className="text-matchpoin-navy font-bold" onClick={confirmRegistration} disabled={regLoading || !currentUser || regAlready || !regLeague || (leagueCategory(regCategory)?.doubles && !regPartnerId) || !isValidWhatsapp(regWhatsapp) || !regEligibility}>
                           {regLoading ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />Mendaftarkan...</> : "Konfirmasi Pendaftaran"}
                         </Button>
                       </div>

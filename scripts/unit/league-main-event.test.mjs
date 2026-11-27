@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import {
-  IKA17_MAIN_EVENT_SLOTS,
-  IKA17_MIN_MATCHES,
-} from "../../src/lib/tournaments/ika17-core.mjs";
+import { LEAGUE_MAIN_EVENT_SLOTS } from "../../src/lib/tournaments/league-core.mjs";
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
@@ -14,21 +11,20 @@ const tournamentsPage = await read("src/app/tournaments/page.tsx");
 const matchService = await read("src/lib/services/match-service.ts");
 const migration = await read("supabase/migrations/00045_remove_mixed_doubles_league.sql");
 
-test("main event takes the top 8 of each class in every category", () => {
-  assert.equal(IKA17_MAIN_EVENT_SLOTS, 8);
-  assert.match(leaderboard, /IKA17_MAIN_EVENT_SLOTS/);
-  assert.match(leaderboard, /\.slice\(0, IKA17_MAIN_EVENT_SLOTS\)/);
-  // Delapan besar dihitung per kelas (beginner & intermediate), bukan gabungan.
-  assert.match(leaderboard, /for \(const klass of IKA17_CLASSES\)/);
+test("main event takes the top 8 of every category", () => {
+  assert.equal(LEAGUE_MAIN_EVENT_SLOTS, 8);
+  assert.match(leaderboard, /LEAGUE_MAIN_EVENT_SLOTS/);
+  assert.match(leaderboard, /\.slice\(0, LEAGUE_MAIN_EVENT_SLOTS\)/);
+  // Delapan besar dihitung per kategori, bukan per kelas.
+  assert.doesNotMatch(leaderboard, /for \(const klass of LEAGUE_CLASSES\)/);
   // Juara 1 & 2 per level sudah tidak dipakai lagi.
   assert.doesNotMatch(leaderboard, /Juara \$\{index \+ 1\}/);
-  // Syarat pertandingan tetap berlaku.
-  assert.match(leaderboard, /row\.matchesPlayed >= IKA17_MIN_MATCHES/);
-  assert.equal(IKA17_MIN_MATCHES, 17);
+  // Tidak ada lagi syarat minimal 17 pertandingan.
+  assert.doesNotMatch(leaderboard, /matchesPlayed >=/);
 });
 
 test("the league rules text is the corrected one", () => {
-  assert.match(tournamentsPage, /IKA17_MAIN_EVENT_SLOTS/);
+  assert.match(tournamentsPage, /LEAGUE_MAIN_EVENT_SLOTS/);
   // Kalimat yang diminta dihapus tidak boleh muncul lagi.
   assert.doesNotMatch(tournamentsPage, /Kuota dihitung dari pendaftar berstatus diterima/);
   assert.doesNotMatch(tournamentsPage, /Pendaftaran masuk sebagai pending dan harus disetujui admin/);
@@ -105,10 +101,10 @@ test("registration opens 1 December 2026 everywhere, not just on /league", async
   assert.equal(formatRegistrationOpen("2026-12-01"), "1 Desember 2026");
 
   // Tanggal buka dibaca dari satu sumber di seluruh aplikasi.
-  const { IKA17_REGISTRATION_OPEN } = await import("../../src/lib/tournaments/ika17-core.mjs");
-  assert.equal(IKA17_REGISTRATION_OPEN, "2026-12-01");
+  const { LEAGUE_REGISTRATION_OPEN } = await import("../../src/lib/tournaments/league-core.mjs");
+  assert.equal(LEAGUE_REGISTRATION_OPEN, "2026-12-01");
   const leaguePage = await read("src/app/league/page.tsx");
-  assert.match(leaguePage, /REG_OPEN = IKA17_REGISTRATION_OPEN/);
+  assert.match(leaguePage, /REG_OPEN = LEAGUE_REGISTRATION_OPEN/);
   // RPC juga memeriksa tanggal buka.
   assert.match(migration, /registration_open_at AT TIME ZONE 'Asia\/Makassar'/);
 });

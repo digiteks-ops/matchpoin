@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AlertCircle, Loader2, UserCheck, Users } from "lucide-react";
-import { IKA17_CATEGORIES } from "@/lib/tournaments/ika17";
+import { LEAGUE_CATEGORIES } from "@/lib/tournaments/league";
 import { formatIndonesianDate } from "@/lib/utils";
 
 interface Participant {
@@ -46,7 +46,7 @@ function groupEntries(participants: Participant[]): AcceptedEntry[] {
 }
 
 export function TournamentParticipants() {
-  const [category, setCategory] = useState(IKA17_CATEGORIES[0]?.id ?? "mens_singles");
+  const [category, setCategory] = useState(LEAGUE_CATEGORIES[0]?.id ?? "mens_singles");
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -96,10 +96,11 @@ export function TournamentParticipants() {
           <div>
             <CardTitle className="flex items-center gap-2 text-lg">
               <UserCheck className="h-5 w-5 text-emerald-600" />
-              Peserta Diterima
+              Peserta Terdaftar
             </CardTitle>
             <CardDescription className="mt-1 text-xs">
-              Daftar pemain/tim yang sudah disetujui admin. Terbuka untuk semua pemain.
+              Pemain/tim yang sudah disetujui admin untuk mengikuti kualifikasi. Terbuka untuk
+              semua pemain.
             </CardDescription>
           </div>
           <Badge variant="success" className="text-[10px] font-semibold">
@@ -109,7 +110,7 @@ export function TournamentParticipants() {
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-1.5">
-          {IKA17_CATEGORIES.map((entry) => (
+          {LEAGUE_CATEGORIES.map((entry) => (
             <Button
               key={entry.id}
               type="button"

@@ -11,7 +11,7 @@ import { VALID_CATEGORIES } from '@/lib/matches/constants';
 export const dynamic = 'force-dynamic';
 
 // Gunakan daftar kategori bersama (src/lib/matches/constants.ts) agar semua
-// kategori liga IKA17 diterima di sini.
+// kategori liga diterima di sini.
 const CATEGORIES = VALID_CATEGORIES;
 const UMPIRES = ['dengan_wasit', 'tanpa_wasit'];
 

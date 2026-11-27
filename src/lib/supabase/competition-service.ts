@@ -1,7 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { ika17ClassOfRating, ika17TeamRating } from "@/lib/tournaments/ika17-core.mjs";
+import { leagueClassOfRating, leagueTeamRating } from "@/lib/tournaments/league-core.mjs";
+import { buildQualificationStandings } from "@/lib/tournaments/qualification-core.mjs";
 
 export interface TournamentListItem {
   id: string;
@@ -249,7 +250,7 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
   if (error) throw new Error(`Gagal memuat liga: ${error.message}`);
   if (!league) return { league: null, participants: [], standings: [] };
 
-  const [{ data: entries, error: entryError }, { data: standings, error: standingError }] =
+  const [{ data: entries, error: entryError }, { data: qualificationMatches, error: matchError }] =
     await Promise.all([
       data
         .from("tournament_participants")
@@ -257,14 +258,18 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
         .eq("tournament_id", league.id)
         .in("status", ["accepted", "confirmed"])
         .order("joined_at", { ascending: true }),
-      supabase
-        .from("league_standings")
-        .select("entry_id, position, played, won, lost, games_won, games_lost, game_diff, points, needs_tiebreak")
-        .eq("tournament_id", league.id)
-        .order("position", { ascending: true }),
+      // Kualifikasi memakai pertandingan yang dicatat Host Komunitas, bukan
+      // pertandingan liga biasa. Hasil yang belum dikonfirmasi tidak dihitung.
+      data
+        .from("matches")
+        .select(
+          "id, metadata, match_results(team1_score, team2_score, winner_team, status), match_participants(user_id, team, left_at)"
+        )
+        .not("community_id", "is", null)
+        .limit(20000),
     ]);
   if (entryError) throw new Error(`Gagal memuat peserta liga: ${entryError.message}`);
-  if (standingError) throw new Error(`Gagal memuat klasemen: ${standingError.message}`);
+  if (matchError) throw new Error(`Gagal memuat pertandingan kualifikasi: ${matchError.message}`);
 
   const userIds = Array.from(new Set((entries ?? []).map((entry) => entry.user_id)));
   const { data: players } = userIds.length
@@ -289,17 +294,21 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
     ])
   );
 
+  const entryKey = (entry: { entry_id: string | null; user_id: string }) =>
+    entry.entry_id ?? entry.user_id;
+
   const byEntry = new Map<string, Array<{ user_id: string; joined_at: string | null }>>();
   for (const entry of entries ?? []) {
-    const list = byEntry.get(entry.entry_id) ?? [];
+    const key = entryKey(entry);
+    const list = byEntry.get(key) ?? [];
     list.push({ user_id: entry.user_id, joined_at: entry.joined_at });
-    byEntry.set(entry.entry_id, list);
+    byEntry.set(key, list);
   }
 
   const participants = (entries ?? []).map((entry) => {
     const player = playerById.get(entry.user_id);
     return {
-      entryId: entry.entry_id ?? entry.user_id,
+      entryId: entryKey(entry),
       userId: entry.user_id,
       name: player?.display_name || player?.full_name || "Pemain MATCHPOIN",
       avatarUrl: player?.avatar_url ?? null,
@@ -332,7 +341,7 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
       .join(" & ");
     // Kelas liga tidak dipilih pemain: ditentukan dari MPR hasil pertandingan.
     // Tim ganda memakai rata-rata MPR kedua pemain.
-    const teamRating = ika17TeamRating(
+    const teamRating = leagueTeamRating(
       entryPlayers.map((entry) => playerById.get(entry.user_id)?.current_rating ?? null)
     );
     return {
@@ -350,12 +359,21 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
       gameDiff: Number(values?.game_diff ?? 0),
       rank: Number(values?.position && values.position > 0 ? values.position : fallbackRank),
       needsTiebreak: Boolean(values?.needs_tiebreak),
-      level: ika17ClassOfRating(teamRating),
+      level: leagueClassOfRating(teamRating),
       rating: teamRating,
     };
   };
 
-  const standingRows = standings ?? [];
+  const qualification = buildQualificationStandings({
+    category,
+    doubles: category.includes("doubles"),
+    entries: (entries ?? []).map((entry) => ({
+      entryId: entryKey(entry),
+      userId: entry.user_id,
+    })),
+    matches: qualificationMatches ?? [],
+  });
+
   return {
     league: {
       id: league.id,
@@ -368,10 +386,23 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
       max_participants: league.max_participants,
     },
     participants,
-    standings:
-      standingRows.length > 0
-        ? standingRows.map((row, index) => mapStanding(row.entry_id, row, index + 1))
-        : Array.from(byEntry.keys()).map((entryId, index) => mapStanding(entryId, undefined, index + 1)),
+    standings: qualification.map((row) =>
+      mapStanding(
+        row.entryId,
+        {
+          position: row.rank,
+          played: row.played,
+          won: row.wins,
+          lost: row.losses,
+          games_won: row.gamesFor,
+          games_lost: row.gamesAgainst,
+          game_diff: row.gameDiff,
+          points: 0,
+          needs_tiebreak: false,
+        },
+        row.rank
+      )
+    ),
   };
 }
 

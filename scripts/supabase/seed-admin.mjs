@@ -1,5 +1,6 @@
 /**
- * Seeds the MATCHPOIN admin account and the Liga Tennis IKA17 categories.
+ * Seeds the MATCHPOIN admin account and the Liga Tennis Season 1 Makassar
+ * categories.
  *
  * Credentials come from the environment, never from source:
  *   ADMIN_EMAIL=matchpoin.id@gmail.com
@@ -12,7 +13,18 @@
 import { existsSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import WebSocket from "ws";
-import { IKA17_CATEGORIES, IKA17_QUOTA } from "../../src/lib/tournaments/ika17-core.mjs";
+import {
+  LEAGUE_CATEGORIES,
+  LEAGUE_END_DATE,
+  LEAGUE_KEY,
+  LEAGUE_MAIN_EVENT_END,
+  LEAGUE_MAIN_EVENT_START,
+  LEAGUE_NAME,
+  LEAGUE_QUOTA,
+  LEAGUE_REGISTRATION_DEADLINE,
+  LEAGUE_SEASON,
+  LEAGUE_START_DATE,
+} from "../../src/lib/tournaments/league-core.mjs";
 
 // Node 20 has no native WebSocket; provide one for Supabase Realtime init.
 if (!globalThis.WebSocket) globalThis.WebSocket = WebSocket;
@@ -40,19 +52,19 @@ const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
 });
 
 const LEAGUE = {
-  key: "ika17-2027",
-  name: "Liga Tennis IKA17",
-  season: "Musim 1 2027",
-  start: "2027-01-01",
-  end: "2027-03-31",
-  mainEventStart: "2027-04-03",
-  mainEventEnd: "2027-04-04",
-  registrationDeadline: "2026-12-31",
-  quota: IKA17_QUOTA,
+  key: LEAGUE_KEY,
+  name: LEAGUE_NAME,
+  season: LEAGUE_SEASON,
+  start: LEAGUE_START_DATE,
+  end: LEAGUE_END_DATE,
+  mainEventStart: LEAGUE_MAIN_EVENT_START,
+  mainEventEnd: LEAGUE_MAIN_EVENT_END,
+  registrationDeadline: LEAGUE_REGISTRATION_DEADLINE,
+  quota: LEAGUE_QUOTA,
 };
 
-// Satu sumber kategori: src/lib/tournaments/ika17-core.mjs.
-const CATEGORIES = IKA17_CATEGORIES.map((entry) => ({
+// Satu sumber kategori: src/lib/tournaments/league-core.mjs.
+const CATEGORIES = LEAGUE_CATEGORIES.map((entry) => ({
   category: entry.id,
   label: entry.label,
   slug: entry.slug,

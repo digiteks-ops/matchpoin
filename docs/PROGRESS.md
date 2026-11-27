@@ -188,3 +188,12 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - `00047` ditambah blok kompatibilitas untuk dua objek legacy di DB live: `audit_logs` lama (`user_id`, enum `audit_action`, `resource_type NOT NULL`) dinormalisasi ke bentuk phase 1, dan `communities.slug` tidak lagi `NOT NULL` agar form host bisa membuat komunitas tanpa slug.
 - Akun host `admin.komunitas1@gmail.com`–`admin.komunitas5@gmail.com` dibuat dan diberi role `host`; `matchpoin.id@gmail.com` diberi `super_admin`. Login, `get_user_roles`, dan pembuatan komunitas lewat RLS host sudah diuji (komunitas uji dihapus kembali).
 - Verifikasi: role `host` ada, kolom `matches.community_id`/`confirm_deadline` ada, tabel `disputes` + `community_referrals` ada, enum `match_status` memuat `pending/confirmed/rejected`, dan trigger `on_auth_user_created_role`/`on_auth_user_created_referral` aktif.
+
+## Liga Tennis Season 1 Makassar + kualifikasi Host Komunitas (2026-11-28)
+- Nama turnamen di seluruh UI, footer, admin, WhatsApp, dan data live diganti menjadi **Liga Tennis Season 1 Makassar**; tidak ada lagi teks `IKA17` di `src/`.
+- Modul turnamen dinetralkan: `src/lib/tournaments/league-core.mjs`, `league.ts`, dan `league-core.d.mts` (sebelumnya bernama `ika17-*`). Konstanta menjadi `LEAGUE_*` dan helper menjadi `leagueCategory`/`leagueClassOfRating`/`leagueTeamRating`.
+- Aturan lolos diubah: **8 besar setiap kategori** (bukan 8 besar Beginner + 8 besar Intermediate) dan tanpa syarat minimal 17 pertandingan.
+- Klasemen kualifikasi kini dihitung dari pertandingan yang dicatat Host Komunitas (`matches.community_id IS NOT NULL`) dengan hasil `confirmed`, melalui `src/lib/tournaments/qualification-core.mjs`. Hanya peserta yang terdaftar di kategori tersebut yang dihitung; ganda memakai pasangan yang berbagi `entry_id`.
+- Peringkat: kemenangan, selisih game, game dimenangkan, lalu jumlah pertandingan. MPR tetap ditampilkan sebagai informasi.
+- `00050_rename_league_season1_makassar.sql` diterapkan ke Supabase live: `league_name`, `league_key`, `season`, dan nama turnamen diperbarui; baris Double Mix dinonaktifkan (`is_league = false`, `status = 'cancelled'`).
+- Verifikasi: `npm run test:unit` 193/193 (termasuk `scripts/unit/qualification.test.mjs`), `npx tsc --noEmit` bersih, `npm run lint` bersih, dan `/tournaments` + `/league` tidak lagi memuat teks `IKA17`.

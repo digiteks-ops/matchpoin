@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { buildQualificationStandings } from "../../src/lib/tournaments/qualification-core.mjs";
+
+const U1 = "11111111-1111-4111-8111-111111111111";
+const U2 = "22222222-2222-4222-8222-222222222222";
+const U3 = "33333333-3333-4333-8333-333333333333";
+const U4 = "44444444-4444-4444-8444-444444444444";
+const U5 = "55555555-5555-4555-8555-555555555555";
+const U6 = "66666666-6666-4666-8666-666666666666";
+
+const singlesEntries = [
+  { entryId: "e1", userId: U1 },
+  { entryId: "e2", userId: U2 },
+];
+
+const singlesMatch = (id, { winner, team1, team2, status = "confirmed", category = "mens_singles" }) => ({
+  id,
+  metadata: { category },
+  match_results: [{ status, team1_score: team1, team2_score: team2, winner_team: winner }],
+  match_participants: [
+    { user_id: U1, team: 1, left_at: null },
+    { user_id: U2, team: 2, left_at: null },
+  ],
+});
+
+test("klasemen kualifikasi menghitung kemenangan dan selisih game", () => {
+  const rows = buildQualificationStandings({
+    category: "mens_singles",
+    doubles: false,
+    entries: singlesEntries,
+    matches: [
+      singlesMatch("m1", { winner: 1, team1: 8, team2: 3 }),
+      singlesMatch("m2", { winner: 2, team1: 4, team2: 8 }),
+    ],
+  });
+
+  assert.deepEqual(
+    rows.map((row) => [row.entryId, row.played, row.wins, row.losses]),
+    [
+      ["e1", 2, 1, 1],
+      ["e2", 2, 1, 1],
+    ]
+  );
+  assert.equal(rows[0].gameDiff, 1);
+  assert.equal(rows[0].rank, 1);
+});
+
+test("hasil yang belum dikonfirmasi tidak masuk klasemen", () => {
+  const rows = buildQualificationStandings({
+    category: "mens_singles",
+    doubles: false,
+    entries: singlesEntries,
+    matches: [singlesMatch("m1", { winner: 1, team1: 8, team2: 3, status: "pending" })],
+  });
+  assert.deepEqual(rows, []);
+});
+
+test("hanya pertandingan pada kategori yang sama yang dihitung", () => {
+  const rows = buildQualificationStandings({
+    category: "mens_singles",
+    doubles: false,
+    entries: singlesEntries,
+    matches: [singlesMatch("m1", { winner: 1, team1: 8, team2: 3, category: "mens_doubles" })],
+  });
+  assert.deepEqual(rows, []);
+});
+
+test("pemain yang tidak terdaftar tidak masuk klasemen", () => {
+  const rows = buildQualificationStandings({
+    category: "mens_singles",
+    doubles: false,
+    entries: [{ entryId: "e1", userId: U1 }],
+    matches: [
+      {
+        id: "m1",
+        metadata: { category: "mens_singles" },
+        match_results: [{ status: "confirmed", team1_score: 8, team2_score: 5, winner_team: 1 }],
+        match_participants: [
+          { user_id: U1, team: 1, left_at: null },
+          { user_id: U3, team: 2, left_at: null },
+        ],
+      },
+    ],
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].entryId, "e1");
+  assert.equal(rows[0].wins, 1);
+});
+
+test("ganda hanya dihitung bila kedua pemain berada di entry yang sama", () => {
+  const entries = [
+    { entryId: "team-a", userId: U3 },
+    { entryId: "team-a", userId: U4 },
+    { entryId: "team-b", userId: U5 },
+    { entryId: "team-b", userId: U6 },
+  ];
+  const rows = buildQualificationStandings({
+    category: "mens_doubles",
+    doubles: true,
+    entries,
+    matches: [
+      {
+        id: "m1",
+        metadata: { category: "mens_doubles" },
+        match_results: [{ status: "confirmed", team1_score: 8, team2_score: 6, winner_team: 1 }],
+        match_participants: [
+          { user_id: U3, team: 1, left_at: null },
+          { user_id: U4, team: 1, left_at: null },
+          { user_id: U5, team: 2, left_at: null },
+          { user_id: U6, team: 2, left_at: null },
+        ],
+      },
+      {
+        id: "m2",
+        metadata: { category: "mens_doubles" },
+        match_results: [{ status: "confirmed", team1_score: 8, team2_score: 2, winner_team: 1 }],
+        match_participants: [
+          // Pasangan campuran lintas entry tidak boleh menghasilkan klasemen.
+          { user_id: U3, team: 1, left_at: null },
+          { user_id: U5, team: 1, left_at: null },
+          { user_id: U4, team: 2, left_at: null },
+          { user_id: U6, team: 2, left_at: null },
+        ],
+      },
+    ],
+  });
+
+  assert.deepEqual(
+    rows.map((row) => [row.entryId, row.played, row.wins]),
+    [
+      ["team-a", 1, 1],
+      ["team-b", 1, 0],
+    ]
+  );
+});

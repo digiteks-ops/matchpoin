@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { IKA17_CATEGORIES } from "@/lib/tournaments/ika17";
+import { LEAGUE_CATEGORIES } from "@/lib/tournaments/league";
 
 export interface ManagedRegistration {
   id: string;
@@ -115,7 +115,7 @@ export async function listManagedLeagues(): Promise<ManagedLeagueSummary[]> {
     groups.set(key, {
       id: row.id,
       leagueKey: key,
-      leagueName: row.league_name ?? "Liga Tennis IKA17",
+      leagueName: row.league_name ?? "Liga Tennis Season 1 Makassar",
       season: row.season ?? "",
       startDate: row.start_date,
       endDate: row.end_date,
@@ -156,9 +156,9 @@ export async function getManagedLeague(tournamentId: string): Promise<ManagedLea
   });
   if (leagueError) throw new Error(`Gagal memuat kategori liga: ${leagueError.message}`);
 
-  // Urutan tampilan mengikuti daftar resmi di `ika17-core.mjs`; kategori yang
+  // Urutan tampilan mengikuti daftar resmi di `league-core.mjs`; kategori yang
   // tidak dikenal ditaruh paling belakang alih-alih menjadi index -1.
-  const categoryOrder: string[] = IKA17_CATEGORIES.map((entry) => entry.id);
+  const categoryOrder: string[] = LEAGUE_CATEGORIES.map((entry) => entry.id);
   const rankOf = (category: string | null) => {
     const index = categoryOrder.indexOf(category ?? "");
     return index === -1 ? categoryOrder.length : index;
@@ -299,7 +299,7 @@ export async function getManagedLeague(tournamentId: string): Promise<ManagedLea
 
   return {
     leagueKey: league.league_key ?? league.season ?? league.id,
-    leagueName: league.league_name ?? "Liga Tennis IKA17",
+    leagueName: league.league_name ?? "Liga Tennis Season 1 Makassar",
     season: league.season ?? "",
     startDate: league.start_date,
     endDate: league.end_date,

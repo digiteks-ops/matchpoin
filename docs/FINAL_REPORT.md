@@ -9,7 +9,7 @@ Stack: Next.js 14 App Router + TypeScript + Tailwind + Supabase (Auth, Postgres,
 | --- | --- |
 | Auth | Email/password, Google OAuth with profile auto-creation (`00018`), Indonesian error states, `/auth/login` → `/login` redirect, auth error boundary |
 | Roles & admin | `role` column + self-escalation trigger, `is_admin()` helpers, admin-only registration RLS (`00017`), dedicated `/admin` layout with server-side guards, filters, bulk accept/decline, stats, activity log |
-| Tournaments | Liga Tennis IKA17 categories, pending → accepted/rejected workflow, audit log, quota counts accepted only, optional decline reason (`00014`, `00016`) |
+| Tournaments | Liga Tennis Season 1 Makassar categories, pending → accepted/rejected workflow, audit log, quota counts accepted only, optional decline reason (`00014`, `00016`) |
 | Matches | Singles private + Open Match (open opponent slot), doubles rosters, race-safe joins (`join_match` row lock), host notification on join, host name + avatar on cards |
 | Chat | RLS recursion fixed with `is_conversation_member()` (`00015`), realtime cleanup, polling only while disconnected |
 | Uploads | Client compression (≤300 KB, WebP, 1280/512 px), 10 MB original cap, `avatars` + `match-results` buckets with owner/participant policies (`00019`), old-file deletion |

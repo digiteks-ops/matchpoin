@@ -1,9 +1,10 @@
-# Liga Tennis IKA17 — Musim 1 2027
+# Liga Tennis Season 1 Makassar
 
-Dokumen ini menjelaskan aturan, alur, dan sistem penilaian **Liga Tennis IKA17** yang
-dijalankan di platform MATCHPOIN. Seluruh angka di bawah diambil dari satu sumber kode
-(`src/lib/tournaments/ika17-core.mjs` dan `src/lib/rating/mpr-core.mjs`) agar tidak ada
-perbedaan antara penjelasan, tampilan aplikasi, dan perhitungan server.
+Dokumen ini menjelaskan aturan, alur, dan sistem penilaian **Liga Tennis Season 1
+Makassar** yang dijalankan di platform MATCHPOIN. Seluruh angka di bawah diambil dari
+satu sumber kode (`src/lib/tournaments/league-core.mjs` dan
+`src/lib/rating/mpr-core.mjs`) agar tidak ada perbedaan antara penjelasan, tampilan
+aplikasi, dan perhitungan server.
 
 ---
 
@@ -11,20 +12,21 @@ perbedaan antara penjelasan, tampilan aplikasi, dan perhitungan server.
 
 | Item | Keterangan |
 | --- | --- |
-| Nama liga | Liga Tennis IKA17 |
-| Musim | Musim 1 2027 |
+| Nama liga | Liga Tennis Season 1 Makassar |
+| Musim | Season 1 2027 |
 | Platform | MATCHPOIN (matchpoin.vercel.app) |
-| Format | Liga berbasis MatchPoin Rating (MPR), dilanjutkan Main Event |
+| Format | Kualifikasi lewat pertandingan Host Komunitas, dilanjutkan Main Event |
 | Kategori | Single Man, Double Man, Double Woman |
-| Kelas peserta | Beginner dan Intermediate — **dibentuk otomatis dari hasil pertandingan** |
-| Lolos Main Event | 8 besar Beginner + 8 besar Intermediate setiap kategori |
-| Syarat lolos | Minimal **17 pertandingan** tercatat selama periode liga |
+| Sumber kualifikasi | Pertandingan yang dicatat Host Komunitas dan hasilnya sudah dikonfirmasi |
+| Lolos Main Event | **8 besar setiap kategori** |
+| Syarat lolos | Berada di 8 besar klasemen kualifikasi kategori |
 | Kuota | Tanpa batas jumlah peserta per kategori |
 | Syarat utama | Belum pernah mengikuti PORDA, PORPROV, atau PON |
 
-**Inti konsep:** pemain tidak memilih level saat mendaftar. Semua pemain mulai dari
-rating yang sama, bertanding, lalu **hasil pertandingan** yang menentukan apakah ia
-masuk kelas Beginner atau Intermediate.
+**Inti konsep:** pemain mendaftar untuk eligibility, lalu bertanding di pertandingan
+yang dicatat Host Komunitas. Hasil yang sudah dikonfirmasi masuk ke klasemen
+kualifikasi; delapan besar setiap kategori lolos ke Main Event. MPR tetap ditampilkan
+sebagai informasi, tetapi tidak lagi membagi kuota lolos per kelas.
 
 ---
 
@@ -35,8 +37,8 @@ masuk kelas Beginner atau Intermediate.
 | Pendaftaran | **1 – 31 Desember 2026** | Pemain memilih kategori, mengisi pasangan (untuk ganda), konfirmasi syarat, dan bergabung ke grup WhatsApp liga |
 | Verifikasi admin | Desember 2026 | Admin menerima atau menolak pendaftaran; kuota tidak dibatasi |
 | Periode liga | **1 Januari – 31 Maret 2027** | Pertandingan berjalan; hasil diverifikasi; klasemen diperbarui |
-| Penutupan klasemen | 31 Maret 2027 | Peringkat akhir per kelas dan per kategori dikunci |
-| Main Event | **3 – 4 April 2027** | 16 peserta/tim teratas tiap kategori bertanding |
+| Penutupan klasemen | 31 Maret 2027 | Peringkat akhir kualifikasi per kategori dikunci |
+| Main Event | **3 - 4 April 2027** | 8 peserta/tim teratas tiap kategori bertanding |
 
 ---
 
@@ -75,20 +77,18 @@ Pendaftaran hanya bisa dilakukan di dalam periode **1 – 31 Desember 2026 (WITA
 
 ---
 
-## 5. Kelas Beginner & Intermediate (Otomatis)
+## 5. Sumber Kualifikasi: Pertandingan Host Komunitas
 
-Kelas liga **tidak dipilih** oleh pemain. Sistem membentuknya dari MPR hasil pertandingan:
+Turnamen adalah **main event** dari pertandingan kualifikasi yang dicatat Host
+Komunitas. Klasemen kualifikasi dihitung dari:
 
-| Kelas | Syarat MPR | Keterangan |
-| --- | --- | --- |
-| **Beginner** | MPR < 1100 | Pemain baru (MPR awal 1000) otomatis di kelas ini |
-| **Intermediate** | MPR ≥ 1100 | Naik kelas setelah rating melewati 1100 |
+- pertandingan dengan `matches.community_id` terisi (dicatat Host Komunitas),
+- hasil berstatus **confirmed**,
+- peserta yang sudah terdaftar dan diterima di kategori tersebut.
 
-- Kategori **ganda** memakai **rata-rata MPR kedua pemain** untuk menentukan kelas tim
-  dan untuk peringkat klasemen. Contoh: pasangan MPR 1000 + 1200 → MPR tim 1100 →
-  kelas Intermediate.
-- Kelas bisa berubah selama liga berjalan mengikuti pergerakan MPR. Klasemen selalu
-  dihitung dari MPR terbaru.
+Kelas MPR (Beginner/Intermediate) tetap ditampilkan sebagai informasi, tetapi tidak
+lagi membagi kuota lolos. Kategori ganda memakai rata-rata MPR kedua pemain untuk
+kolom MPR.
 
 ---
 
@@ -138,14 +138,16 @@ tidak mengubah MPR.
 
 Tidak ada sistem poin liga terpisah (tidak ada poin menang 3 / kalah 0). Baik **Liga Turnamen** maupun **Pertandingan Umum** semuanya dinilai dan diurutkan menggunakan **MatchPoin Rating (MPR)**.
 
-Urutan klasemen (dari prioritas tertinggi):
+Urutan klasemen kualifikasi (dari prioritas tertinggi):
 
-1. **MPR Tertinggi** (untuk ganda memakai rata-rata MPR kedua pemain)
-2. **Jumlah kemenangan**
-3. **Jumlah pertandingan**
-4. **Urutan nama**
+1. **Jumlah kemenangan**
+2. **Selisih game**
+3. **Game dimenangkan**
+4. **Jumlah pertandingan**
+5. **Urutan nama**
 
-Klasemen dipisah **per kategori** dan **per kelas** (Beginner / Intermediate).
+Klasemen dihitung **per kategori**. Kolom MPR ditampilkan sebagai informasi, bukan
+penentu peringkat kualifikasi.
 
 Pertandingan memakai format **race to 8** (setiap game dihitung, bukan set). Pertandingan walkover (WO) dicatat dengan skor `8 – 0` / `0 – 8` dan tidak mengubah MPR.
 
@@ -158,35 +160,30 @@ Pertandingan memakai format **race to 8** (setiap game dihitung, bukan set). Per
    pesan: *"Setiap peserta hanya boleh bertemu lawan yang sama maksimal 1x. Pasangan ini
    sudah pernah dijadwalkan di liga ini."* Aturan ini dijaga di aplikasi **dan** di
    database (trigger), sehingga dua jadwal yang dibuat hampir bersamaan tetap ditolak.
-2. **Minimal 17 pertandingan** tercatat agar bisa dinyatakan lolos Main Event.
-3. **Hasil harus terverifikasi.** Hasil yang masih menunggu konfirmasi tidak dihitung di
-   klasemen dan tidak muncul di aktivitas publik.
-4. **Jadwal yang dibatalkan boleh dijadwalkan ulang** — pertandingan berstatus
+2. **Hasil harus dikonfirmasi.** Hasil yang masih menunggu konfirmasi tidak dihitung di
+   klasemen kualifikasi.
+3. **Jadwal yang dibatalkan boleh dijadwalkan ulang** — pertandingan berstatus
    `cancelled` tidak dihitung sebagai pertemuan.
-5. **Kategori ganda:** satu tim terdiri dari 2 pemain; kedua pemain harus memenuhi aturan
-   gender kategori (putra untuk Double Man, putri untuk Double Woman).
+4. **Kategori ganda:** satu tim terdiri dari 2 pemain; kedua pemain harus terdaftar pada
+   entry yang sama agar hasilnya masuk klasemen kualifikasi.
 
 ---
 
 ## 9. Kualifikasi Main Event
 
-Setiap kategori menyediakan **16 slot**:
-
-- **8 besar Beginner** (MPR < 1100)
-- **8 besar Intermediate** (MPR ≥ 1100)
+Setiap kategori menyediakan **8 slot** untuk **8 besar klasemen kualifikasi**.
 
 Syarat sah:
 
-1. Peringkat masuk 8 besar di kelasnya, **dan**
-2. Sudah menyelesaikan **minimal 17 pertandingan** selama periode liga.
+1. Berada di peringkat 1–8 kategori tersebut, **dan**
+2. Hasil pertandingannya sudah dikonfirmasi.
 
-Bila peringkat 8 besar belum memenuhi 17 pertandingan, slot ditandai
-*"butuh N match lagi"*. Peringkat ditentukan dari **MPR tertinggi** di kelas tersebut,
-dengan urutan pembantu: jumlah kemenangan, jumlah pertandingan, lalu nama.
+Peringkat ditentukan oleh jumlah kemenangan, lalu selisih game, lalu game dimenangkan,
+lalu jumlah pertandingan, lalu nama. Tidak ada lagi syarat minimal 17 pertandingan dan
+tidak ada pembagian kuota per kelas.
 
-Contoh: kategori Double Man dengan 40 tim. 20 tim berkelas Beginner dan 20 tim
-Intermediate. Main Event Double Man diikuti 8 tim Beginner terbaik + 8 tim Intermediate
-terbaik = **16 tim**.
+Contoh: kategori Double Man diikuti banyak tim. Delapan tim teratas pada klasemen
+kualifikasi Double Man lolos ke Main Event.
 
 ---
 
@@ -196,13 +193,11 @@ terbaik = **16 tim**.
    WhatsApp, centang pernyataan PORDA, lalu kirim.
 2. **Menunggu verifikasi admin.** Setelah diterima, peserta tampil di daftar peserta dan
    klasemen kategori.
-3. **Cari lawan** dari leaderboard turnamen — peserta yang sudah diterima melihat tombol
-   **Pilih Lawan** pada baris peserta lain. Form pertandingan terbuka otomatis dengan
-   lawan dan kategori sudah terisi (tunggal/ganda mengikuti kategori liga).
-4. **Bertanding & catat hasil** — hasil diunggah, lalu dikonfirmasi pihak lawan/admin.
-5. **Pantau klasemen** — poin, MPR, dan status Main Event diperbarui otomatis.
-6. Setelah 17 pertandingan dan masuk 8 besar kelasnya, peserta berhak tampil di Main
-   Event.
+3. **Bertanding lewat Host Komunitas** — Host Komunitas mencatat pertandingan dan
+   hasilnya. Hasil dikonfirmasi pemain/admin.
+4. **Pantau klasemen kualifikasi** — peringkat diperbarui dari hasil yang sudah
+   dikonfirmasi.
+5. Setelah masuk **8 besar kategori**, peserta berhak tampil di Main Event.
 
 ---
 
@@ -219,7 +214,7 @@ terbaik = **16 tim**.
 ## 12. FAQ
 
 **Apakah saya memilih Beginner atau Intermediate saat mendaftar?**
-Tidak. Kelas dibentuk otomatis dari MPR hasil pertandingan Anda.
+Tidak. Kelas MPR hanya ditampilkan sebagai informasi; kuota lolos tidak dibagi per kelas.
 
 **Saya pemain baru. Berapa rating awal saya?**
 1000 — otomatis masuk kelas Beginner.
@@ -228,7 +223,7 @@ Tidak. Kelas dibentuk otomatis dari MPR hasil pertandingan Anda.
 Ya. Tidak ada lantai; pemain yang terus kalah bisa turun di bawah 1000.
 
 **Berapa pertandingan minimal untuk lolos?**
-17 pertandingan tercatat selama 1 Januari – 31 Maret 2027.
+Tidak ada minimal. Selama berada di 8 besar klasemen kualifikasi kategori, Anda lolos.
 
 **Bisakah bertemu lawan yang sama dua kali?**
 Tidak. Sistem menolak jadwal duplikat, baik di aplikasi maupun di database.
@@ -262,5 +257,5 @@ Tidak ada biaya yang dipungut sistem; seluruh proses pendaftaran di aplikasi gra
 ---
 
 *Angka pada dokumen ini mengikuti konfigurasi aplikasi. Bila panitia mengubah aturan,
-ubah `src/lib/tournaments/ika17-core.mjs` dan `src/lib/rating/mpr-core.mjs` agar
+ubah `src/lib/tournaments/league-core.mjs` dan `src/lib/rating/mpr-core.mjs` agar
 dokumen, aplikasi, dan perhitungan server tetap konsisten.*

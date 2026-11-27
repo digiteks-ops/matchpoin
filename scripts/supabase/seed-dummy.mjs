@@ -6,7 +6,7 @@
  *   - auth.users + users + player_profiles + player_ratings untuk 25 pemain
  *     dummy (semua ditandai is_dummy = TRUE)
  *   - pertandingan selesai (4-8 per pemain) + peserta + hasil + rating_history
- *   - pendaftaran liga IKA17 (pending/accepted) untuk 3 kategori
+ *   - pendaftaran liga (pending/accepted) untuk 3 kategori
  *   - satu pertandingan yang masih OPEN dengan 1 permohonan pending
  *     (untuk menguji tombol Terima/Tolak host)
  *   - notifikasi contoh
@@ -30,7 +30,7 @@ import {
   calculateMprSingles,
   mprStartingRating,
 } from "../../src/lib/rating/mpr-core.mjs";
-import { IKA17_CATEGORIES } from "../../src/lib/tournaments/ika17-core.mjs";
+import { LEAGUE_CATEGORIES } from "../../src/lib/tournaments/league-core.mjs";
 
 // Node 20 tidak punya WebSocket bawaan (dipakai Supabase Realtime saat init).
 if (!globalThis.WebSocket) globalThis.WebSocket = WebSocket;
@@ -416,7 +416,7 @@ async function seedLeagueRegistrations(players) {
 
   let created = 0;
   for (const league of leagues) {
-    const definition = IKA17_CATEGORIES.find((entry) => entry.id === league.category);
+    const definition = LEAGUE_CATEGORIES.find((entry) => entry.id === league.category);
     if (!definition) continue;
 
     const eligible = players.filter((player) => {

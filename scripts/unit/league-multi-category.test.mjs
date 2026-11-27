@@ -6,7 +6,7 @@ import {
   evaluateLeagueRegistration,
   isDoubles,
 } from "../../src/lib/mysql/competition-registration-core.mjs";
-import { IKA17_CATEGORIES } from "../../src/lib/tournaments/ika17-core.mjs";
+import { LEAGUE_CATEGORIES } from "../../src/lib/tournaments/league-core.mjs";
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
@@ -22,7 +22,7 @@ const USER = "11111111-1111-4111-8111-111111111111";
 const PARTNER = "22222222-2222-4222-8222-222222222222";
 
 const league = (category) => ({
-  name: "Liga Tennis IKA17",
+  name: "Liga Tennis Season 1 Makassar",
   category,
   status: "registration_open",
   max_participants: 24,
@@ -86,7 +86,7 @@ test("single and double registrations both pass with a complete payload", () => 
 });
 
 test("every UI category maps to a league slug the RPC can resolve", () => {
-  for (const category of IKA17_CATEGORIES) {
+  for (const category of LEAGUE_CATEGORIES) {
     assert.ok(category.slug, category.id);
     assert.equal(evaluate(category.id).ok, true, category.id);
   }
@@ -104,17 +104,17 @@ test("the duplicate lookups are scoped to the registered category", () => {
 });
 
 test("the league page submits partner and eligibility without a level", () => {
-  assert.match(leaguePage, /const CATEGORIES = IKA17_CATEGORIES;/);
+  assert.match(leaguePage, /const CATEGORIES = LEAGUE_CATEGORIES;/);
   assert.match(leaguePage, /partnerUserId: definition\?\.doubles \? regPartnerId : null/);
   assert.doesNotMatch(leaguePage, /playingExperience: regLevel/);
   assert.match(leaguePage, /eligibilityConfirmed: regEligibility/);
   assert.doesNotMatch(leaguePage, /JSON\.stringify\(\{ tournamentId: regLeague\.id \}\)/);
 });
 
-test("the league page offers the partner/eligibility inputs and explains classes", () => {
+test("the league page offers the partner/eligibility inputs and explains qualification", () => {
   assert.match(leaguePage, /id="regPartner"/);
-  assert.match(leaguePage, /Kelas liga otomatis/);
-  assert.match(leaguePage, /IKA17_ELIGIBILITY_STATEMENT/);
+  assert.match(leaguePage, /Kualifikasi lewat Host Komunitas/);
+  assert.match(leaguePage, /LEAGUE_ELIGIBILITY_STATEMENT/);
   assert.doesNotMatch(leaguePage, /["']womens_singles["']/);
 });
 
@@ -124,7 +124,7 @@ test("the RPC treats every doubles category as doubles", async () => {
   assert.doesNotMatch(sql, /LIKE '%_doubles'/);
   assert.match(sql, /v_doubles := v_category LIKE '%doubles%';/);
   // Keep the SQL doubles rule in step with the JS helper for every category.
-  for (const category of IKA17_CATEGORIES) {
+  for (const category of LEAGUE_CATEGORIES) {
     assert.equal(category.id.includes("doubles"), isDoubles(category.id), category.id);
   }
 });

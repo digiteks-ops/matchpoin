@@ -76,12 +76,12 @@ test("kalkulator rating ada di menu simulasi admin", async () => {
 test("batas 24 peserta turnamen dihapus", async () => {
   const migration = await read("supabase/migrations/00042_league_classes_from_rating.sql");
   const core = await read("src/lib/mysql/competition-registration-core.mjs");
-  const ika17 = await read("src/lib/tournaments/ika17-core.mjs");
+  const leagueCore = await read("src/lib/tournaments/league-core.mjs");
 
   // Tidak ada lagi penolakan karena kuota.
   assert.doesNotMatch(migration, /max_participants, 24\)/);
   assert.doesNotMatch(migration, /Kuota kategori ini sudah penuh/);
   assert.doesNotMatch(core, /Kuota kategori ini sudah penuh/);
   // Kuota tetap diekspor sebagai null agar impor lama tidak rusak.
-  assert.match(ika17, /export const IKA17_QUOTA = null/);
+  assert.match(leagueCore, /export const LEAGUE_QUOTA = null/);
 });

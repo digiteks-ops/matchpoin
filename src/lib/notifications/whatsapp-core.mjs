@@ -5,7 +5,7 @@
 /** Kontak admin MATCHPOIN untuk tombol floating "Chat Admin". */
 export const ADMIN_WHATSAPP_NUMBER = "6285128066022";
 
-/** Grup WhatsApp resmi Liga IKA17; pendaftar otomatis diarahkan ke sini. */
+/** Grup WhatsApp resmi Liga Tennis Season 1 Makassar; pendaftar otomatis diarahkan ke sini. */
 export const LEAGUE_WHATSAPP_GROUP_URL = "https://chat.whatsapp.com/Lea6qDW5yuNAU5YruHALTV";
 
 /** Angka yang dianggap panjang nomor seluler Indonesia setelah awalan 62. */
@@ -144,7 +144,7 @@ export function buildLeagueWelcomeMessage({ playerName, categoryLabel, groupUrl 
   lines.push("Pendaftaran akan ditinjau Super Admin. Statusnya bisa dilihat di halaman Liga.");
   lines.push("");
   if (groupUrl) {
-    lines.push("Gabung grup WhatsApp Liga Tennis IKA17 untuk info jadwal dan lawan:");
+    lines.push("Gabung grup WhatsApp Liga Tennis Season 1 Makassar untuk info jadwal dan lawan:");
     lines.push(groupUrl);
   }
   return lines.join("\n");

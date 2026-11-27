@@ -449,7 +449,7 @@ export default function AdminSettingsClient({
           <TabsContent value="tournaments">
             <Card className="border-slate-200">
               <CardHeader>
-                <CardTitle>Turnamen Liga (LIGA TENNIS IKA 17)</CardTitle>
+                <CardTitle>Turnamen Liga (Liga Tennis Season 1 Makassar)</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="overflow-x-auto">

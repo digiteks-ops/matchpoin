@@ -17,7 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
-import { ika17CategoryLabel } from "@/lib/tournaments/ika17";
+import { leagueCategoryLabel } from "@/lib/tournaments/league";
 
 interface ManagedLeagueSummary {
   id: string;
@@ -243,7 +243,7 @@ export default function AdminTournamentsClient({ leagues, initialError = null }:
     }
   };
 
-  const getCategoryLabel = (category: string) => ika17CategoryLabel(category);
+  const getCategoryLabel = (category: string) => leagueCategoryLabel(category);
 
   return (
     <div className="flex-1 py-8 md:py-12">
@@ -251,7 +251,7 @@ export default function AdminTournamentsClient({ leagues, initialError = null }:
         <div>
           <h1 className="text-2xl font-extrabold font-heading text-slate-900 sm:text-3xl">Manajemen Turnamen</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Kelola liga, pendaftaran, kuota, dan pertandingan Liga Tennis IKA17.
+            Kelola liga, pendaftaran, kuota, dan pertandingan Liga Tennis Season 1 Makassar.
           </p>
         </div>
 
@@ -259,7 +259,7 @@ export default function AdminTournamentsClient({ leagues, initialError = null }:
           {leagues.length === 0 ? (
             <Card className="md:col-span-2">
               <CardContent className="p-6 text-sm text-slate-500">
-                Belum ada liga. Jalankan seed admin untuk membuat Liga Tennis IKA17.
+                Belum ada liga. Jalankan seed admin untuk membuat Liga Tennis Season 1 Makassar.
               </CardContent>
             </Card>
           ) : (
