@@ -175,6 +175,11 @@ ALTER TABLE public.communities
   ADD COLUMN IF NOT EXISTS admin_phone TEXT,
   ADD COLUMN IF NOT EXISTS city TEXT;
 
+-- The legacy table requires slug (owner_id era), while the phase-1 app creates
+-- a community from name/city/admin only. Relax that legacy requirement.
+ALTER TABLE public.communities
+  ALTER COLUMN slug DROP NOT NULL;
+
 -- Backfill ownership/location from the legacy columns when they exist.
 DO $$
 BEGIN
@@ -277,6 +282,49 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
   metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- The live project already had a legacy audit_logs table (user_id, enum
+-- audit_action, resource_type) from the owner_id era. CREATE TABLE IF NOT
+-- EXISTS is a no-op there, so add the phase-1 columns and relax the legacy
+-- constraints before the indexes below reference them.
+DO $$
+BEGIN
+  IF to_regclass('public.audit_logs') IS NULL THEN
+    RETURN;
+  END IF;
+
+  ALTER TABLE public.audit_logs
+    ADD COLUMN IF NOT EXISTS actor_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS entity_type TEXT,
+    ADD COLUMN IF NOT EXISTS entity_id UUID,
+    ADD COLUMN IF NOT EXISTS old_status TEXT,
+    ADD COLUMN IF NOT EXISTS new_status TEXT,
+    ADD COLUMN IF NOT EXISTS reason TEXT;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'audit_logs'
+      AND column_name = 'action' AND data_type = 'USER-DEFINED'
+  ) THEN
+    EXECUTE 'ALTER TABLE public.audit_logs ALTER COLUMN action TYPE TEXT USING action::TEXT';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'audit_logs'
+      AND column_name = 'resource_type' AND is_nullable = 'NO'
+  ) THEN
+    EXECUTE 'ALTER TABLE public.audit_logs ALTER COLUMN resource_type DROP NOT NULL';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'audit_logs'
+      AND column_name = 'user_id' AND is_nullable = 'NO'
+  ) THEN
+    EXECUTE 'ALTER TABLE public.audit_logs ALTER COLUMN user_id DROP NOT NULL';
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_entity
   ON public.audit_logs (entity_type, entity_id, created_at);

@@ -182,3 +182,9 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - **Kartu kategori turnamen** kini berlabel "Belum dibuka" + tombol "Dibuka 1 Desember 2026" sebelum periode pendaftaran (sebelumnya "Dibuka" padahal belum bisa daftar), dan tamu melihat tanggal buka, bukan "Masuk untuk Mendaftar".
 - **Mojibake** `â‰¤` pada teks bantuan unggah foto profil diperbaiki menjadi `≤`.
 - Verifikasi: unit `npm run test:unit` 165/165 (termasuk `scripts/unit/league-display.test.mjs`), `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` sukses, dan screenshot Playwright desktop (1280) + mobile (390) untuk `/tournaments` dan `/league` menunjukkan peserta, klasemen, dan status yang benar.
+
+## Migrasi phase 1–5 diterapkan ke Supabase live + akun host (2026-11-27)
+- `00047_phase1_roles_rbac_communities.sql`, `00048a_phase4_status_values.sql`, `00048b_phase4_dispute_auto_confirm_audit.sql`, dan `00049_phase5_referral_and_community_ranking.sql` dijalankan berurutan lewat Management API. Snapshot tabel terdampak (roles, user_roles, communities, matches, match_results, audit_logs, dll.) disimpan di `backups/supabase-apply-<timestamp>/`.
+- `00047` ditambah blok kompatibilitas untuk dua objek legacy di DB live: `audit_logs` lama (`user_id`, enum `audit_action`, `resource_type NOT NULL`) dinormalisasi ke bentuk phase 1, dan `communities.slug` tidak lagi `NOT NULL` agar form host bisa membuat komunitas tanpa slug.
+- Akun host `admin.komunitas1@gmail.com`–`admin.komunitas5@gmail.com` dibuat dan diberi role `host`; `matchpoin.id@gmail.com` diberi `super_admin`. Login, `get_user_roles`, dan pembuatan komunitas lewat RLS host sudah diuji (komunitas uji dihapus kembali).
+- Verifikasi: role `host` ada, kolom `matches.community_id`/`confirm_deadline` ada, tabel `disputes` + `community_referrals` ada, enum `match_status` memuat `pending/confirmed/rejected`, dan trigger `on_auth_user_created_role`/`on_auth_user_created_referral` aktif.
