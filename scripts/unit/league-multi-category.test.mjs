@@ -13,7 +13,6 @@ const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url
 const leaguePage = await read("src/app/league/page.tsx");
 const competitionService = await read("src/lib/supabase/competition-service.ts");
 const mysqlService = await read("src/lib/mysql/competition-service.ts");
-const tournamentsPage = await read("src/app/tournaments/page.tsx");
 const categoriesMigration = await read(
   "supabase/migrations/00034_ika17_tournament_categories.sql"
 );
@@ -149,9 +148,4 @@ test("the seed does not rely on ON CONFLICT against tournaments.slug", () => {
   assert.doesNotMatch(migration, /ON CONFLICT \(slug\)/);
   assert.match(migration, /UPDATE public\.tournaments[\s\S]*?WHERE slug = v_entry\.slug;/);
   assert.match(migration, /IF NOT FOUND THEN\s*INSERT INTO public\.tournaments/);
-});
-
-test("the tournaments page binds a category row by slug as a fallback", () => {
-  assert.match(tournamentsPage, /entry\.slug === definition\.slug/);
-  assert.match(tournamentsPage, /slug: string \| null;/);
 });

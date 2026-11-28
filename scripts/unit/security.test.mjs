@@ -27,8 +27,8 @@ test("image validation limits (source contract)", async () => {
 });
 
 test("double-submit is prevented on the critical forms", async () => {
-  const tournament = await read("src/app/tournaments/page.tsx");
-  assert.match(tournament, /disabled=\{\s*regLoading \|\|/);
+  const league = await read("src/app/league/page.tsx");
+  assert.match(league, /disabled=\{\s*regLoading \|\|/);
   const createForm = await read("src/components/matches/create-match-form.tsx");
   assert.match(createForm, /disabled=\{[\s\S]*?isSubmitting/);
   const photo = await read("src/components/matches/photo-upload.tsx");

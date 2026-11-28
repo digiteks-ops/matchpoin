@@ -26,7 +26,7 @@ const migration = await read("supabase/migrations/00045_remove_mixed_doubles_lea
 const registerRoute = await read("src/app/api/tournaments/register/route.ts");
 const tournamentsPage = await read("src/app/tournaments/page.tsx");
 const leaguePage = await read("src/app/league/page.tsx");
-const leaderboard = await read("src/components/tournaments/tournament-leaderboard.tsx");
+const leaderboard = await read("src/components/tournaments/league-qualification-leaderboard.tsx");
 const standingsService = await read("src/lib/supabase/competition-service.ts");
 
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -183,13 +183,15 @@ test("form pendaftaran tidak lagi menampilkan pilihan level", () => {
   }
 });
 
-test("leaderboard memakai 8 besar per kategori, bukan per kelas", () => {
-  assert.match(leaderboard, /leagueClassOfRating/);
-  assert.doesNotMatch(leaderboard, /LEAGUE_CLASSES/);
-  assert.match(leaderboard, /LEAGUE_MAIN_EVENT_SLOTS/);
-  assert.match(leaderboard, /\.slice\(0, LEAGUE_MAIN_EVENT_SLOTS\)/);
-  assert.doesNotMatch(leaderboard, /"advanced"/);
-  assert.doesNotMatch(leaderboard, /"expert"/);
+test("leaderboard memakai 8 besar Beginner + 8 besar Intermediate per kategori", () => {
+  assert.match(leaderboard, /qualificationClassOfRating/);
+  assert.match(leaderboard, /selectQualificationSlots/);
+  assert.match(leaderboard, /QUALIFICATION_SLOTS/);
+  assert.match(leaderboard, /besar Beginner/);
+  assert.match(leaderboard, /besar Intermediate/);
+  // Filter kategori tunggal/ganda dihapus; hanya kelas Beginner/Intermediate/Advanced.
+  assert.doesNotMatch(leaderboard, /LEAGUE_CATEGORIES\.map\(\(entry\) => \(\s*<Button/);
+  assert.match(leaderboard, /"advanced"/);
 });
 
 test("klasemen menghitung MPR tim (rata-rata) dan kelas dari rating", () => {

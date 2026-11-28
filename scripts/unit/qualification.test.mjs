@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildQualificationStandings } from "../../src/lib/tournaments/qualification-core.mjs";
+import {
+  buildQualificationStandings,
+  qualificationClassOfRating,
+  selectQualificationSlots,
+} from "../../src/lib/tournaments/qualification-core.mjs";
 
 const U1 = "11111111-1111-4111-8111-111111111111";
 const U2 = "22222222-2222-4222-8222-222222222222";
@@ -134,4 +138,57 @@ test("ganda hanya dihitung bila kedua pemain berada di entry yang sama", () => {
       ["team-b", 1, 0],
     ]
   );
+});
+
+test("kelas kualifikasi memakai tiga filter; expert masuk advanced", () => {
+  assert.equal(qualificationClassOfRating(null), "beginner");
+  assert.equal(qualificationClassOfRating(1099), "beginner");
+  assert.equal(qualificationClassOfRating(1100), "intermediate");
+  assert.equal(qualificationClassOfRating(1599), "intermediate");
+  assert.equal(qualificationClassOfRating(1600), "advanced");
+  // Expert digabung ke Advanced supaya filter hanya tiga pilihan.
+  assert.equal(qualificationClassOfRating(2500), "advanced");
+});
+
+test("slot Main Event: 8 besar Beginner + 8 besar Intermediate per kategori", () => {
+  const rows = [
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({
+      entryId: `b${n}`,
+      rating: 1000,
+    })),
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
+      entryId: `i${n}`,
+      rating: 1100,
+    })),
+    { entryId: "a1", rating: 1700 },
+    { entryId: "a2", rating: 2100 },
+  ];
+
+  const qualified = selectQualificationSlots(rows);
+
+  // Delapan teratas tiap kelas, urutan baris dipertahankan.
+  for (let n = 1; n <= 8; n += 1) {
+    assert.equal(qualified.has(`b${n}`), true, `beginner ${n}`);
+    assert.equal(qualified.has(`i${n}`), true, `intermediate ${n}`);
+  }
+  assert.equal(qualified.has("b9"), false);
+  assert.equal(qualified.has("b10"), false);
+  assert.equal(qualified.has("i9"), false);
+  // Advanced tidak memperebutkan slot.
+  assert.equal(qualified.has("a1"), false);
+  assert.equal(qualified.has("a2"), false);
+  assert.equal(qualified.size, 16);
+});
+
+test("slot bisa dibatasi dan baris rusak tidak membuat crash", () => {
+  const rows = [
+    { entryId: "b1", rating: 1000 },
+    { entryId: "b2", rating: 1000 },
+    { entryId: "b3", rating: 1000 },
+    { entryId: "i1", rating: 1200 },
+    null,
+    { entryId: "", rating: 1000 },
+  ];
+  const qualified = selectQualificationSlots(rows, { slots: 2 });
+  assert.deepEqual([...qualified].sort(), ["b1", "b2", "i1"]);
 });

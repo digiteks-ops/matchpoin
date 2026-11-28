@@ -128,29 +128,24 @@ test("pendaftaran liga menyimpan nomor WhatsApp yang sudah dinormalkan", () => {
   assert.equal(isValidWhatsapp("0812-3456-7890"), true);
 });
 
-test("kedua formulir pendaftaran mengirim nomor WhatsApp", async () => {
+test("formulir pendaftaran liga mengirim nomor WhatsApp", async () => {
   const league = await read("src/app/league/page.tsx");
-  const tournaments = await read("src/app/tournaments/page.tsx");
   const route = await read("src/app/api/tournaments/register/route.ts");
 
-  for (const page of [league, tournaments]) {
-    assert.match(page, /whatsappNumber/);
-    assert.match(page, /isValidWhatsapp\(/);
-    assert.match(page, /LEAGUE_WHATSAPP_GROUP_URL/);
-  }
+  assert.match(league, /whatsappNumber/);
+  assert.match(league, /isValidWhatsapp\(/);
+  assert.match(league, /LEAGUE_WHATSAPP_GROUP_URL/);
   // API menolak payload tanpa nomor dan menyimpannya ke profil.
   assert.match(route, /whatsappNumber/);
   assert.match(route, /from\("users"\)\.update\(\{ phone: whatsappNumber \}\)/);
 });
 
-test("tombol submit turnamen tidak lagi mati karena checkbox di kartu", async () => {
+test("halaman turnamen tidak lagi memuat formulir pendaftaran", async () => {
   const tournaments = await read("src/app/tournaments/page.tsx");
-  // Persetujuan harus ada di dalam modal pendaftaran.
-  const modalIndex = tournaments.indexOf("<CardTitle className=\"text-lg\">Daftar");
-  assert.ok(modalIndex > 0, "modal pendaftaran harus ada");
-  const modal = tournaments.slice(modalIndex);
-  assert.match(modal, /checked=\{eligibilityConfirmed\}/);
-  assert.match(modal, /Kirim Pendaftaran/);
+  // Pendaftaran dipindah ke /league; halaman /tournaments hanya informasi.
+  assert.doesNotMatch(tournaments, /whatsappNumber/);
+  assert.doesNotMatch(tournaments, /Kirim Pendaftaran/);
+  assert.doesNotMatch(tournaments, /api\/tournaments\/register/);
 });
 
 test("photo bukti memakai URL yang dirapikan sebelum <Image>", () => {

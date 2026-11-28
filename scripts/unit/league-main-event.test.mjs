@@ -6,29 +6,49 @@ import { LEAGUE_MAIN_EVENT_SLOTS } from "../../src/lib/tournaments/league-core.m
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
-const leaderboard = await read("src/components/tournaments/tournament-leaderboard.tsx");
+const leaderboard = await read("src/components/tournaments/league-qualification-leaderboard.tsx");
 const tournamentsPage = await read("src/app/tournaments/page.tsx");
 const matchService = await read("src/lib/services/match-service.ts");
 const migration = await read("supabase/migrations/00045_remove_mixed_doubles_league.sql");
 
-test("main event takes the top 8 of every category", () => {
+test("main event takes the top 8 beginner and top 8 intermediate of every category", () => {
   assert.equal(LEAGUE_MAIN_EVENT_SLOTS, 8);
-  assert.match(leaderboard, /LEAGUE_MAIN_EVENT_SLOTS/);
-  assert.match(leaderboard, /\.slice\(0, LEAGUE_MAIN_EVENT_SLOTS\)/);
-  // Delapan besar dihitung per kategori, bukan per kelas.
-  assert.doesNotMatch(leaderboard, /for \(const klass of LEAGUE_CLASSES\)/);
-  // Juara 1 & 2 per level sudah tidak dipakai lagi.
-  assert.doesNotMatch(leaderboard, /Juara \$\{index \+ 1\}/);
+  assert.match(leaderboard, /QUALIFICATION_SLOTS/);
+  assert.match(leaderboard, /selectQualificationSlots/);
+  assert.match(leaderboard, /besar Beginner/);
+  assert.match(leaderboard, /besar Intermediate/);
   // Tidak ada lagi syarat minimal 17 pertandingan.
   assert.doesNotMatch(leaderboard, /matchesPlayed >=/);
+  // Filter kategori tunggal/ganda sudah diganti filter kelas.
+  assert.doesNotMatch(leaderboard, /entry\.id === category/);
+  assert.doesNotMatch(leaderboard, /Single Man<\/Button>/);
 });
 
 test("the league rules text is the corrected one", () => {
   assert.match(tournamentsPage, /LEAGUE_MAIN_EVENT_SLOTS/);
+  assert.match(tournamentsPage, /ROAD to Main Event/);
+  assert.match(tournamentsPage, /Liga Tennis Komunitas/);
+  assert.match(tournamentsPage, /Season 1 - Makassar/);
+  assert.match(tournamentsPage, /besar Beginner/);
+  assert.match(tournamentsPage, /besar Intermediate/);
+  assert.match(tournamentsPage, /Ketentuan Liga Tennis Season 1/);
+  // Tidak ada lagi syarat 17 pertandingan atau batas kuota.
+  assert.doesNotMatch(tournamentsPage, /17 pertandingan/);
+  assert.doesNotMatch(tournamentsPage, /Tidak ada batas jumlah peserta/);
   // Kalimat yang diminta dihapus tidak boleh muncul lagi.
   assert.doesNotMatch(tournamentsPage, /Kuota dihitung dari pendaftar berstatus diterima/);
   assert.doesNotMatch(tournamentsPage, /Pendaftaran masuk sebagai pending dan harus disetujui admin/);
   assert.doesNotMatch(tournamentsPage, /Ganda campuran wajib 1 pemain putra \+ 1 pemain putri/);
+});
+
+test("leaderboard kualifikasi hanya tampil di /leaderboard", async () => {
+  const leaderboardPage = await read("src/app/leaderboard/page.tsx");
+  assert.match(leaderboardPage, /LeagueQualificationLeaderboard/);
+  // Halaman turnamen tidak lagi memuat leaderboard, peserta, atau pendaftaran.
+  assert.doesNotMatch(tournamentsPage, /TournamentLeaderboard/);
+  assert.doesNotMatch(tournamentsPage, /TournamentParticipants/);
+  assert.doesNotMatch(tournamentsPage, /api\/tournaments\/register/);
+  assert.doesNotMatch(tournamentsPage, /Peserta Diterima/);
 });
 
 test("match capacity counts confirmed players only, never pending requests", () => {

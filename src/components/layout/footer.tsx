@@ -47,7 +47,7 @@ export async function Footer() {
               </li>
               <li>
                 <Link href="/tournaments" className="hover:text-matchpoin-tennis transition-colors">
-                  LIGA TENNIS SEASON 1 MAKASSAR
+                  KOMUNITAS &amp; LIGA
                 </Link>
               </li>
             </ul>
@@ -75,7 +75,7 @@ export async function Footer() {
                 <li>
                   <Link href="/tournaments" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
                     <Trophy className="w-4 h-4" />
-                    LIGA TENNIS SEASON 1 MAKASSAR
+                    KOMUNITAS &amp; LIGA
                   </Link>
                 </li>
               </ul>

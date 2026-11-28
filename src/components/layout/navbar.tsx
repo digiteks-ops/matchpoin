@@ -104,7 +104,7 @@ export function Navbar() {
     { href: "/", label: "Beranda" },
     { href: "/players", label: "Cari Pemain", icon: Users },
     { href: "/matches", label: "Pertandingan", icon: LayoutDashboard },
-    { href: "/tournaments", label: "Turnamen", icon: Trophy },
+    { href: "/tournaments", label: "Komunitas & Liga", icon: Trophy },
     { href: "/leaderboard", label: "Leaderboard", icon: LayoutDashboard },
   ];
 

@@ -21,6 +21,22 @@ export interface QualificationStanding {
   rank: number;
 }
 
+export type QualificationClass = "beginner" | "intermediate" | "advanced";
+
+export const QUALIFICATION_SLOTS: number;
+
+export function qualificationClassOfRating(
+  rating: number | string | null | undefined
+): QualificationClass;
+
+export function selectQualificationSlots(
+  rows:
+    | Array<{ entryId: string; rating?: number | string | null }>
+    | null
+    | undefined,
+  options?: { slots?: number }
+): Set<string>;
+
 export function buildQualificationStandings(input: {
   category: string;
   doubles: boolean;

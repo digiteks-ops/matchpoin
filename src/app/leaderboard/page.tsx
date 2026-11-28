@@ -16,6 +16,7 @@ import {
 } from "@/lib/rating/rating-tier-core.mjs";
 import { MPR_STARTING_RATING, mprIsCalibrating } from "@/lib/rating/mpr-core.mjs";
 import { DEFAULT_PROVINCE, findDefaultCity } from "@/lib/constants/location";
+import { LeagueQualificationLeaderboard } from "@/components/tournaments/league-qualification-leaderboard";
 
 interface LeaderboardRow {
   userId: string;
@@ -434,6 +435,8 @@ export default function LeaderboardPage() {
             </div>
           </div>
         )}
+
+        <LeagueQualificationLeaderboard />
 
         {!isLoading && !loadError && communityRankings.length > 0 && (
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">

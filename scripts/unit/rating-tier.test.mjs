@@ -94,11 +94,13 @@ test("setiap permukaan filter menawarkan keempat tingkat", async () => {
   assert.match(leaderboard, /RATING_TIER_OPTIONS\.map/);
   assert.match(leaderboard, /matchesRatingTier\(selectedLevel, r\.rating\)/);
 
-  // Leaderboard liga memakai KELAS MPR (beginner/intermediate dari rating),
-  // bukan empat tingkat MPR, jadi yang diuji di sini adalah sumber kelasnya.
-  const tournament = await read("src/components/tournaments/tournament-leaderboard.tsx");
-  assert.match(tournament, /leagueClassOfRating\(standing\.rating\)/);
-  assert.match(tournament, /LEAGUE_CLASS_LABELS/);
+  // Leaderboard liga memakai KELAS KUALIFIKASI (Beginner/Intermediate/Advanced)
+  // dari MPR, bukan empat tingkat MPR terpisah.
+  const tournament = await read(
+    "src/components/tournaments/league-qualification-leaderboard.tsx"
+  );
+  assert.match(tournament, /qualificationClassOfRating\(row\.rating\)/);
+  assert.match(tournament, /"advanced"/);
 
   // Beranda memakai rentang yang sama.
   const home = await read("src/app/page.tsx");

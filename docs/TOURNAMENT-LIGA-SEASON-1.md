@@ -18,15 +18,16 @@ aplikasi, dan perhitungan server.
 | Format | Kualifikasi lewat pertandingan Host Komunitas, dilanjutkan Main Event |
 | Kategori | Single Man, Double Man, Double Woman |
 | Sumber kualifikasi | Pertandingan yang dicatat Host Komunitas dan hasilnya sudah dikonfirmasi |
-| Lolos Main Event | **8 besar setiap kategori** |
-| Syarat lolos | Berada di 8 besar klasemen kualifikasi kategori |
+| Lolos Main Event | **8 besar Beginner + 8 besar Intermediate setiap kategori** |
+| Syarat lolos | Berada di 8 besar Beginner atau 8 besar Intermediate kategori |
 | Kuota | Tanpa batas jumlah peserta per kategori |
 | Syarat utama | Belum pernah mengikuti PORDA, PORPROV, atau PON |
 
 **Inti konsep:** pemain mendaftar untuk eligibility, lalu bertanding di pertandingan
 yang dicatat Host Komunitas. Hasil yang sudah dikonfirmasi masuk ke klasemen
-kualifikasi; delapan besar setiap kategori lolos ke Main Event. MPR tetap ditampilkan
-sebagai informasi, tetapi tidak lagi membagi kuota lolos per kelas.
+kualifikasi; delapan besar Beginner dan delapan besar Intermediate setiap kategori
+lolos ke Main Event. MPR menentukan kelas peserta (Beginner/Intermediate), sedangkan
+Advanced ditampilkan sebagai informasi tanpa slot.
 
 ---
 
@@ -86,9 +87,10 @@ Komunitas. Klasemen kualifikasi dihitung dari:
 - hasil berstatus **confirmed**,
 - peserta yang sudah terdaftar dan diterima di kategori tersebut.
 
-Kelas MPR (Beginner/Intermediate) tetap ditampilkan sebagai informasi, tetapi tidak
-lagi membagi kuota lolos. Kategori ganda memakai rata-rata MPR kedua pemain untuk
-kolom MPR.
+Kelas MPR (Beginner/Intermediate) membagi kuota lolos: delapan besar Beginner dan
+delapan besar Intermediate setiap kategori. Advanced (MPR 1600+) ditampilkan sebagai
+informasi tanpa slot. Kategori ganda memakai rata-rata MPR kedua pemain untuk kolom
+MPR dan penentuan kelas.
 
 ---
 
@@ -171,19 +173,24 @@ Pertandingan memakai format **race to 8** (setiap game dihitung, bukan set). Per
 
 ## 9. Kualifikasi Main Event
 
-Setiap kategori menyediakan **8 slot** untuk **8 besar klasemen kualifikasi**.
+Setiap kategori menyediakan **16 slot**:
+
+- **8 besar Beginner** (MPR < 1100)
+- **8 besar Intermediate** (MPR 1100 – 1599)
+
+Pemain dengan MPR 1600+ masuk kelas **Advanced** dan tidak memperebutkan slot.
 
 Syarat sah:
 
-1. Berada di peringkat 1–8 kategori tersebut, **dan**
+1. Berada di peringkat 1–8 kelasnya pada kategori tersebut, **dan**
 2. Hasil pertandingannya sudah dikonfirmasi.
 
 Peringkat ditentukan oleh jumlah kemenangan, lalu selisih game, lalu game dimenangkan,
-lalu jumlah pertandingan, lalu nama. Tidak ada lagi syarat minimal 17 pertandingan dan
-tidak ada pembagian kuota per kelas.
+lalu jumlah pertandingan, lalu nama. Tidak ada syarat minimal 17 pertandingan.
 
-Contoh: kategori Double Man diikuti banyak tim. Delapan tim teratas pada klasemen
-kualifikasi Double Man lolos ke Main Event.
+Contoh: kategori Double Man diikuti banyak tim. Delapan tim Beginner teratas dan
+delapan tim Intermediate teratas pada klasemen kualifikasi Double Man lolos ke Main
+Event.
 
 ---
 
@@ -197,7 +204,8 @@ kualifikasi Double Man lolos ke Main Event.
    hasilnya. Hasil dikonfirmasi pemain/admin.
 4. **Pantau klasemen kualifikasi** — peringkat diperbarui dari hasil yang sudah
    dikonfirmasi.
-5. Setelah masuk **8 besar kategori**, peserta berhak tampil di Main Event.
+5. Setelah masuk **8 besar Beginner atau 8 besar Intermediate kategori**, peserta
+   berhak tampil di Main Event.
 
 ---
 
@@ -214,7 +222,8 @@ kualifikasi Double Man lolos ke Main Event.
 ## 12. FAQ
 
 **Apakah saya memilih Beginner atau Intermediate saat mendaftar?**
-Tidak. Kelas MPR hanya ditampilkan sebagai informasi; kuota lolos tidak dibagi per kelas.
+Tidak. Kelas ditentukan otomatis dari MPR. Kuota Main Event dibagi per kelas:
+8 besar Beginner + 8 besar Intermediate setiap kategori.
 
 **Saya pemain baru. Berapa rating awal saya?**
 1000 — otomatis masuk kelas Beginner.
@@ -223,7 +232,8 @@ Tidak. Kelas MPR hanya ditampilkan sebagai informasi; kuota lolos tidak dibagi p
 Ya. Tidak ada lantai; pemain yang terus kalah bisa turun di bawah 1000.
 
 **Berapa pertandingan minimal untuk lolos?**
-Tidak ada minimal. Selama berada di 8 besar klasemen kualifikasi kategori, Anda lolos.
+Tidak ada minimal. Selama berada di 8 besar Beginner atau 8 besar Intermediate
+kategori, Anda lolos.
 
 **Bisakah bertemu lawan yang sama dua kali?**
 Tidak. Sistem menolak jadwal duplikat, baik di aplikasi maupun di database.

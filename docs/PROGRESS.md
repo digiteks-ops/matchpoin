@@ -197,3 +197,12 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - Peringkat: kemenangan, selisih game, game dimenangkan, lalu jumlah pertandingan. MPR tetap ditampilkan sebagai informasi.
 - `00050_rename_league_season1_makassar.sql` diterapkan ke Supabase live: `league_name`, `league_key`, `season`, dan nama turnamen diperbarui; baris Double Mix dinonaktifkan (`is_league = false`, `status = 'cancelled'`).
 - Verifikasi: `npm run test:unit` 193/193 (termasuk `scripts/unit/qualification.test.mjs`), `npx tsc --noEmit` bersih, `npm run lint` bersih, dan `/tournaments` + `/league` tidak lagi memuat teks `IKA17`.
+## Komunitas & Liga + Leaderboard Kualifikasi (2026-11-28)
+- Halaman `/tournaments` kini menjadi landing **Komunitas & Liga**: badge **ROAD to Main Event**, judul **LIGA TENNIS KOMUNITAS / SEASON 1 - MAKASSAR**, dan deskripsi "Pemain yang berhak mengikuti turnamen MAIN EVENT adalah yang aktif bermain ranked match di komunitas".
+- Kartu pendaftaran, jumlah peserta diterima, dan leaderboard dihapus dari `/tournaments`. Halaman hanya memuat Road to Main Event, tiga kategori, periode kualifikasi, dan ketentuan.
+- Main Event ditulis **"Akan diumumkan nanti"** dengan estimasi **3 - 4 April 2027**. Syarat minimal 17 pertandingan dan baris kuota "Tidak ada batas jumlah peserta" dihapus.
+- Judul ketentuan menjadi **Ketentuan Liga Tennis Season 1**. Baris "Kategori liga: Single Man, Double Man, Double Woman" dihapus dari ketentuan (kategori tetap tampil sebagai kartu informasi).
+- Leaderboard turnamen diganti menjadi **Leaderboard Kualifikasi Liga** dan hanya dirender di `/leaderboard`. Komponen baru `src/components/tournaments/league-qualification-leaderboard.tsx` menggabungkan tiga kategori dan memakai filter **Beginner / Intermediate / Advanced** (tanpa filter Single/Double).
+- Aturan lolos final: **8 besar Beginner + 8 besar Intermediate setiap kategori**. Helper `selectQualificationSlots` di `qualification-core.mjs` memilih slot per kelas per kategori; Advanced (MPR 1600+) hanya informasi.
+- Navbar dan footer memakai label **Komunitas & Liga**. Copy `/league` ikut diselaraskan ke 8 besar Beginner + 8 besar Intermediate.
+- Verifikasi: `npm run test:unit` 193/193, `npx tsc --noEmit` bersih, `npm run lint` bersih, `/tournaments` dan `/leaderboard` HTTP 200 dengan teks baru.

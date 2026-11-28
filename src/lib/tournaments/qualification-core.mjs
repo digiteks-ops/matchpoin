@@ -6,8 +6,55 @@
 // pemain yang terdaftar pada entry yang sama.
 //
 // Peringkat: kemenangan, lalu selisih game, lalu game dimenangkan, lalu jumlah
-// pertandingan. Delapan besar setiap kategori lolos ke Main Event (dihitung di
-// UI dari `rank`).
+// pertandingan. Main Event diikuti 8 besar Beginner + 8 besar Intermediate
+// setiap kategori (Advanced tampil sebagai informasi, tanpa slot).
+
+import { ratingTierOf } from "../rating/rating-tier-core.mjs";
+
+/** Jumlah slot Main Event per kelas pada setiap kategori. */
+export const QUALIFICATION_SLOTS = 8;
+
+/**
+ * Kelas kualifikasi dari MPR. Advanced menggabungkan tier Advanced dan Expert
+ * (MPR 1600+) supaya filter hanya punya tiga pilihan.
+ */
+export function qualificationClassOfRating(rating) {
+  const tier = ratingTierOf(rating);
+  if (tier === "beginner") return "beginner";
+  if (tier === "intermediate") return "intermediate";
+  return "advanced";
+}
+
+/**
+ * Pilih entry yang lolos Main Event: 8 besar Beginner + 8 besar Intermediate.
+ * `rows` harus sudah urut peringkat untuk SATU kategori. Advanced tidak
+ * memperebutkan slot.
+ *
+ * @param {Array<{ entryId: string, rating?: number | null }> | null | undefined} rows
+ * @param {{ slots?: number }} [options]
+ * @returns {Set<string>}
+ */
+export function selectQualificationSlots(rows, { slots = QUALIFICATION_SLOTS } = {}) {
+  const byClass = new Map([
+    ["beginner", []],
+    ["intermediate", []],
+  ]);
+
+  for (const row of rows ?? []) {
+    if (!row) continue;
+    const klass = qualificationClassOfRating(row.rating);
+    const list = byClass.get(klass);
+    if (list) list.push(row);
+  }
+
+  const qualified = new Set();
+  for (const list of byClass.values()) {
+    for (const row of list.slice(0, slots)) {
+      if (typeof row.entryId === "string" && row.entryId) qualified.add(row.entryId);
+    }
+  }
+  return qualified;
+}
 
 function asArray(value) {
   if (Array.isArray(value)) return value;
