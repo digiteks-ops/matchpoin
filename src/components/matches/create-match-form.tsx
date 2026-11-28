@@ -604,7 +604,7 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 <p className="text-sm font-bold text-slate-900">Susunan pemain tunggal</p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
                   Pertandingan tunggal dimainkan 1 vs 1. Anda berada di sisi A, lawan di sisi B.
-                  Pada mode Open Match, slot lawan dibiarkan terbuka untuk pemain lain.
+                  Pada mode Terbuka, slot lawan dibiarkan terbuka untuk pemain lain.
                 </p>
               </div>
               <div className="space-y-3">
@@ -612,7 +612,7 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 <div className="grid gap-2 sm:grid-cols-2">
                   {([
                     { id: "private", label: "Pilih Lawan", desc: "Tentukan lawan sekarang" },
-                    { id: "open", label: "Open Match", desc: "Pemain lain bisa bergabung" },
+                    { id: "open", label: "Terbuka", desc: "Pemain lain bisa bergabung" },
                   ] as { id: MatchType; label: string; desc: string }[]).map((mode) => (
                     <button
                       key={mode.id}
@@ -668,7 +668,7 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
                   <p className="font-semibold">Slot lawan terbuka</p>
                   <p className="mt-1 leading-relaxed">
-                    Pertandingan tampil sebagai Open Match. Pemain lain dapat bergabung
+                    Pertandingan tampil sebagai pertandingan terbuka. Pemain lain dapat bergabung
                     mengambil slot lawan. Anda tidak dapat bergabung ke match sendiri.
                   </p>
                 </div>
@@ -691,11 +691,11 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
               </div>
 
               <div className="space-y-3">
-                <Label htmlFor="matchType" className="text-xs font-semibold text-slate-700">Tipe Partai Ganda</Label>
+                <Label htmlFor="matchType" className="text-xs font-semibold text-slate-700">Pilihan Lawan</Label>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {([
+                    { id: "private", label: "Pilih Lawan", desc: "Tentukan sendiri 4 pemain" },
                     { id: "open", label: "Terbuka", desc: "Slot lawan terbuka untuk siapa pun" },
-                    { id: "private", label: "Privat", desc: "Tentukan sendiri 4 pemain" },
                   ] as { id: MatchType; label: string; desc: string }[]).map((t) => (
                     <button
                       key={t.id}
@@ -1274,7 +1274,7 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                   ? `Lengkapi ${(isDoubles ? 4 : 2) - adminFilledSlots} slot pemain lagi.`
                   : "Skor opsional: isi untuk langsung menyimpan hasil dan memperbarui rating."
                 : isDoubles && matchType === "private" && requiredDoublesPlayers < 3
-                  ? `Lengkapi ${3 - requiredDoublesPlayers} pemain lagi untuk membuat match ganda privat.`
+                  ? `Lengkapi ${3 - requiredDoublesPlayers} pemain lagi untuk membuat match ganda dengan lawan pilihan.`
                   : isDoubles && matchType === "open"
                     ? "Match ganda terbuka: 3 slot akan dibuka untuk pemain lain."
                     : !isDoubles && singlesMode === "open"
@@ -1318,7 +1318,7 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                       : isDoubles
                         ? "Buat Match Ganda"
                         : singlesMode === "open"
-                          ? "Buat Open Match"
+                          ? "Buat Pertandingan Terbuka"
                           : "Buat Pertandingan"}
                   </>
                 )}

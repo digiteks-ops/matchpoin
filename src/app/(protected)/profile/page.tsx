@@ -24,7 +24,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { DbUser, PlayerProfile, PlayerRating, City } from "@/types/database.types";
-import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
+import { MPR_STARTING_RATING, mprCategoryLabel } from "@/lib/rating/mpr-core.mjs";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -121,13 +121,6 @@ export default function ProfilePage() {
 
   const completion = calculateProfileCompletion(user, profile);
   const currentRating = Number(rating?.current_rating ?? MPR_STARTING_RATING);
-
-  const getRatingCategory = (r: number) => {
-    if (r >= 2500) return "Expert";
-    if (r >= 2000) return "Advanced";
-    if (r >= 1500) return "Intermediate";
-    return "Beginner";
-  };
 
   const handLabel = profile?.preferred_hand === "left" ? "Kiri (Left-Handed)" : "Kanan (Right-Handed)";
   const backhandLabel = profile?.backhand === "one_handed" ? "Satu Tangan (One-Handed)" : "Dua Tangan (Two-Handed)";
@@ -229,7 +222,7 @@ export default function ProfilePage() {
                     {Math.round(currentRating)}
                   </div>
                   <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200">
-                    {getRatingCategory(currentRating)}
+                    {mprCategoryLabel(currentRating)}
                   </Badge>
                 </div>
               </CardHeader>

@@ -153,6 +153,7 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
   const hostSideScore = result ? (hostStoredTeam === 1 ? result.team1Score : result.team2Score) : 0;
   const oppSideScore = result ? (hostStoredTeam === 1 ? result.team2Score : result.team1Score) : 0;
   const hostSideWon = result ? result.winnerTeam === hostStoredTeam : false;
+  const oppSideWon = result ? !hostSideWon : false;
   const winnerLabel = result ? (hostSideWon ? team1Label : team2Label) : "";
   const raceTo = match.raceToScore || 8;
   const switchAt = match.courtSwitchAt || 4;
@@ -451,7 +452,7 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
               </div>
               <Badge variant={match.status === "open" ? "tennis" : "secondary"} className={match.status === "open" ? "text-matchpoin-navy" : ""}>
                 {match.status === "open"
-                  ? "Open"
+                  ? "Terbuka"
                   : match.status === "full"
                   ? "Penuh"
                   : match.status === "cancelled"
@@ -738,17 +739,21 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-3 items-center gap-3 text-center">
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                        <p className="text-[10px] uppercase font-bold text-slate-400 truncate px-1" title={team1Label}>Host</p>
-                        <p className="text-xs font-semibold text-slate-800 truncate px-1">{team1Label}</p>
-                        <p className="text-3xl font-extrabold font-heading text-matchpoin-navy">{hostSideScore}</p>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 sm:gap-3">
+                      <div className={`flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center sm:p-4 ${hostSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-100 bg-slate-50"}`}>
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Host</span>
+                        <p className="line-clamp-2 min-h-[2rem] text-xs font-semibold leading-snug text-slate-800" title={team1Label}>{team1Label}</p>
+                        <p className={`font-heading text-4xl font-extrabold leading-none tabular-nums ${hostSideWon ? "text-emerald-700" : "text-matchpoin-navy"}`}>{hostSideScore}</p>
+                        <span className={`text-[10px] font-bold uppercase tracking-wide ${hostSideWon ? "text-emerald-700" : "invisible"}`}>Pemenang</span>
                       </div>
-                      <div className="text-xs font-bold text-slate-400">VS</div>
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                        <p className="text-[10px] uppercase font-bold text-slate-400 truncate px-1" title={team2Label}>Lawan</p>
-                        <p className="text-xs font-semibold text-slate-800 truncate px-1">{team2Label}</p>
-                        <p className="text-3xl font-extrabold font-heading text-matchpoin-navy">{oppSideScore}</p>
+                      <div className="flex items-center justify-center">
+                        <span className="text-[11px] font-bold text-slate-400">VS</span>
+                      </div>
+                      <div className={`flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center sm:p-4 ${oppSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-100 bg-slate-50"}`}>
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Lawan</span>
+                        <p className="line-clamp-2 min-h-[2rem] text-xs font-semibold leading-snug text-slate-800" title={team2Label}>{team2Label}</p>
+                        <p className={`font-heading text-4xl font-extrabold leading-none tabular-nums ${oppSideWon ? "text-emerald-700" : "text-matchpoin-navy"}`}>{oppSideScore}</p>
+                        <span className={`text-[10px] font-bold uppercase tracking-wide ${oppSideWon ? "text-emerald-700" : "invisible"}`}>Pemenang</span>
                       </div>
                     </div>
 

@@ -17,6 +17,7 @@ import {
   MPR_CALIBRATION_MATCHES,
   MPR_STARTING_RATING,
   mprCalibrationRemaining,
+  mprCategoryLabel,
   mprIsCalibrating,
 } from "@/lib/rating/mpr-core.mjs";
 import {
@@ -25,6 +26,7 @@ import {
   Clock,
   Edit,
   MapPin,
+  PlusCircle,
   Send,
   Settings,
   Sparkles,
@@ -45,13 +47,6 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Selesai",
   cancelled: "Dibatalkan",
 };
-
-function ratingCategory(rating: number) {
-  if (rating >= 2500) return "Expert";
-  if (rating >= 2000) return "Advanced";
-  if (rating >= 1500) return "Intermediate";
-  return "Beginner";
-}
 
 export default async function DashboardPage() {
   const supabase = createClient();
@@ -123,7 +118,7 @@ export default async function DashboardPage() {
               Halo, {displayName}
             </h1>
             <p className="text-slate-500 text-xs sm:text-sm mt-0.5">
-              Atur jadwal tanding dan pantau rating kamu.
+              Pantau rating komunitas kamu.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -135,12 +130,29 @@ export default async function DashboardPage() {
                 </Button>
               </Link>
             )}
-            <Link href="/players">
-              <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-                <Users className="h-4 w-4" />
-                Cari Lawan
-              </Button>
-            </Link>
+            {isHostAccount ? (
+              <Link href="/host/matches/new">
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                  <PlusCircle className="h-4 w-4" />
+                  Buat Pertandingan
+                </Button>
+              </Link>
+            ) : (
+              <>
+                <Link href="/matches/new">
+                  <Button variant="tennis" size="sm" className="gap-1.5 text-xs font-bold text-matchpoin-navy">
+                    <PlusCircle className="h-4 w-4" />
+                    Ajukan Slot
+                  </Button>
+                </Link>
+                <Link href="/players">
+                  <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                    <Users className="h-4 w-4" />
+                    Cari Lawan
+                  </Button>
+                </Link>
+              </>
+            )}
           </div>
         </div>
 
@@ -162,7 +174,7 @@ export default async function DashboardPage() {
               <p className="mt-1 text-2xl font-extrabold font-heading text-matchpoin-navy">
                 {Math.round(currentRating)}
               </p>
-              <p className="text-[11px] text-slate-500">{ratingCategory(currentRating)}</p>
+              <p className="text-[11px] text-slate-500">{mprCategoryLabel(currentRating)}</p>
             </CardContent>
           </Card>
 

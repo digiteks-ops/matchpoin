@@ -89,21 +89,19 @@ export default async function HostDashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Link href="/host/matches/new">
+              <Button variant="tennis" size="sm" className="gap-1.5 text-xs font-bold text-matchpoin-navy">
+                <ClipboardList className="h-4 w-4" />
+                Buat Pertandingan
+              </Button>
+            </Link>
             {community && (
-              <>
-                <Link href="/host/matches/new">
-                  <Button variant="tennis" size="sm" className="gap-1.5 text-xs font-bold text-matchpoin-navy">
-                    <ClipboardList className="h-4 w-4" />
-                    Catat Hasil
-                  </Button>
-                </Link>
-                <Link href={`/communities/${community.id}`}>
-                  <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-                    <ExternalLink className="h-4 w-4" />
-                    Halaman Komunitas
-                  </Button>
-                </Link>
-              </>
+              <Link href={`/communities/${community.id}`}>
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                  <ExternalLink className="h-4 w-4" />
+                  Halaman Komunitas
+                </Button>
+              </Link>
             )}
             <Link href="/dashboard">
               <Button variant="ghost" size="sm" className="gap-1.5 text-xs">

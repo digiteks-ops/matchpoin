@@ -16,7 +16,6 @@ import {
 import { formatIndonesianDate } from "@/lib/utils";
 import {
   LEAGUE_CATEGORIES,
-  LEAGUE_ELIGIBILITY_STATEMENT,
   LEAGUE_END_DATE,
   LEAGUE_MAIN_EVENT_END,
   LEAGUE_MAIN_EVENT_SLOTS,
@@ -198,15 +197,12 @@ export default function TournamentsPage() {
               <strong className="text-rose-700">
                 Pemain yang pernah mengikuti PORDA, PORPROV, atau PON tidak diperbolehkan pada
                 turnamen ini.
-              </strong>{" "}
-              {LEAGUE_ELIGIBILITY_STATEMENT}
+              </strong>
             </li>
             <li>
               <strong className="text-slate-800">
-                Turnamen adalah main event dari pertandingan kualifikasi yang dicatat Host
-                Komunitas.
-              </strong>{" "}
-              Hanya hasil yang sudah dikonfirmasi yang dihitung ke klasemen kualifikasi.
+                Ranked Match hanya dihitung oleh pertandingan yang disubmit oleh host komunitas.
+              </strong>
             </li>
             <li>
               <strong className="text-slate-800">

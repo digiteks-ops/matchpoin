@@ -2,7 +2,7 @@
 
 MATCHPOIN helps tennis players in Makassar (and beyond) arrange their own matches, find suitable opponents, submit results, and track an independent rating.
 
-**Connect. Compete. Improve.**
+**Track Your Rating and Improve.**
 
 ---
 

@@ -26,17 +26,11 @@ export async function POST(request: Request) {
     );
   }
 
-  let roles = [] as Awaited<ReturnType<typeof getUserRoles>>;
+  let roles: Awaited<ReturnType<typeof getUserRoles>> = [];
   try {
     roles = await getUserRoles(user.id);
   } catch (error) {
     logError('match.create.roles', error, { userId: user.id });
-  }
-  if (!hasRole(roles, 'host')) {
-    return NextResponse.json(
-      { success: false, message: 'Hanya Host yang dapat membuat pertandingan.' },
-      { status: 403 }
-    );
   }
   const isAdmin = hasRole(roles, 'admin');
 
@@ -112,10 +106,10 @@ export async function POST(request: Request) {
 
     if (isDoubles && matchType === 'private') {
       if (!payload.partnerUserId) {
-        return NextResponse.json({ success: false, message: 'Pilih partner untuk pertandingan ganda privat.' }, { status: 400 });
+        return NextResponse.json({ success: false, message: 'Pilih partner untuk pertandingan ganda dengan lawan pilihan.' }, { status: 400 });
       }
       if (!payload.opponentUserId || !payload.opponentPartnerUserId) {
-        return NextResponse.json({ success: false, message: 'Ganda privat wajib melengkapi 2 pemain lawan.' }, { status: 400 });
+        return NextResponse.json({ success: false, message: 'Pertandingan ganda dengan lawan pilihan wajib melengkapi 2 pemain lawan.' }, { status: 400 });
       }
     }
 

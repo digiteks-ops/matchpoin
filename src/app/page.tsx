@@ -64,11 +64,11 @@ export default function HomePage() {
             </div>
 
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight font-heading leading-tight">
-              Find Your Match. Play Your Best.
+              Track Your Rating and Improve.
             </h1>
 
             <p className="text-lg sm:text-xl text-slate-300 max-w-2xl leading-relaxed">
-              Temukan lawan, atur jadwal, dan mainkan pertandinganmu.
+              Temukan lawan seimbang, atur jadwal, dan pantau perkembangan MPR kamu.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-4">
@@ -97,7 +97,7 @@ export default function HomePage() {
               </div>
               <div className="flex items-center gap-2 text-slate-300">
                 <ShieldCheck className="w-4 h-4 text-matchpoin-tennis shrink-0" />
-                <span>Rating Independen Terverifikasi</span>
+                <span>Rating MPR Terbuka &amp; Terverifikasi</span>
               </div>
               <div className="flex items-center gap-2 text-slate-300">
                 <Flame className="w-4 h-4 text-matchpoin-tennis shrink-0" />
@@ -171,7 +171,7 @@ export default function HomePage() {
               Kategori MPR (MatchPoin Rating)
             </h2>
             <p className="text-slate-600 mt-2 text-sm sm:text-base">
-              Sistem rating MATCHPOIN adalah metrik independen internal yang objektif. Semua pemain baru mulai dari MPR 1000 dan rating itu terbuka untuk dilihat semua pemain.
+              Sistem rating MATCHPOIN adalah metrik independen internal yang objektif. Semua pemain baru mulai dari MPR 1000, lalu bergerak pada skala 0 hingga 2000+ berdasarkan hasil pertandingan nyata. Rating terbuka untuk dilihat semua pemain.
             </p>
           </div>
 
@@ -215,7 +215,7 @@ export default function HomePage() {
             Siap bermain?
           </h2>
           <p className="text-slate-300 text-sm leading-relaxed">
-            Temukan lawan, atur jadwal, dan mainkan pertandinganmu.
+            Pantau rating MPR-mu, temukan lawan seimbang, dan tingkatkan permainanmu.
           </p>
           <div className="pt-2 flex flex-wrap justify-center gap-3">
             <Link href="/register">

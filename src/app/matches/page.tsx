@@ -75,9 +75,9 @@ export default async function MatchesPage() {
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-matchpoin-navy bg-white border border-slate-200 px-3 py-1 rounded-full">
               <Calendar className="w-3.5 h-3.5 text-matchpoin-tennis" />
-              <span>Open Match</span>
+              <span>Daftar Pertandingan</span>
             </div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Pertandingan terbuka</h1>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Pertandingan</h1>
             <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm">
               Temukan lawan atau buka slot untuk pemain lain.
             </p>
@@ -109,8 +109,8 @@ export default async function MatchesPage() {
         {!loadError && matches.length === 0 ? (
           <EmptyState
             icon={Calendar}
-            title="Belum Ada Pertandingan Terbuka"
-            description="Jadilah yang pertama membuat pertandingan dan undang pemain lain di Makassar."
+            title="Belum Ada Slot Pertandingan"
+            description="Jadilah yang pertama membuat slot pertandingan dan undang pemain lain di Makassar."
             action={
               user ? (
                 <Link href="/matches/new">
@@ -143,7 +143,7 @@ export default async function MatchesPage() {
                       <p className="mt-1 text-xs text-slate-500">{match.categoryLabel}</p>
                     </div>
                     <Badge variant={isFull ? "secondary" : "tennis"} className="shrink-0 text-[10px]">
-                      {isFull ? "Penuh" : "Open"}
+                      {isFull ? "Penuh" : "Terbuka"}
                     </Badge>
                   </div>
 

@@ -12,14 +12,17 @@ const fontSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "MATCHPOIN — Tennis Matchmaking & Player Rating Platform",
+  title: "MATCHPOIN — Track Your Rating and Improve",
   description:
-    "Connect. Compete. Improve. Temukan lawan tanding tenis seimbang, jadwalkan pertandingan, dan tingkatkan MPR (MatchPoin Rating) Anda di Makassar.",
+    "Track Your Rating and Improve. Temukan lawan tanding tenis seimbang, jadwalkan pertandingan, dan pantau MPR (MatchPoin Rating) 0–2000+ di Makassar.",
   keywords: [
     "tennis",
     "makassar",
     "matchmaking tenis",
     "tenis makassar",
+    "track your rating",
+    "improve tennis rating",
+    "MPR rating tenis",
     "player rating",
     "komunitas tenis indonesia",
   ],

@@ -59,9 +59,11 @@ test("dispute, confirm, resolve and auto-confirm enforce CONFIRMED-only ranking"
   assert.match(rating, /status: "confirmed"/);
 });
 
-test("players cannot create matches or record walkovers", async () => {
+test("players can create matches but cannot record walkovers", async () => {
   const create = await read("src/app/api/matches/create/route.ts");
-  assert.match(create, /Hanya Host yang dapat membuat pertandingan/);
+  assert.match(create, /Masuk untuk membuat pertandingan/);
+  assert.match(create, /createOpenMatch\(user\.id/);
+  assert.doesNotMatch(create, /Hanya Host yang dapat membuat pertandingan/);
   const hostRecord = await read("src/app/api/host/matches/route.ts");
   assert.match(hostRecord, /requireApiRole\("host"\)/);
   const walkover = await read("src/app/api/matches/[id]/walkover/route.ts");

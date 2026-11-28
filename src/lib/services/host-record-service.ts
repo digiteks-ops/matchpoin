@@ -27,6 +27,10 @@ export interface HostRecordInput {
   team2Score: number;
   winnerTeam: 1 | 2;
   photos: File[];
+  /** `mexicano` allows rematches and validates players against all MATCHPOIN accounts. */
+  source?: "manual" | "mexicano";
+  /** Stable client id used to block duplicate submissions of the same Mexicano match. */
+  sourceId?: string | null;
 }
 
 export interface HostRecordResult {
@@ -167,31 +171,73 @@ export async function recordHostMatch(
     );
   }
 
+  const isMexicano = input.source === "mexicano";
+  const sourceId = isMexicano ? (input.sourceId ?? "").trim() : "";
   const community = await getHostCommunity(hostId);
-  if (!community) {
+  if (!community && !isMexicano) {
     throw new HostRecordError("Buat komunitas terlebih dahulu sebelum mencatat hasil.");
   }
 
-  const members = await listCommunityMembers(community.id);
-  const memberNames = new Map(
-    members.map((member) => [
-      member.user_id,
-      member.full_name || member.email || "Pemain",
-    ])
-  );
-  const allowedPlayers = new Set([hostId, ...members.map((member) => member.user_id)]);
-  for (const playerId of allPlayers) {
-    if (!allowedPlayers.has(playerId)) {
-      throw new HostRecordError(
-        "Semua pemain harus menjadi anggota komunitas Anda.",
-        403
-      );
+  let nameOf: (playerId: string) => string;
+  if (isMexicano) {
+    const { data: users, error: usersError } = await admin
+      .from("users")
+      .select("id, full_name, email")
+      .in("id", allPlayers);
+
+    if (usersError) {
+      logError("host.record.mexicano_players", usersError, { hostId });
+      throw new HostRecordError("Gagal memeriksa data pemain.", 500);
     }
+
+    const rows = (users ?? []) as {
+      id: string;
+      full_name: string | null;
+      email: string | null;
+    }[];
+    const found = new Set(rows.map((row) => row.id));
+    for (const playerId of allPlayers) {
+      if (!found.has(playerId)) {
+        throw new HostRecordError(
+          "Semua pemain harus terdaftar di MATCHPOIN.",
+          403
+        );
+      }
+    }
+
+    const names = new Map(
+      rows.map((row) => [row.id, row.full_name || row.email || "Pemain"])
+    );
+    nameOf = (playerId) =>
+      playerId === hostId
+        ? community?.admin_name || names.get(playerId) || "Host"
+        : names.get(playerId) || "Pemain";
+  } else {
+    const members = await listCommunityMembers(community!.id);
+    const memberNames = new Map(
+      members.map((member) => [
+        member.user_id,
+        member.full_name || member.email || "Pemain",
+      ])
+    );
+    const allowedPlayers = new Set([hostId, ...members.map((member) => member.user_id)]);
+    for (const playerId of allPlayers) {
+      if (!allowedPlayers.has(playerId)) {
+        throw new HostRecordError(
+          "Semua pemain harus menjadi anggota komunitas Anda.",
+          403
+        );
+      }
+    }
+
+    nameOf = (playerId) =>
+      playerId === hostId
+        ? community!.admin_name || "Host"
+        : memberNames.get(playerId) || "Pemain";
   }
 
-  const nameOf = (playerId: string) =>
-    playerId === hostId ? community.admin_name || "Host" : memberNames.get(playerId) || "Pemain";
-  const title = `Catatan Host: ${team1.map(nameOf).join(" & ")} vs ${team2
+  const titlePrefix = isMexicano ? "Mexicano" : "Catatan Host";
+  const title = `${titlePrefix}: ${team1.map(nameOf).join(" & ")} vs ${team2
     .map(nameOf)
     .join(" & ")}`.slice(0, 100);
 
@@ -231,9 +277,21 @@ export async function recordHostMatch(
     return sameSet(existingTeam1, team1) && sameSet(existingTeam2, team2);
   });
 
-  if (duplicate) {
+  // Mexicano schedules may repeat the same pairing. Use the client-side match
+  // id as an idempotency key instead of rejecting every rematch.
+  const sourceDuplicate = sourceId
+    ? (existingMatches ?? []).find((match) => {
+        const metadata = (match.metadata ?? {}) as Record<string, unknown>;
+        return metadata.source === "mexicano" && metadata.source_id === sourceId;
+      })
+    : undefined;
+
+  const blockedSubmission = isMexicano ? sourceDuplicate : duplicate;
+  if (blockedSubmission) {
     throw new HostRecordError(
-      "Hasil pertandingan untuk susunan pemain ini pada tanggal tersebut sudah dicatat.",
+      isMexicano
+        ? "Skor match Mexicano ini sudah dicatat."
+        : "Hasil pertandingan untuk susunan pemain ini pada tanggal tersebut sudah dicatat.",
       409
     );
   }
@@ -250,7 +308,7 @@ export async function recordHostMatch(
       description: null,
       court_id: null,
       organizer_id: hostId,
-      community_id: community.id,
+      community_id: community?.id ?? null,
       match_date: input.matchDate,
       start_time: "00:00:00",
       duration_minutes: 90,
@@ -258,6 +316,8 @@ export async function recordHostMatch(
       current_players: 0,
       status: "pending",
       is_private: true,
+      source: isMexicano ? "mexicano" : "manual",
+      source_id: sourceId || null,
       submitted_by: hostId,
       submitted_at: now.toISOString(),
       confirm_deadline: confirmDeadline,
@@ -272,11 +332,13 @@ export async function recordHostMatch(
         court_switch_at: 4,
         court_swapped: false,
         manual_court: true,
-        court_name: "Catatan Host",
+        court_name: isMexicano ? "Mexicano" : "Catatan Host",
         court_province: null,
         court_city: null,
         court_address: null,
         recorded_by_host: true,
+        source: isMexicano ? "mexicano" : "manual",
+        source_id: sourceId || null,
         submitted_by: hostId,
         status_actor: hostId,
         confirm_deadline: confirmDeadline,
@@ -284,6 +346,14 @@ export async function recordHostMatch(
     });
 
     if (matchError) {
+      if (matchError.code === "23505") {
+        throw new HostRecordError(
+          isMexicano
+            ? "Skor match Mexicano ini sudah dicatat."
+            : "Hasil pertandingan ini sudah dicatat.",
+          409
+        );
+      }
       throw new HostRecordError(
         `Pertandingan gagal dibuat: ${matchError.message}`,
         500
@@ -340,7 +410,7 @@ export async function recordHostMatch(
       metadata: {
         photo_urls: photoUrls,
         dispute_deadline: confirmDeadline,
-        submitted_via: "host_record",
+        submitted_via: isMexicano ? "host_mexicano" : "host_record",
         status_actor: hostId,
       },
     });

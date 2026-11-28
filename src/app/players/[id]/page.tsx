@@ -22,7 +22,11 @@ import {
   Pencil,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
-import { MPR_STARTING_RATING, mprIsCalibrating } from "@/lib/rating/mpr-core.mjs";
+import {
+  MPR_STARTING_RATING,
+  mprCategoryLabel,
+  mprIsCalibrating,
+} from "@/lib/rating/mpr-core.mjs";
 
 interface PublicPlayerProfile {
   display_name: string | null;
@@ -192,13 +196,6 @@ export default function PublicPlayerProfilePage() {
   const isSelf = currentUser?.id === playerId;
   const displayName = profile.display_name || "Pemain MATCHPOIN";
 
-  const getRatingCategory = (r: number) => {
-    if (r >= 2500) return "Expert";
-    if (r >= 2000) return "Advanced";
-    if (r >= 1500) return "Intermediate";
-    return "Beginner";
-  };
-
   const handLabel = profile.preferred_hand === "left" ? "Kidal (Left)" : "Kanan (Right)";
   const backhandLabel = profile.backhand === "one_handed" ? "Satu Tangan" : "Dua Tangan";
 
@@ -280,7 +277,7 @@ export default function PublicPlayerProfilePage() {
                       {Math.round(currentRating)}
                     </div>
                     <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-800 border-emerald-300 font-bold">
-                      {getRatingCategory(currentRating)}
+                      {mprCategoryLabel(currentRating)}
                     </Badge>
                   </div>
                 </CardHeader>

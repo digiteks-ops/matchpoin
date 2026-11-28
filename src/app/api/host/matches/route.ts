@@ -62,6 +62,9 @@ export async function POST(request: Request) {
     );
   }
 
+  const source = String(form.get("source") ?? "").trim();
+  const sourceId = String(form.get("sourceId") ?? "").trim();
+
   const input: HostRecordInput = {
     matchDate: String(form.get("matchDate") ?? ""),
     category: category as MatchCategory,
@@ -71,6 +74,8 @@ export async function POST(request: Request) {
     team2Score: Number(form.get("team2Score")),
     winnerTeam,
     photos: form.getAll("photos").filter(isUploadedFile),
+    source: source === "mexicano" ? "mexicano" : "manual",
+    sourceId: source === "mexicano" && sourceId ? sourceId.slice(0, 300) : null,
   };
 
   try {
