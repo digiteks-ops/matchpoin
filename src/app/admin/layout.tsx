@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requirePageRole } from "@/lib/auth/guards";
 import { hasRole } from "@/lib/auth/roles";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
-import { ShieldCheck, LayoutDashboard, Trophy, Settings, ArrowLeft, PlusCircle, FlaskConical, Share2, UserCheck, ShieldAlert, MessageCircle } from "lucide-react";
+import { ShieldCheck, LayoutDashboard, Settings, ArrowLeft, FlaskConical, Share2, UserCheck, ShieldAlert, MessageCircle } from "lucide-react";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   // Server-side gate for the whole admin area. Every admin page also calls
@@ -15,7 +15,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const navItems = [
     { href: "/admin", label: "Ringkasan", icon: LayoutDashboard },
     { href: "/admin/sengketa", label: "Sengketa", icon: ShieldAlert },
-    { href: "/admin/tournaments", label: "Turnamen", icon: Trophy },
     { href: "/admin/simulasi", label: "Simulasi", icon: FlaskConical },
     { href: "/admin/whatsapp", label: "Status WhatsApp", icon: MessageCircle },
     ...(isSuperAdmin
@@ -24,7 +23,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           { href: "/admin/referral", label: "Referral Host", icon: Share2 },
         ]
       : []),
-    { href: "/matches/new", label: "Buat Match", icon: PlusCircle },
     { href: "/admin/settings", label: "Pengaturan", icon: Settings },
   ];
 

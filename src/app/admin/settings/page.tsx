@@ -47,7 +47,6 @@ export default async function AdminSettingsPage({
       initialUsers={data.users}
       initialPlayers={data.players}
       initialMatches={data.matches}
-      initialTournaments={data.tournaments}
       initialSystemHealth={data.systemHealth}
     />
   );

@@ -51,11 +51,11 @@ test("storage write policies pin the caller folder", async () => {
 });
 
 test("registration rejection status stays 'rejected'", async () => {
-  const pages = await Promise.all([
+  const sources = await Promise.all([
     read("src/app/tournaments/page.tsx"),
-    read("src/app/admin/tournaments/AdminTournamentsClient.tsx"),
+    read("src/app/api/admin/tournaments/registrations/[id]/reject/route.ts"),
   ]);
-  for (const source of pages) {
+  for (const source of sources) {
     assert.doesNotMatch(source, /['"]declined['"]/);
   }
 });

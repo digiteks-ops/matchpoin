@@ -18,14 +18,12 @@ export default async function AdminDashboardPage() {
   await requirePageRole("admin", "/admin");
 
   let stats = EMPTY_STATS;
-  let activity: Awaited<ReturnType<typeof getAdminDashboard>>["activity"] = [];
   let loadError: string | null = null;
   let loadDetail: string | null = null;
 
   try {
     const data = await getAdminDashboard();
     stats = data.stats;
-    activity = data.activity;
   } catch (error) {
     logError("admin.dashboard", error);
     const message = error instanceof Error ? error.message : "";
@@ -41,7 +39,6 @@ export default async function AdminDashboardPage() {
   return (
     <AdminDashboardClient
       initialStats={stats}
-      initialActivity={activity}
       errorMessage={loadError}
       errorDetail={loadDetail}
     />

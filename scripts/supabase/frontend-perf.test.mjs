@@ -12,7 +12,6 @@ const publicPlayer = await read("src/lib/supabase/public-player-service.ts");
 const notificationBell = await read("src/components/notifications/notification-bell.tsx");
 const matchPage = await read("src/app/matches/[id]/page.tsx");
 const adminSettings = await read("src/app/admin/settings/page.tsx");
-const adminTournament = await read("src/app/admin/tournaments/[id]/page.tsx");
 const vercel = await read("vercel.json");
 
 async function walk(dir) {
@@ -53,7 +52,6 @@ test("session and roles are resolved once per request via React cache", () => {
 test("heavy client views are code-split with next/dynamic", () => {
   assert.match(matchPage, /nextDynamic\(/);
   assert.match(adminSettings, /nextDynamic\(/);
-  assert.match(adminTournament, /nextDynamic\(/);
   // Pages keep `export const dynamic = "force-dynamic"`; the import is renamed.
   assert.match(matchPage, /export const dynamic = "force-dynamic"/);
 });

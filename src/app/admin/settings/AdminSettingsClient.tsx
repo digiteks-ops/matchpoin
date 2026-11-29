@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Search, ShieldCheck, AlertTriangle, Database, Wifi, Server, Activity } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 
-const VALID_TABS = ["overview", "users", "matches", "tournaments"];
+const VALID_TABS = ["overview", "users", "matches"];
 
 // Tab lama masih dipakai di bookmark/dashboard; arahkan ke tab gabungan.
 const LEGACY_TABS: Record<string, string> = { players: "users" };
@@ -61,20 +61,6 @@ interface MatchRow {
   participant_count: number;
 }
 
-interface TournamentRow {
-  id: string;
-  name: string;
-  category: string;
-  season: string | null;
-  status: string;
-  max_participants: number;
-  start_date: string;
-  end_date: string;
-  registration_deadline: string | null;
-  confirmed_entries: number;
-  pending_entries: number;
-}
-
 interface SystemHealth {
   database?: "healthy" | "degraded" | "error";
   authentication?: "healthy" | "degraded" | "error";
@@ -87,7 +73,6 @@ interface AdminSettingsClientProps {
   initialUsers: UserRow[];
   initialPlayers: PlayerRow[];
   initialMatches: MatchRow[];
-  initialTournaments: TournamentRow[];
   initialSystemHealth: SystemHealth;
 }
 
@@ -96,7 +81,6 @@ export default function AdminSettingsClient({
   initialUsers,
   initialPlayers,
   initialMatches,
-  initialTournaments,
   initialSystemHealth,
 }: AdminSettingsClientProps) {
   const router = useRouter();
@@ -114,7 +98,6 @@ export default function AdminSettingsClient({
   const [users, setUsers] = useState(initialUsers);
   const [players, setPlayers] = useState(initialPlayers);
   const [matches, setMatches] = useState(initialMatches);
-  const [tournaments, setTournaments] = useState(initialTournaments);
   const [systemHealth] = useState(initialSystemHealth);
   const [userSearch, setUserSearch] = useState("");
 
@@ -173,16 +156,15 @@ export default function AdminSettingsClient({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-3xl font-extrabold font-heading text-slate-900">Pengaturan Admin</h1>
-            <p className="text-slate-600 mt-1 text-sm">Kelola pengguna, pemain, pertandingan, turnamen, dan sistem.</p>
+            <p className="text-slate-600 mt-1 text-sm">Kelola pengguna, pemain, pertandingan, dan sistem.</p>
           </div>
         </div>
 
         <Tabs value={tab} onValueChange={handleTabChange} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="overview">Ringkasan Sistem</TabsTrigger>
             <TabsTrigger value="users">Manajemen Pengguna &amp; Pemain</TabsTrigger>
             <TabsTrigger value="matches">Manajemen Pertandingan</TabsTrigger>
-            <TabsTrigger value="tournaments">Manajemen Turnamen</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview">
@@ -262,7 +244,7 @@ export default function AdminSettingsClient({
                 <CardTitle>Statistik Cepat</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-center">
                   <div className="p-4 bg-slate-50 rounded-xl">
                     <p className="text-2xl font-extrabold font-heading text-matchpoin-navy">{users.length}</p>
                     <p className="text-xs text-slate-500">Total Pengguna</p>
@@ -274,10 +256,6 @@ export default function AdminSettingsClient({
                   <div className="p-4 bg-slate-50 rounded-xl">
                     <p className="text-2xl font-extrabold font-heading text-amber-600">{matches.length}</p>
                     <p className="text-xs text-slate-500">Pertandingan</p>
-                  </div>
-                  <div className="p-4 bg-slate-50 rounded-xl">
-                    <p className="text-2xl font-extrabold font-heading text-purple-600">{tournaments.length}</p>
-                    <p className="text-xs text-slate-500">Turnamen</p>
                   </div>
                 </div>
               </CardContent>
@@ -446,53 +424,7 @@ export default function AdminSettingsClient({
             </Card>
           </TabsContent>
 
-          <TabsContent value="tournaments">
-            <Card className="border-slate-200">
-              <CardHeader>
-                <CardTitle>Turnamen Liga (Liga Tennis Season 1 Makassar)</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-left text-xs font-semibold text-slate-500 uppercase">
-                        <th className="pb-2">Turnamen</th>
-                        <th className="pb-2">Kategori</th>
-                        <th className="pb-2">Kuota / Terisi</th>
-                        <th className="pb-2">Menunggu Persetujuan</th>
-                        <th className="pb-2">Status</th>
-                        <th className="pb-2">Periode</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {tournaments.map((t) => (
-                        <tr key={t.id} className="hover:bg-slate-50">
-                          <td className="py-3 font-medium text-slate-900">{t.name}</td>
-                          <td className="py-3 text-xs text-slate-500 capitalize">{t.category.replace("_", " ")}</td>
-                          <td className="py-3 text-center">
-                            <span className="font-semibold text-slate-900">{t.confirmed_entries}</span> / {t.max_participants}
-                          </td>
-                          <td className="py-3 text-center">
-                            <Badge variant={t.pending_entries > 0 ? "secondary" : "outline"} className="text-[10px]">
-                              {t.pending_entries} menunggu
-                            </Badge>
-                          </td>
-                          <td className="py-3">{getStatusBadge(t.status)}</td>
-                          <td className="py-3 text-xs text-slate-500">
-                            {formatIndonesianDate(t.start_date, { day: "numeric", month: "short" })} - {formatIndonesianDate(t.end_date, { day: "numeric", month: "short" })}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {tournaments.length === 0 && (
-                    <p className="text-center text-slate-500 py-8">Tidak ada turnamen.</p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+          </Tabs>
       </div>
     </div>
   );

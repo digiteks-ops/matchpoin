@@ -170,20 +170,12 @@ export default async function DashboardPage() {
                 </Button>
               </Link>
             ) : (
-              <>
-                <Link href="/matches/new">
-                  <Button variant="tennis" size="sm" className="gap-1.5 text-xs font-bold text-matchpoin-navy">
-                    <PlusCircle className="h-4 w-4" />
-                    Ajukan Slot
-                  </Button>
-                </Link>
-                <Link href="/players">
-                  <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-                    <Users className="h-4 w-4" />
-                    Cari Lawan
-                  </Button>
-                </Link>
-              </>
+              <Link href="/players">
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                  <Users className="h-4 w-4" />
+                  Cari Lawan
+                </Button>
+              </Link>
             )}
           </div>
         </div>

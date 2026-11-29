@@ -7,10 +7,6 @@ const migration = await readFile(
   "utf8"
 );
 const layout = await readFile(new URL("../../src/app/admin/layout.tsx", import.meta.url), "utf8");
-const tournamentsPage = await readFile(
-  new URL("../../src/app/admin/tournaments/page.tsx", import.meta.url),
-  "utf8"
-);
 const dashboardPage = await readFile(
   new URL("../../src/app/admin/page.tsx", import.meta.url),
   "utf8"
@@ -84,10 +80,9 @@ test("decline reason is optional in the RPC", () => {
   assert.match(migration, /COALESCE\(v_reason, 'Ditolak oleh admin'\)/);
 });
 
-test("admin area has its own guarded layout and server-side page check", () => {
+test("admin area has its own guarded layout", () => {
   assert.match(layout, /requirePageRole\("admin", "\/admin"\)/);
   assert.match(layout, /MatchPoin Admin/);
-  assert.match(tournamentsPage, /requirePageRole\("admin", "\/admin\/tournaments"\)/);
 });
 
 test("admin accept/decline endpoints require the admin role server-side", () => {
@@ -104,7 +99,6 @@ test("admin pages degrade gracefully instead of hitting the error boundary", () 
   assert.match(dashboardPage, /try \{[\s\S]*?getAdminDashboard\(\)[\s\S]*?\} catch \(error\)/);
   assert.match(dashboardPage, /SUPABASE_SERVICE_ROLE_KEY sudah diset di Vercel/);
   assert.match(dashboardClient, /errorMessage/);
-  assert.match(tournamentsPage, /try \{[\s\S]*?listManagedLeagues\(\)[\s\S]*?\} catch \(error\)/);
 });
 
 test("dashboard service treats optional activity/stats failures as non-fatal", () => {
