@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { assertValidImageFile, compressImage } from "@/lib/utils/image";
 import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
+import { normalizeWhatsappNumber } from "@/lib/notifications/whatsapp-core.mjs";
 import type { DbUser, PlayerProfile, PlayerRating, SkillLevel } from "@/types/database.types";
 
 type AnySupabase = SupabaseClient<any, any, any>;
@@ -168,6 +169,50 @@ export async function ensurePlayerRecords(
 ) {
   const supabase = createClient();
   await ensurePlayerRecordsWithClient(supabase, userId, email, fullName, startingLevel);
+}
+
+/**
+ * Menyalin nomor WhatsApp dari metadata pendaftaran ke `users.phone` bila
+ * kolomnya masih kosong.
+ *
+ * Trigger `handle_new_user` sudah menyimpannya saat pendaftaran, tetapi akun
+ * yang mendaftar sebelum migrasi 00053 diterapkan (atau yang konfirmasi
+ * emailnya baru dibuka belakangan) belum punya nomor. Dipanggil saat login
+ * sebagai jalur cadangan; kegagalan diabaikan pemanggil.
+ */
+export async function syncSignupWhatsapp(userId: string): Promise<void> {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user || user.id !== userId) return;
+
+  const metadata = user.user_metadata as
+    | { whatsapp_number?: unknown; phone?: unknown }
+    | undefined;
+  const normalized = normalizeWhatsappNumber(
+    typeof metadata?.whatsapp_number === "string"
+      ? metadata.whatsapp_number
+      : typeof metadata?.phone === "string"
+      ? metadata.phone
+      : ""
+  );
+  if (!normalized) return;
+
+  const { data: account } = await supabase
+    .from("users")
+    .select("phone")
+    .eq("id", userId)
+    .maybeSingle();
+  if ((account as { phone?: string | null } | null)?.phone) return;
+
+  const { error } = await supabase
+    .from("users")
+    .update({ phone: normalized })
+    .eq("id", userId);
+  if (error) {
+    console.warn("Gagal menyimpan nomor WhatsApp pendaftaran:", error.message);
+  }
 }
 
 /**

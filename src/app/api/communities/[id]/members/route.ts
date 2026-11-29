@@ -4,11 +4,17 @@ import { logError } from "@/lib/errors";
 import {
   CommunityError,
   addCommunityMember,
+  decideCommunityJoinRequest,
   removeCommunityMember,
 } from "@/lib/supabase/community-service";
 
 interface Payload {
   playerId?: unknown;
+}
+
+interface DecisionPayload {
+  memberId?: unknown;
+  action?: unknown;
 }
 
 export async function POST(
@@ -52,6 +58,60 @@ export async function POST(
           error instanceof CommunityError
             ? error.message
             : "Gagal menambahkan pemain. Coba lagi.",
+      },
+      { status: 400 }
+    );
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: { id: string } }
+) {
+  const guard = await requireApiRole("host");
+  if (guard instanceof NextResponse) return guard;
+
+  let payload: DecisionPayload;
+  try {
+    payload = (await request.json()) as DecisionPayload;
+  } catch {
+    return NextResponse.json(
+      { success: false, message: "Permintaan tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const memberId =
+    typeof payload.memberId === "string" ? payload.memberId.trim() : "";
+  const action = payload.action;
+  if (!memberId || (action !== "approve" && action !== "reject")) {
+    return NextResponse.json(
+      { success: false, message: "Permintaan bergabung tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    await decideCommunityJoinRequest(
+      guard.session.user.id,
+      params.id,
+      memberId,
+      action === "approve"
+    );
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    logError("communities.members.decide", error, {
+      userId: guard.session.user.id,
+      communityId: params.id,
+      memberId,
+    });
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          error instanceof CommunityError
+            ? error.message
+            : "Gagal memproses permintaan bergabung. Coba lagi.",
       },
       { status: 400 }
     );

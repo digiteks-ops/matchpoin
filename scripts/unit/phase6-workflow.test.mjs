@@ -113,10 +113,10 @@ test("Chat Admin works with and without an admin phone", async () => {
 });
 
 test("leaderboard tables align on desktop and mobile", async () => {
-  const page = await read("src/app/leaderboard/page.tsx");
+  const page = await read("src/app/leaderboard/leaderboard-client.tsx");
   assert.match(page, /className="overflow-x-auto"/);
   assert.match(page, /min-w-\[640px\] table-fixed/);
-  assert.equal((page.match(/<col className="w-\[/g) ?? []).length, 9);
+  assert.equal((page.match(/<col className="w-\[/g) ?? []).length, 10);
   const headers = (page.match(/<th scope="col"/g) ?? []).length;
-  assert.equal(headers, 9);
+  assert.equal(headers, 10);
 });

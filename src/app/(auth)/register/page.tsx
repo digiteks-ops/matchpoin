@@ -13,9 +13,17 @@ import { createClient } from "@/lib/supabase/client";
 import { ensurePlayerRecords } from "@/lib/services/player-service";
 import { recordLastSeen } from "@/lib/services/last-seen";
 import { mapSignUpError } from "@/lib/auth/auth-errors-core.mjs";
+import { buildAuthCallbackUrl } from "@/lib/auth/callback-url.mjs";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
-import { normalizeReferralCode } from "@/lib/referral/referral-core.mjs";
+import {
+  isReferralCode,
+  normalizeReferralCode,
+} from "@/lib/referral/referral-core.mjs";
+import {
+  isValidWhatsappNumber,
+  normalizeWhatsappNumber,
+} from "@/lib/notifications/whatsapp-core.mjs";
 import { AlertCircle, ArrowLeft, Loader2, CheckCircle2, ShieldCheck } from "lucide-react";
 
 // Tidak ada lagi pilihan self rating saat mendaftar: semua pemain baru
@@ -26,6 +34,7 @@ export default function RegisterPage() {
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [accountRole, setAccountRole] = useState<"player" | "host">("player");
@@ -33,16 +42,30 @@ export default function RegisterPage() {
 
   useEffect(() => {
     const ref = new URLSearchParams(window.location.search).get("ref");
-    setReferralCode(normalizeReferralCode(ref));
+    const normalized = normalizeReferralCode(ref);
+    // Kode yang tidak masuk akal diabaikan supaya tautan rusak tidak membuat
+    // pendaftaran tercatat ke host yang salah.
+    setReferralCode(isReferralCode(normalized) ? normalized : "");
   }, []);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+
+    if (!whatsapp.trim()) {
+      setErrorMessage("Nomor WhatsApp wajib diisi.");
+      return;
+    }
+    const normalizedWhatsapp = normalizeWhatsappNumber(whatsapp);
+    if (!isValidWhatsappNumber(whatsapp) || !normalizedWhatsapp) {
+      setErrorMessage("Format nomor WhatsApp tidak valid. Contoh: 0812xxxxxxxx.");
+      return;
+    }
 
     if (password.length === 0) {
       setErrorMessage("Kata sandi tidak boleh kosong.");
@@ -66,9 +89,14 @@ export default function RegisterPage() {
         email: email.trim(),
         password: password,
         options: {
+          // Konfirmasi email wajib di proyek live. Arahkan tautan verifikasi ke
+          // callback aplikasi (bukan Site URL bawaan) supaya sesi, nomor
+          // WhatsApp, dan referral diproses di server.
+          emailRedirectTo: buildAuthCallbackUrl(window.location.origin, "/dashboard"),
           data: {
             full_name: fullName.trim(),
             role: accountRole,
+            whatsapp_number: normalizedWhatsapp,
             ...(referralCode ? { referral_code: referralCode } : {}),
           },
         },
@@ -90,9 +118,36 @@ export default function RegisterPage() {
         } catch (e) {
           console.warn("Player sync on register:", e);
         }
+
+        // Jalur cadangan bila trigger database belum diperbarui: simpan nomor
+        // WhatsApp dan catat referral setelah sesi aktif. Keduanya best effort;
+        // trigger `handle_new_user` tetap menjadi sumber utama.
+        if (data.session) {
+          try {
+            await supabase
+              .from("users")
+              .update({ phone: normalizedWhatsapp })
+              .eq("id", data.user.id);
+          } catch (e) {
+            console.warn("WhatsApp sync on register:", e);
+          }
+
+          if (referralCode) {
+            try {
+              await supabase.rpc("record_community_referral", {
+                p_user_id: data.user.id,
+                p_code: referralCode,
+              });
+            } catch (e) {
+              console.warn("Referral sync on register:", e);
+            }
+          }
+        }
       }
 
       setIsSuccess(true);
+      // Tanpa sesi berarti Supabase meminta verifikasi email lebih dulu.
+      setNeedsEmailVerification(!data.session);
       setIsLoading(false);
 
       if (data.session) {
@@ -141,7 +196,9 @@ export default function RegisterPage() {
             </div>
             <h3 className="text-lg font-bold text-slate-900">Pendaftaran Berhasil!</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Akun Anda telah berhasil dibuat. Silakan periksa inbox email Anda jika diperlukan verifikasi email, atau lanjutkan masuk ke sistem.
+              {needsEmailVerification
+                ? "Kami sudah mengirim tautan verifikasi ke email Anda. Buka tautan tersebut untuk mengaktifkan akun, lalu masuk kembali."
+                : "Akun Anda telah berhasil dibuat. Anda akan diarahkan ke dasbor."}
             </p>
             <div className="pt-2">
               <Link href="/login">
@@ -161,9 +218,20 @@ export default function RegisterPage() {
                 </div>
               )}
 
+              {referralCode && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                  Anda mendaftar melalui tautan referral host. Kode referral:{" "}
+                  <strong className="font-mono">{referralCode}</strong>
+                </div>
+              )}
+
               {/* Daftar akun baru. Pemain yang sudah punya akun memakai
                   halaman Masuk (tautan di bawah), bukan formulir ini. */}
-              <OAuthButtons redirectTo="/dashboard" mode="signup" />
+              <OAuthButtons
+                redirectTo="/dashboard"
+                mode="signup"
+                referralCode={referralCode}
+              />
               <p className="text-center text-[11px] text-slate-500">
                 Sudah punya akun?{" "}
                 <Link href="/login" className="font-bold text-matchpoin-navy hover:underline">
@@ -182,6 +250,27 @@ export default function RegisterPage() {
                   required
                   disabled={isLoading}
                 />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="whatsapp">
+                  Nomor WhatsApp <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="whatsapp"
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="0812xxxxxxxx"
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(e.target.value)}
+                  required
+                  autoComplete="tel"
+                  disabled={isLoading}
+                />
+                <p className="text-[11px] leading-snug text-slate-500">
+                  Wajib diisi dan aktif. Nomor ini dipakai untuk undangan serta
+                  notifikasi pertandingan.
+                </p>
               </div>
 
               <div className="space-y-2">
@@ -280,8 +369,8 @@ export default function RegisterPage() {
                 </p>
                 <p className="mt-1 text-[11px] leading-snug text-slate-500">
                   Semua pemain baru mulai dari MPR {MPR_STARTING_RATING}. Kategori Anda
-                  (Beginner/Intermediate/Advanced/Expert) ditentukan otomatis dari hasil
-                  pertandingan, bukan dari pilihan saat mendaftar.
+                  ditentukan otomatis dari hasil pertandingan, bukan dari pilihan saat
+                  mendaftar.
                 </p>
                 <p className="mt-1 text-[11px] leading-snug text-slate-400">
                   Dua pertandingan pertama adalah masa kalibrasi sebelum rating menjadi ranking

@@ -172,6 +172,7 @@ async function main() {
         status: "completed",
         is_private: true,
         is_league_challenge: false,
+        is_ranked: true,
         level: "all",
         result_submitted_at: isoDaysAgo(daysAgo),
         result_confirmed_at: isoDaysAgo(daysAgo),

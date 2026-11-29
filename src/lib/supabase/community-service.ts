@@ -1,5 +1,23 @@
 import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { resolveCommunityLogoUrl } from "@/lib/community/logo";
+import { isCommunityLogoObjectKey } from "@/lib/community/logo-core.mjs";
+import { logError } from "@/lib/errors";
+import {
+  inspectCommunityLogoObject,
+  removeCommunityLogoObject,
+  InvalidSupabaseImageError,
+} from "@/lib/storage/supabase";
+import {
+  notifyCommunityJoinDecision,
+  notifyCommunityJoinRequest,
+} from "@/lib/notifications/notification-service";
+import {
+  notifyCommunityJoinDecisionViaWhatsapp,
+  notifyCommunityJoinRequestViaWhatsapp,
+} from "@/lib/notifications/whatsapp-service";
+import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
 import {
   normalizeWhatsappContact,
   whatsappContactUrl,
@@ -9,9 +27,12 @@ export interface CommunityRecord {
   id: string;
   name: string;
   slug: string | null;
+  description: string | null;
   city: string | null;
   admin_id: string | null;
   admin_phone: string | null;
+  logo_key: string | null;
+  logo_updated_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -19,20 +40,60 @@ export interface CommunityRecord {
 export interface CommunityWithMeta extends CommunityRecord {
   admin_name: string | null;
   member_count: number;
+  logo_url: string | null;
 }
 
 export interface CommunityMember {
   id: string;
   user_id: string;
   role: string;
+  status: string;
   joined_at: string;
   full_name: string | null;
   email: string | null;
   avatar_url: string | null;
+  rating: number | null;
 }
+
+export interface CommunityJoinRequest {
+  id: string;
+  user_id: string;
+  requested_at: string;
+  full_name: string | null;
+  email: string | null;
+  avatar_url: string | null;
+  rating: number | null;
+}
+
+export interface MyCommunity {
+  id: string;
+  name: string;
+  city: string | null;
+  status: CommunityMembershipStatus;
+  role: string;
+  logo_url: string | null;
+  joined_at: string | null;
+  requested_at: string | null;
+}
+
+export interface PublicCommunity {
+  id: string;
+  name: string;
+  description: string | null;
+  city: string | null;
+  logo_url: string | null;
+  member_count: number;
+}
+
+export type CommunityMembershipStatus =
+  | "none"
+  | "pending"
+  | "approved"
+  | "rejected";
 
 export interface CommunityInput {
   name: string;
+  description?: string | null;
   city?: string | null;
   adminPhone?: string | null;
 }
@@ -45,12 +106,18 @@ export class CommunityError extends Error {
 }
 
 const COMMUNITY_COLUMNS =
-  "id, name, slug, city, admin_id, admin_phone, created_at, updated_at";
+  "id, name, slug, description, city, admin_id, admin_phone, logo_key, logo_updated_at, created_at, updated_at";
+// Terima UUID v1-v8: id pemain Supabase memakai v4, sedangkan data hasil migrasi
+// bisa membawa versi lain. Pola versi 1-5 yang lama menolak id yang sah.
 const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string | null | undefined): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
 
 export function isCommunityId(value: string | null | undefined): value is string {
-  return typeof value === "string" && UUID_PATTERN.test(value);
+  return isUuid(value);
 }
 
 export function normalizeWhatsAppPhone(
@@ -69,7 +136,7 @@ async function ownedCommunity(hostId: string, communityId: string) {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("communities")
-    .select("id, admin_id")
+    .select("id, name, admin_id")
     .eq("id", communityId)
     .maybeSingle();
 
@@ -78,6 +145,19 @@ async function ownedCommunity(hostId: string, communityId: string) {
     throw new CommunityError("Komunitas tidak ditemukan atau bukan milik Anda.");
   }
   return supabase;
+}
+
+async function playerDisplayName(userId: string): Promise<string> {
+  const admin = createAdminClient();
+  if (!admin) return "Seorang pemain";
+
+  const { data } = await admin
+    .from("users")
+    .select("full_name, email")
+    .eq("id", userId)
+    .maybeSingle();
+
+  return data?.full_name || data?.email || "Seorang pemain";
 }
 
 export async function listHostCommunities(
@@ -97,7 +177,11 @@ export async function listHostCommunities(
 
   const ids = communities.map((community) => community.id);
   const [{ data: memberRows }, { data: hostUser }] = await Promise.all([
-    supabase.from("community_members").select("community_id").in("community_id", ids),
+    supabase
+      .from("community_members")
+      .select("community_id")
+      .in("community_id", ids)
+      .eq("status", "approved"),
     supabase.from("users").select("full_name, email").eq("id", hostId).maybeSingle(),
   ]);
 
@@ -111,6 +195,7 @@ export async function listHostCommunities(
     ...community,
     admin_name: adminName,
     member_count: counts.get(community.id) ?? 0,
+    logo_url: resolveCommunityLogoUrl(community),
   }));
 }
 
@@ -148,7 +233,8 @@ export async function getCommunity(
     supabase
       .from("community_members")
       .select("id", { count: "exact", head: true })
-      .eq("community_id", community.id),
+      .eq("community_id", community.id)
+      .eq("status", "approved"),
   ]);
 
   return {
@@ -156,6 +242,7 @@ export async function getCommunity(
     admin_name:
       adminResult.data?.full_name || adminResult.data?.email || null,
     member_count: countResult.count ?? 0,
+    logo_url: resolveCommunityLogoUrl(community),
   };
 }
 
@@ -167,8 +254,9 @@ export async function listCommunityMembers(
   const supabase = createClient();
   const { data, error } = await supabase
     .from("community_members")
-    .select("id, user_id, role, joined_at")
+    .select("id, user_id, role, status, joined_at")
     .eq("community_id", communityId)
+    .eq("status", "approved")
     .order("joined_at", { ascending: true });
 
   if (error) throw new CommunityError("Gagal memuat anggota komunitas.");
@@ -177,6 +265,7 @@ export async function listCommunityMembers(
     id: string;
     user_id: string;
     role: string;
+    status: string;
     joined_at: string;
   }[];
   if (rows.length === 0) return [];
@@ -188,6 +277,8 @@ export async function listCommunityMembers(
       "id",
       rows.map((row) => row.user_id)
     );
+
+  const ratings = await getPlayerRatings(rows.map((row) => row.user_id));
 
   const byId = new Map(
     ((users ?? []) as {
@@ -205,6 +296,7 @@ export async function listCommunityMembers(
       full_name: user?.full_name ?? null,
       email: user?.email ?? null,
       avatar_url: user?.avatar_url ?? null,
+      rating: ratings.get(row.user_id) ?? null,
     };
   });
 }
@@ -228,6 +320,7 @@ export async function createCommunity(
     .from("communities")
     .insert({
       name: input.name.trim(),
+      description: input.description?.trim() || null,
       city: input.city?.trim() || null,
       admin_phone: input.adminPhone?.trim() || null,
       admin_id: hostId,
@@ -251,6 +344,9 @@ export async function updateCommunity(
   const supabase = await ownedCommunity(hostId, communityId);
   const update: Record<string, string | null> = {};
   if (input.name !== undefined) update.name = input.name.trim();
+  if (input.description !== undefined) {
+    update.description = input.description?.trim() || null;
+  }
   if (input.city !== undefined) update.city = input.city?.trim() || null;
   if (input.adminPhone !== undefined) {
     update.admin_phone = input.adminPhone?.trim() || null;
@@ -277,29 +373,76 @@ export async function addCommunityMember(
   communityId: string,
   playerId: string
 ): Promise<void> {
-  if (!isCommunityId(communityId) || !isCommunityId(playerId)) {
+  if (!isCommunityId(communityId) || !isUuid(playerId)) {
     throw new CommunityError("Pemain atau komunitas tidak valid.");
   }
 
   const supabase = await ownedCommunity(hostId, communityId);
-  const { data: player, error: playerError } = await supabase
-    .from("users")
-    .select("id")
-    .eq("id", playerId)
+
+  // RLS `users` di database live menyembunyikan baris pemain lain dari host,
+  // sehingga pengecekan dengan sesi host selalu mengembalikan null dan
+  // pendaftaran gagal dengan "Pemain tidak ditemukan". Cek keberadaan pemain
+  // memakai service role; bila tidak tersedia, biarkan foreign key yang
+  // memvalidasi saat insert.
+  const admin = createAdminClient();
+  if (admin) {
+    const { data: player, error: playerError } = await admin
+      .from("users")
+      .select("id")
+      .eq("id", playerId)
+      .maybeSingle();
+
+    if (playerError) throw new CommunityError("Gagal memeriksa pemain.");
+    if (!player) throw new CommunityError("Pemain tidak ditemukan.");
+  }
+
+  const { data: existing, error: existingError } = await supabase
+    .from("community_members")
+    .select("id, status, requested_at")
+    .eq("community_id", communityId)
+    .eq("user_id", playerId)
     .maybeSingle();
 
-  if (playerError) throw new CommunityError("Gagal memeriksa pemain.");
-  if (!player) throw new CommunityError("Pemain tidak ditemukan.");
+  if (existingError) throw new CommunityError("Gagal memeriksa anggota komunitas.");
+
+  const now = new Date().toISOString();
+  if (existing) {
+    if (existing.status === "approved") {
+      throw new CommunityError("Pemain sudah menjadi anggota komunitas ini.");
+    }
+
+    const { error } = await supabase
+      .from("community_members")
+      .update({
+        status: "approved",
+        joined_at: now,
+        requested_at: existing.requested_at ?? now,
+        decided_at: now,
+        decided_by: hostId,
+      })
+      .eq("id", existing.id);
+
+    if (error) throw new CommunityError("Gagal menambahkan pemain ke komunitas.");
+    return;
+  }
 
   const { error } = await supabase.from("community_members").insert({
     community_id: communityId,
     user_id: playerId,
     role: "player",
+    status: "approved",
+    requested_at: now,
+    joined_at: now,
+    decided_at: now,
+    decided_by: hostId,
   });
 
   if (error) {
     if (error.code === "23505") {
       throw new CommunityError("Pemain sudah menjadi anggota komunitas ini.");
+    }
+    if (error.code === "23503") {
+      throw new CommunityError("Pemain tidak ditemukan.");
     }
     throw new CommunityError("Gagal menambahkan pemain ke komunitas.");
   }
@@ -310,7 +453,7 @@ export async function removeCommunityMember(
   communityId: string,
   playerId: string
 ): Promise<void> {
-  if (!isCommunityId(communityId) || !isCommunityId(playerId)) {
+  if (!isCommunityId(communityId) || !isUuid(playerId)) {
     throw new CommunityError("Pemain atau komunitas tidak valid.");
   }
 
@@ -322,4 +465,533 @@ export async function removeCommunityMember(
     .eq("user_id", playerId);
 
   if (error) throw new CommunityError("Gagal mengeluarkan pemain dari komunitas.");
+}
+
+export async function getCommunityMembership(
+  userId: string,
+  communityId: string
+): Promise<CommunityMembershipStatus> {
+  if (!isCommunityId(communityId) || !isUuid(userId)) return "none";
+
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("community_members")
+    .select("status")
+    .eq("community_id", communityId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw new CommunityError("Gagal memuat status keanggotaan.");
+
+  const status = (data?.status ?? "none") as CommunityMembershipStatus;
+  return status === "pending" || status === "approved" || status === "rejected"
+    ? status
+    : "none";
+}
+
+export async function requestJoinCommunity(
+  userId: string,
+  communityId: string
+): Promise<void> {
+  if (!isCommunityId(communityId) || !isUuid(userId)) {
+    throw new CommunityError("Komunitas atau pemain tidak valid.");
+  }
+
+  const supabase = createClient();
+  const { data: community, error } = await supabase
+    .from("communities")
+    .select("id, name, admin_id")
+    .eq("id", communityId)
+    .maybeSingle();
+
+  if (error) throw new CommunityError("Gagal memuat komunitas.");
+  if (!community) throw new CommunityError("Komunitas tidak ditemukan.");
+  if (community.admin_id === userId) {
+    throw new CommunityError("Anda adalah host komunitas ini.");
+  }
+
+  const { data: existing, error: existingError } = await supabase
+    .from("community_members")
+    .select("id, status")
+    .eq("community_id", communityId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (existingError) throw new CommunityError("Gagal memuat status keanggotaan.");
+  if (existing?.status === "approved") {
+    throw new CommunityError("Anda sudah menjadi anggota komunitas ini.");
+  }
+  if (existing?.status === "pending") {
+    throw new CommunityError("Permintaan bergabung Anda masih menunggu persetujuan.");
+  }
+
+  if (existing) {
+    const { error: deleteError } = await supabase
+      .from("community_members")
+      .delete()
+      .eq("id", existing.id)
+      .eq("user_id", userId);
+
+    if (deleteError) throw new CommunityError("Gagal mengirim ulang permintaan bergabung.");
+  }
+
+  const { error: insertError } = await supabase.from("community_members").insert({
+    community_id: communityId,
+    user_id: userId,
+    role: "player",
+    status: "pending",
+    requested_at: new Date().toISOString(),
+  });
+
+  if (insertError) {
+    if (insertError.code === "23505") {
+      throw new CommunityError("Permintaan bergabung Anda sudah terkirim.");
+    }
+    throw new CommunityError("Gagal mengirim permintaan bergabung.");
+  }
+
+  if (community.admin_id) {
+    try {
+      const playerName = await playerDisplayName(userId);
+      await notifyCommunityJoinRequest(
+        community.admin_id,
+        community.id,
+        community.name,
+        playerName
+      );
+      await notifyCommunityJoinRequestViaWhatsapp({
+        hostId: community.admin_id,
+        playerName,
+        communityName: community.name,
+      });
+    } catch (notifyError) {
+      logError("community.join.notify.host", notifyError, {
+        userId,
+        communityId,
+      });
+    }
+  }
+}
+
+export async function cancelCommunityJoinRequest(
+  userId: string,
+  communityId: string
+): Promise<void> {
+  if (!isCommunityId(communityId) || !isUuid(userId)) {
+    throw new CommunityError("Komunitas atau pemain tidak valid.");
+  }
+
+  const supabase = createClient();
+  const { data: existing, error } = await supabase
+    .from("community_members")
+    .select("id, status")
+    .eq("community_id", communityId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw new CommunityError("Gagal memuat permintaan bergabung.");
+  if (!existing) throw new CommunityError("Permintaan bergabung tidak ditemukan.");
+  if (existing.status !== "pending") {
+    throw new CommunityError(
+      "Hanya permintaan yang menunggu persetujuan yang dapat dibatalkan."
+    );
+  }
+
+  const { error: deleteError } = await supabase
+    .from("community_members")
+    .delete()
+    .eq("id", existing.id)
+    .eq("user_id", userId);
+
+  if (deleteError) throw new CommunityError("Gagal membatalkan permintaan bergabung.");
+}
+
+export async function leaveCommunity(
+  userId: string,
+  communityId: string
+): Promise<void> {
+  if (!isCommunityId(communityId) || !isUuid(userId)) {
+    throw new CommunityError("Komunitas atau pemain tidak valid.");
+  }
+
+  const supabase = createClient();
+  const { data: community, error: communityError } = await supabase
+    .from("communities")
+    .select("id, admin_id")
+    .eq("id", communityId)
+    .maybeSingle();
+
+  if (communityError) throw new CommunityError("Gagal memuat komunitas.");
+  if (!community) throw new CommunityError("Komunitas tidak ditemukan.");
+  if (community.admin_id === userId) {
+    throw new CommunityError("Host tidak dapat keluar dari komunitas sendiri.");
+  }
+
+  const { data: existing, error } = await supabase
+    .from("community_members")
+    .select("id, status")
+    .eq("community_id", communityId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw new CommunityError("Gagal memuat status keanggotaan.");
+  if (!existing || existing.status !== "approved") {
+    throw new CommunityError("Anda bukan anggota komunitas ini.");
+  }
+
+  const { error: deleteError } = await supabase
+    .from("community_members")
+    .delete()
+    .eq("id", existing.id)
+    .eq("user_id", userId);
+
+  if (deleteError) throw new CommunityError("Gagal keluar dari komunitas.");
+}
+
+export async function listPendingJoinRequests(
+  hostId: string,
+  communityId: string
+): Promise<CommunityJoinRequest[]> {
+  if (!isCommunityId(communityId)) return [];
+
+  const supabase = await ownedCommunity(hostId, communityId);
+  const { data, error } = await supabase
+    .from("community_members")
+    .select("id, user_id, requested_at")
+    .eq("community_id", communityId)
+    .eq("status", "pending")
+    .order("requested_at", { ascending: true });
+
+  if (error) throw new CommunityError("Gagal memuat permintaan bergabung.");
+
+  const rows = (data ?? []) as {
+    id: string;
+    user_id: string;
+    requested_at: string;
+  }[];
+  if (rows.length === 0) return [];
+
+  const userIds = rows.map((row) => row.user_id);
+  const [ratings, admin] = await Promise.all([
+    getPlayerRatings(userIds),
+    createAdminClient(),
+  ]);
+
+  const userQuery = admin ?? supabase;
+  const { data: users } = await userQuery
+    .from("users")
+    .select("id, full_name, email, avatar_url")
+    .in("id", userIds);
+
+  const byId = new Map(
+    ((users ?? []) as {
+      id: string;
+      full_name: string | null;
+      email: string | null;
+      avatar_url: string | null;
+    }[]).map((user) => [user.id, user])
+  );
+
+  return rows.map((row) => {
+    const user = byId.get(row.user_id);
+    return {
+      id: row.id,
+      user_id: row.user_id,
+      requested_at: row.requested_at,
+      full_name: user?.full_name ?? null,
+      email: user?.email ?? null,
+      avatar_url: user?.avatar_url ?? null,
+      rating: ratings.get(row.user_id) ?? null,
+    };
+  });
+}
+
+export async function countPendingJoinRequests(
+  hostId: string,
+  communityId: string
+): Promise<number> {
+  if (!isCommunityId(communityId)) return 0;
+
+  const supabase = await ownedCommunity(hostId, communityId);
+  const { count, error } = await supabase
+    .from("community_members")
+    .select("id", { count: "exact", head: true })
+    .eq("community_id", communityId)
+    .eq("status", "pending");
+
+  if (error) throw new CommunityError("Gagal menghitung permintaan bergabung.");
+  return count ?? 0;
+}
+
+export async function decideCommunityJoinRequest(
+  hostId: string,
+  communityId: string,
+  memberId: string,
+  approve: boolean
+): Promise<void> {
+  if (!isCommunityId(communityId) || !isUuid(memberId)) {
+    throw new CommunityError("Permintaan bergabung tidak valid.");
+  }
+
+  const supabase = await ownedCommunity(hostId, communityId);
+  const { data: community, error: communityError } = await supabase
+    .from("communities")
+    .select("name")
+    .eq("id", communityId)
+    .maybeSingle();
+
+  if (communityError) throw new CommunityError("Gagal memuat komunitas.");
+
+  const { data: existing, error } = await supabase
+    .from("community_members")
+    .select("id, user_id, status, joined_at")
+    .eq("id", memberId)
+    .eq("community_id", communityId)
+    .maybeSingle();
+
+  if (error) throw new CommunityError("Gagal memuat permintaan bergabung.");
+  if (!existing) throw new CommunityError("Permintaan bergabung tidak ditemukan.");
+  if (existing.status !== "pending") {
+    throw new CommunityError("Permintaan bergabung sudah diproses.");
+  }
+
+  const now = new Date().toISOString();
+  const { data: updated, error: updateError } = await supabase
+    .from("community_members")
+    .update({
+      status: approve ? "approved" : "rejected",
+      joined_at: approve ? now : existing.joined_at ?? now,
+      decided_at: now,
+      decided_by: hostId,
+    })
+    .eq("id", memberId)
+    .eq("status", "pending")
+    .select("id, user_id")
+    .maybeSingle();
+
+  if (updateError) throw new CommunityError("Gagal memproses permintaan bergabung.");
+  if (!updated) throw new CommunityError("Permintaan bergabung sudah diproses.");
+
+  try {
+    await notifyCommunityJoinDecision(
+      updated.user_id,
+      communityId,
+      community?.name ?? "Komunitas",
+      approve
+    );
+  } catch (notifyError) {
+    logError("community.join.notify.player", notifyError, {
+      userId: updated.user_id,
+      communityId,
+      memberId,
+    });
+  }
+
+  try {
+    const playerName = await playerDisplayName(updated.user_id);
+    await notifyCommunityJoinDecisionViaWhatsapp({
+      playerId: updated.user_id,
+      playerName,
+      communityId,
+      communityName: community?.name ?? "Komunitas",
+      approved: approve,
+    });
+  } catch (notifyError) {
+    logError("community.join.notify.player.whatsapp", notifyError, {
+      userId: updated.user_id,
+      communityId,
+      memberId,
+    });
+  }
+}
+
+export async function listMyCommunities(userId: string): Promise<MyCommunity[]> {
+  if (!isUuid(userId)) return [];
+
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("community_members")
+    .select("id, community_id, status, role, joined_at, requested_at")
+    .eq("user_id", userId)
+    .order("requested_at", { ascending: false });
+
+  if (error) throw new CommunityError("Gagal memuat komunitas Anda.");
+
+  const rows = (data ?? []) as {
+    id: string;
+    community_id: string;
+    status: string;
+    role: string;
+    joined_at: string | null;
+    requested_at: string | null;
+  }[];
+  if (rows.length === 0) return [];
+
+  const ids = Array.from(new Set(rows.map((row) => row.community_id)));
+  const { data: communities, error: communityError } = await supabase
+    .from("communities")
+    .select("id, name, city, logo_key, logo_updated_at")
+    .in("id", ids);
+
+  if (communityError) throw new CommunityError("Gagal memuat komunitas Anda.");
+
+  const byId = new Map(
+    ((communities ?? []) as Array<{
+      id: string;
+      name: string;
+      city: string | null;
+      logo_key: string | null;
+      logo_updated_at: string | null;
+    }>).map((community) => [community.id, community])
+  );
+
+  return rows
+    .map((row) => {
+      const community = byId.get(row.community_id);
+      if (!community) return null;
+
+      const status = (row.status ?? "none") as CommunityMembershipStatus;
+      return {
+        id: community.id,
+        name: community.name,
+        city: community.city,
+        status,
+        role: row.role,
+        logo_url: resolveCommunityLogoUrl(community),
+        joined_at: row.joined_at,
+        requested_at: row.requested_at,
+      } satisfies MyCommunity;
+    })
+    .filter((entry): entry is MyCommunity => entry !== null);
+}
+
+export async function listPublicCommunities(
+  limit = 100
+): Promise<PublicCommunity[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("communities")
+    .select("id, name, description, city, logo_key, logo_updated_at")
+    .order("name", { ascending: true })
+    .limit(limit);
+
+  if (error) throw new CommunityError("Gagal memuat daftar komunitas.");
+
+  const rows = (data ?? []) as Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    city: string | null;
+    logo_key: string | null;
+    logo_updated_at: string | null;
+  }>;
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((row) => row.id);
+  const { data: memberRows } = await supabase
+    .from("community_members")
+    .select("community_id")
+    .in("community_id", ids)
+    .eq("status", "approved");
+
+  const counts = new Map<string, number>();
+  for (const row of (memberRows ?? []) as { community_id: string }[]) {
+    counts.set(row.community_id, (counts.get(row.community_id) ?? 0) + 1);
+  }
+
+  return rows
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      city: row.city,
+      logo_url: resolveCommunityLogoUrl(row),
+      member_count: counts.get(row.id) ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.member_count - a.member_count || a.name.localeCompare(b.name)
+    );
+}
+
+export async function setCommunityLogo(
+  hostId: string,
+  communityId: string,
+  objectKey: string
+): Promise<{ logoUrl: string | null }> {
+  if (!isCommunityId(communityId)) {
+    throw new CommunityError("Komunitas tidak ditemukan.");
+  }
+  if (!isCommunityLogoObjectKey(objectKey, communityId)) {
+    throw new CommunityError("Kunci file logo tidak valid.");
+  }
+
+  const supabase = await ownedCommunity(hostId, communityId);
+  const { data: current, error: currentError } = await supabase
+    .from("communities")
+    .select("logo_key")
+    .eq("id", communityId)
+    .maybeSingle();
+
+  if (currentError) throw new CommunityError("Gagal memuat komunitas.");
+
+  try {
+    await inspectCommunityLogoObject(objectKey);
+  } catch (error) {
+    logError("community.logo.inspect", error, { communityId, objectKey });
+    await removeCommunityLogoObject(objectKey);
+    if (error instanceof InvalidSupabaseImageError) {
+      throw new CommunityError(
+        "Logo tidak valid. Gunakan JPG, PNG, atau WEBP maksimal 2 MB dan 512 x 512 piksel."
+      );
+    }
+    throw new CommunityError("Layanan penyimpanan logo tidak tersedia.");
+  }
+
+  const logoUpdatedAt = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("communities")
+    .update({ logo_key: objectKey, logo_updated_at: logoUpdatedAt })
+    .eq("id", communityId)
+    .eq("admin_id", hostId)
+    .select("logo_key, logo_updated_at")
+    .single();
+
+  if (error) throw new CommunityError("Gagal menyimpan logo komunitas.");
+
+  const previousKey = (current as { logo_key?: string | null } | null)?.logo_key ?? null;
+  if (previousKey && previousKey !== objectKey) {
+    await removeCommunityLogoObject(previousKey);
+  }
+
+  return { logoUrl: resolveCommunityLogoUrl(data) };
+}
+
+export async function removeCommunityLogo(
+  hostId: string,
+  communityId: string
+): Promise<void> {
+  if (!isCommunityId(communityId)) {
+    throw new CommunityError("Komunitas tidak ditemukan.");
+  }
+
+  const supabase = await ownedCommunity(hostId, communityId);
+  const { data: current, error: currentError } = await supabase
+    .from("communities")
+    .select("logo_key")
+    .eq("id", communityId)
+    .maybeSingle();
+
+  if (currentError) throw new CommunityError("Gagal memuat komunitas.");
+
+  const { error } = await supabase
+    .from("communities")
+    .update({ logo_key: null, logo_updated_at: new Date().toISOString() })
+    .eq("id", communityId)
+    .eq("admin_id", hostId);
+
+  if (error) throw new CommunityError("Gagal menghapus logo komunitas.");
+
+  const previousKey = (current as { logo_key?: string | null } | null)?.logo_key ?? null;
+  if (previousKey) await removeCommunityLogoObject(previousKey);
 }

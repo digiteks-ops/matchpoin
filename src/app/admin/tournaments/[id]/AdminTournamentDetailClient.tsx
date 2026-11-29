@@ -21,6 +21,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { formatIndonesianDate } from "@/lib/utils";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import type {
   ManagedCategory,
   ManagedLeague,
@@ -49,7 +50,9 @@ function entryUserIds(entry: ManagedRegistration): string[] {
 }
 
 function entryLabel(entry: ManagedRegistration): string {
-  return entry.partnerName ? `${entry.playerName} & ${entry.partnerName}` : entry.playerName;
+  const player = formatPlayerName(entry.playerName, entry.playerRating ?? null);
+  if (!entry.partnerName) return player;
+  return `${player} & ${formatPlayerName(entry.partnerName, entry.partnerRating ?? null)}`;
 }
 
 function matchStatusLabel(status: string): string {

@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { logError, toUserMessage } from "@/lib/errors";
 
 /**
@@ -25,6 +27,7 @@ export interface ChatMessage {
   conversationId: string;
   senderId: string;
   senderName: string;
+  senderRating: number | null;
   senderAvatarUrl: string | null;
   content: string;
   type: string;
@@ -34,6 +37,7 @@ export interface ChatMessage {
 export interface ChatMember {
   userId: string;
   name: string;
+  rating: number | null;
   avatarUrl: string | null;
   isOrganizer: boolean;
 }
@@ -403,6 +407,7 @@ async function mapMessageRows(
       conversationId: row.conversation_id,
       senderId: row.sender_id,
       senderName: sender?.name ?? "Pemain",
+      senderRating: sender?.rating ?? null,
       senderAvatarUrl: sender?.avatarUrl ?? null,
       content: row.content ?? "",
       type: row.type ?? "text",
@@ -415,13 +420,14 @@ async function mapMessageRows(
 async function loadPlayerNames(
   supabase: SupabaseClient,
   userIds: string[]
-): Promise<Map<string, { name: string; avatarUrl: string | null }>> {
-  const result = new Map<string, { name: string; avatarUrl: string | null }>();
+): Promise<Map<string, { name: string; rating: number | null; avatarUrl: string | null }>> {
+  const result = new Map<string, { name: string; rating: number | null; avatarUrl: string | null }>();
   if (userIds.length === 0) return result;
 
-  const [{ data: userRows }, { data: profileRows }] = await Promise.all([
+  const [{ data: userRows }, { data: profileRows }, ratings] = await Promise.all([
     supabase.from("users").select("id, full_name, avatar_url").in("id", userIds),
     supabase.from("player_profiles").select("user_id, display_name").in("user_id", userIds),
+    getPlayerRatings(userIds),
   ]);
 
   const displayNameById = new Map(
@@ -431,13 +437,16 @@ async function loadPlayerNames(
   for (const row of userRows ?? []) {
     result.set(row.id, {
       name: displayNameById.get(row.id) || row.full_name || "Pemain",
+      rating: ratings.get(row.id) ?? null,
       avatarUrl: row.avatar_url ?? null,
     });
   }
 
   // Profil tanpa baris `users` tetap diberi nama default supaya UI tidak kosong.
   for (const userId of userIds) {
-    if (!result.has(userId)) result.set(userId, { name: "Pemain", avatarUrl: null });
+    if (!result.has(userId)) {
+      result.set(userId, { name: "Pemain", rating: ratings.get(userId) ?? null, avatarUrl: null });
+    }
   }
 
   return result;
@@ -543,10 +552,11 @@ export async function getMyChats(userId: string, limit = 50): Promise<ChatConver
     }
 
     const otherId = dmOtherById.get(row.id) ?? null;
+    const other = otherId ? nameById.get(otherId) : null;
     return {
       conversationId: row.id,
       kind: "dm",
-      title: otherId ? nameById.get(otherId)?.name ?? "Pemain" : "Chat pribadi",
+      title: other ? formatPlayerName(other.name, other.rating) : "Chat pribadi",
       subtitle: "Chat pribadi",
       matchId: null,
       matchDate: null,
@@ -619,6 +629,7 @@ export async function getConversation(
   const members: ChatMember[] = memberIds.map((memberId) => ({
     userId: memberId,
     name: nameById.get(memberId)?.name ?? "Pemain",
+    rating: nameById.get(memberId)?.rating ?? null,
     avatarUrl: nameById.get(memberId)?.avatarUrl ?? null,
     isOrganizer: memberId === match?.organizer_id,
   }));
@@ -648,7 +659,7 @@ export async function getConversation(
   return {
     conversationId: conversation.id,
     kind: "dm",
-    title: other?.name ?? "Chat pribadi",
+    title: other ? formatPlayerName(other.name, other.rating) : "Chat pribadi",
     subtitle: "Chat pribadi",
     matchId: null,
     matchDate: null,
@@ -699,6 +710,7 @@ export async function sendChatMessage(
     conversationId: data.conversation_id,
     senderId: data.sender_id,
     senderName: nameById.get(userId)?.name ?? "Pemain",
+    senderRating: nameById.get(userId)?.rating ?? null,
     senderAvatarUrl: nameById.get(userId)?.avatarUrl ?? null,
     content: data.content ?? "",
     type: data.type ?? "text",

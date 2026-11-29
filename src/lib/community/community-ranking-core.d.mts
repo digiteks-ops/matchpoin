@@ -2,6 +2,7 @@ export interface CommunityRankingInput {
   id: string;
   name: string;
   city?: string | null;
+  logoUrl?: string | null;
 }
 
 export interface CommunityMemberInput {
@@ -19,6 +20,7 @@ export interface CommunityRanking {
   id: string;
   name: string;
   city: string | null;
+  logoUrl: string | null;
   memberCount: number;
   totalWins: number;
   averageRating: number;

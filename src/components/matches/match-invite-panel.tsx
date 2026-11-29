@@ -112,10 +112,14 @@ export function MatchInvitePanel({
       const json = (await response.json().catch(() => ({}))) as {
         success?: boolean;
         invitations?: InvitationRow[];
+        provider?: "gowa" | "legacy" | "wame";
         message?: string;
       };
       if (!response.ok || !json.success) return;
       setInvitations(json.invitations ?? []);
+      // Agar tautan wa.me tetap tampil setelah halaman dimuat ulang saat
+      // gateway WhatsApp nonaktif.
+      if (json.provider) setGatewayActive(json.provider !== "wame");
     } catch (err) {
       logError("invite.panel.list", err, { matchId });
     }

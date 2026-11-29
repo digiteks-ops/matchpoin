@@ -1,0 +1,242 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getMyMatches, type OpenMatchDetail } from "@/lib/services/match-service";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ArrowLeft, Calendar, Clock, MapPin, Plus, Trophy } from "lucide-react";
+import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
+import { matchStatusLabel } from "@/lib/matches/constants";
+import { matchStartInstant } from "@/lib/matches/challenge-core.mjs";
+import { ERROR_LOAD, logError } from "@/lib/errors";
+
+export const dynamic = "force-dynamic";
+
+interface MatchSection {
+  key: string;
+  title: string;
+  description: string;
+  matches: OpenMatchDetail[];
+}
+
+function badgeVariant(status: string): "default" | "secondary" | "success" | "destructive" | "outline" {
+  if (status === "confirmed" || status === "completed") return "success";
+  if (status === "pending" || status === "open") return "default";
+  if (status === "disputed" || status === "rejected") return "destructive";
+  return "secondary";
+}
+
+function isInvitee(match: OpenMatchDetail, userId: string): boolean {
+  return match.invitedPlayers.some((player) => player.userId === userId);
+}
+
+function isUpcoming(match: OpenMatchDetail, now: Date): boolean {
+  const start = matchStartInstant(match.matchDate, match.startTime);
+  return start ? start.getTime() > now.getTime() : false;
+}
+
+export default async function MyMatchesPage() {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login?redirectTo=/matches/mine");
+  }
+
+  let matches: OpenMatchDetail[] = [];
+  let loadError: string | null = null;
+  try {
+    matches = await getMyMatches(user.id, 50, { includeInvited: true, includePast: true });
+  } catch (error) {
+    logError("matches.mine", error, { userId: user.id });
+    loadError = ERROR_LOAD;
+  }
+
+  const now = new Date();
+  const sections: MatchSection[] = [
+    {
+      key: "invited",
+      title: "Tantangan Menunggu Jawaban",
+      description: "Tantangan yang perlu Anda terima atau tolak sebelum jadwalnya lewat.",
+      matches: matches.filter((match) => isInvitee(match, user.id)),
+    },
+    {
+      key: "confirmation",
+      title: "Menunggu Konfirmasi Hasil",
+      description: "Hasil sudah dikirim. Konfirmasi atau sanggah dalam 24 jam.",
+      matches: matches.filter(
+        (match) => !isInvitee(match, user.id) && match.status === "pending"
+      ),
+    },
+    {
+      key: "upcoming",
+      title: "Akan Datang",
+      description: "Pertandingan yang belum dimulai.",
+      matches: matches.filter(
+        (match) =>
+          !isInvitee(match, user.id) &&
+          match.status !== "pending" &&
+          ["open", "full", "in_progress"].includes(match.status) &&
+          isUpcoming(match, now)
+      ),
+    },
+    {
+      key: "awaiting_result",
+      title: "Menunggu Hasil",
+      description: "Jadwal sudah lewat. Kirim hasil beserta foto bukti pertandingan.",
+      matches: matches.filter(
+        (match) =>
+          !isInvitee(match, user.id) &&
+          match.status !== "pending" &&
+          ["open", "full", "in_progress"].includes(match.status) &&
+          !isUpcoming(match, now)
+      ),
+    },
+    {
+      key: "completed",
+      title: "Selesai",
+      description: "Pertandingan yang hasilnya sudah dikonfirmasi.",
+      matches: matches.filter(
+        (match) =>
+          !isInvitee(match, user.id) &&
+          ["confirmed", "completed"].includes(match.status)
+      ),
+    },
+    {
+      key: "inactive",
+      title: "Tidak Aktif",
+      description: "Pertandingan yang dibatalkan, kedaluwarsa, atau ditolak.",
+      matches: matches.filter(
+        (match) =>
+          !isInvitee(match, user.id) &&
+          ["cancelled", "expired", "declined", "rejected", "disputed"].includes(match.status)
+      ),
+    },
+  ].filter((section) => section.matches.length > 0);
+
+  return (
+    <div className="flex-1 bg-slate-50 py-8 md:py-12">
+      <div className="container mx-auto max-w-5xl space-y-6 px-4 sm:px-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-1.5">
+            <Link
+              href="/matches"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-matchpoin-navy"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Kembali ke Pertandingan
+            </Link>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+              Pertandingan Saya
+            </h1>
+            <p className="max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm">
+              Semua pertandingan dan tantangan yang melibatkan Anda, lengkap dengan statusnya.
+            </p>
+          </div>
+          <Link href="/matches/new">
+            <Button variant="tennis" className="gap-2 text-matchpoin-navy font-bold">
+              <Plus className="h-4 w-4" />
+              Buat Pertandingan
+            </Button>
+          </Link>
+        </div>
+
+        {loadError && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
+            {loadError}
+          </div>
+        )}
+
+        {!loadError && sections.length === 0 && (
+          <EmptyState
+            icon={Calendar}
+            title="Belum Ada Pertandingan"
+            description="Buat open match atau tantang pemain lain untuk mulai bertanding."
+            action={
+              <Link href="/matches/new">
+                <Button variant="tennis" size="sm" className="text-matchpoin-navy font-bold">
+                  Buat Pertandingan
+                </Button>
+              </Link>
+            }
+          />
+        )}
+
+        {sections.map((section) => (
+          <section key={section.key} className="space-y-3">
+            <div>
+              <h2 className="flex items-center gap-2 font-heading text-lg font-extrabold text-slate-900">
+                {section.key === "completed" ? (
+                  <Trophy className="h-4 w-4 text-matchpoin-tennis" />
+                ) : (
+                  <Calendar className="h-4 w-4 text-matchpoin-tennis" />
+                )}
+                {section.title}
+                <Badge variant="secondary" className="text-[10px]">
+                  {section.matches.length}
+                </Badge>
+              </h2>
+              <p className="text-[11px] text-slate-500">{section.description}</p>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              {section.matches.map((match) => (
+                <Link
+                  key={`${section.key}-${match.id}`}
+                  href={`/matches/${match.id}`}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="truncate font-heading text-sm font-bold text-slate-900">
+                        {match.title}
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-slate-500">{match.categoryLabel}</p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Badge variant={badgeVariant(match.status)} className="text-[10px]">
+                        {matchStatusLabel(match.status)}
+                      </Badge>
+                      {match.isChallenge && (
+                        <span className="text-[9px] font-semibold uppercase tracking-wide text-amber-700">
+                          Tantangan
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-3 space-y-1.5 text-[11px] text-slate-600">
+                    <p className="flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                      {formatIndonesianDate(match.matchDate, {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                      <Clock className="ml-1 h-3.5 w-3.5 text-slate-400" />
+                      {formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} WIB
+                    </p>
+                    <p className="flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                      <span className="truncate">{match.courtName}</span>
+                    </p>
+                  </div>
+
+                  {isInvitee(match, user.id) && (
+                    <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-semibold text-amber-800">
+                      Buka detail untuk menerima atau menolak tantangan.
+                    </p>
+                  )}
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

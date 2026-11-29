@@ -8,19 +8,20 @@ import {
 } from "@/lib/services/match-activity-service";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { CommunityLogo } from "@/components/community/community-logo";
+import { PlayerName } from "@/components/players/player-name";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Activity, Calendar, MapPin, Plus, Trophy, Users, AlertCircle } from "lucide-react";
+import { Activity, Calendar, MapPin, Plus, Trophy, Users, AlertCircle, List } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { ERROR_LOAD, logError } from "@/lib/errors";
+import { ratingRangeLabel } from "@/lib/matches/challenge-core.mjs";
 
 export const dynamic = "force-dynamic";
 
 function ActivityTeamLine({ entry, team }: { entry: MatchActivityEntry; team: 1 | 2 }) {
   const side = entry.teams[team === 1 ? 0 : 1];
-  const names =
-    side.players.length > 0
-      ? side.players.map((player) => player.name).join(" & ")
-      : "Pemain belum tercatat";
 
   return (
     <div
@@ -30,7 +31,16 @@ function ActivityTeamLine({ entry, team }: { entry: MatchActivityEntry; team: 1 
     >
       <span className="flex min-w-0 items-center gap-1.5">
         {side.isWinner && <Trophy className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}
-        <span className={`truncate ${side.isWinner ? "font-bold" : "font-medium"}`}>{names}</span>
+        <span className={`truncate ${side.isWinner ? "font-bold" : "font-medium"}`}>
+          {side.players.length > 0
+            ? side.players.map((player, index) => (
+                <span key={player.userId}>
+                  {index > 0 ? " & " : null}
+                  <PlayerName name={player.name} rating={player.rating} />
+                </span>
+              ))
+            : "Pemain belum tercatat"}
+        </span>
       </span>
       <span className="shrink-0 font-heading text-sm font-extrabold tabular-nums">
         {side.score ?? "-"}
@@ -39,14 +49,34 @@ function ActivityTeamLine({ entry, team }: { entry: MatchActivityEntry; team: 1 
   );
 }
 
-export default async function MatchesPage() {
+export default async function MatchesPage({
+  searchParams,
+}: {
+  searchParams?: { date?: string; minRating?: string; maxRating?: string };
+}) {
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
+  const filterDate =
+    typeof searchParams?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(searchParams.date)
+      ? searchParams.date
+      : null;
+  const filterMin = Number(searchParams?.minRating ?? "");
+  const filterMax = Number(searchParams?.maxRating ?? "");
+  const hasFilter = Boolean(
+    filterDate ||
+      (Number.isFinite(filterMin) && filterMin > 0) ||
+      (Number.isFinite(filterMax) && filterMax > 0)
+  );
+
   const [openResult, activityResult] = await Promise.allSettled([
-    getOpenMatches(),
+    getOpenMatches(50, {
+      date: filterDate,
+      minRating: Number.isFinite(filterMin) && filterMin > 0 ? filterMin : null,
+      maxRating: Number.isFinite(filterMax) && filterMax > 0 ? filterMax : null,
+    }),
     getRecentMatchActivity(8),
   ]);
 
@@ -79,25 +109,94 @@ export default async function MatchesPage() {
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Pertandingan</h1>
             <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm">
-              Temukan lawan atau buka slot untuk pemain lain.
+              Temukan lawan atau buka slot untuk pemain lain. Pemain biasa juga dapat membuat
+              open match atau menantang pemain lain.
             </p>
           </div>
 
-          {user ? (
-            <Link href="/matches/new">
-              <Button variant="tennis" className="text-matchpoin-navy font-bold gap-2">
-                <Plus className="w-4 h-4" />
-                Buat Pertandingan
-              </Button>
-            </Link>
-          ) : (
-            <Link href="/login?redirectTo=/matches/new">
-              <Button variant="tennis" className="text-matchpoin-navy font-bold">
-                Masuk untuk Membuat
-              </Button>
-            </Link>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {user && (
+              <Link href="/matches/mine">
+                <Button variant="outline" className="gap-2 text-xs">
+                  <List className="w-4 h-4" />
+                  Pertandingan Saya
+                </Button>
+              </Link>
+            )}
+            {user ? (
+              <Link href="/matches/new">
+                <Button variant="tennis" className="text-matchpoin-navy font-bold gap-2">
+                  <Plus className="w-4 h-4" />
+                  Buat Pertandingan
+                </Button>
+              </Link>
+            ) : (
+              <Link href="/login?redirectTo=/matches/new">
+                <Button variant="tennis" className="text-matchpoin-navy font-bold">
+                  Masuk untuk Membuat
+                </Button>
+              </Link>
+            )}
+          </div>
         </div>
+
+        <form
+          method="GET"
+          className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-4 sm:items-end"
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="date" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              Tanggal
+            </Label>
+            <Input
+              id="date"
+              name="date"
+              type="date"
+              defaultValue={filterDate ?? ""}
+              className="h-10"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="minRating" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              MPR Minimal
+            </Label>
+            <Input
+              id="minRating"
+              name="minRating"
+              type="number"
+              min={0}
+              placeholder="Contoh: 1000"
+              defaultValue={Number.isFinite(filterMin) && filterMin > 0 ? String(filterMin) : ""}
+              className="h-10"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="maxRating" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              MPR Maksimal
+            </Label>
+            <Input
+              id="maxRating"
+              name="maxRating"
+              type="number"
+              min={0}
+              placeholder="Contoh: 1400"
+              defaultValue={Number.isFinite(filterMax) && filterMax > 0 ? String(filterMax) : ""}
+              className="h-10"
+            />
+          </div>
+          <div className="flex gap-2">
+            <Button type="submit" variant="tennis" size="sm" className="w-full text-matchpoin-navy font-bold">
+              Terapkan
+            </Button>
+            {hasFilter && (
+              <Link href="/matches" className="w-full">
+                <Button type="button" variant="outline" size="sm" className="w-full">
+                  Reset
+                </Button>
+              </Link>
+            )}
+          </div>
+        </form>
 
         {loadError && (
           <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-xs text-red-700">
@@ -142,9 +241,14 @@ export default async function MatchesPage() {
                       <h2 className="truncate font-heading text-base font-bold text-slate-900 sm:text-lg">{match.title}</h2>
                       <p className="mt-1 text-xs text-slate-500">{match.categoryLabel}</p>
                     </div>
-                    <Badge variant={isFull ? "secondary" : "tennis"} className="shrink-0 text-[10px]">
-                      {isFull ? "Penuh" : "Terbuka"}
-                    </Badge>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Badge variant={isFull ? "secondary" : "tennis"} className="text-[10px]">
+                        {isFull ? "Penuh" : "Terbuka"}
+                      </Badge>
+                      <Badge variant="outline" className="text-[9px] text-slate-500">
+                        {ratingRangeLabel(match.minRating, match.maxRating)}
+                      </Badge>
+                    </div>
                   </div>
 
                   <div className="mt-4 space-y-2 text-xs text-slate-600">
@@ -171,7 +275,14 @@ export default async function MatchesPage() {
                       )}
                     </span>
                     <span className="flex min-w-0 items-center justify-end gap-1.5 text-right text-slate-600">
-                      {match.organizerAvatarUrl ? (
+                      {match.communityLogoUrl ? (
+                        <CommunityLogo
+                          src={match.communityLogoUrl}
+                          name={match.communityName ?? match.organizerName}
+                          size="xs"
+                          className="h-5 w-5 rounded-full"
+                        />
+                      ) : match.organizerAvatarUrl ? (
                         <Image
                           src={match.organizerAvatarUrl}
                           alt={match.organizerName}
@@ -180,11 +291,13 @@ export default async function MatchesPage() {
                           className="h-5 w-5 shrink-0 rounded-full object-cover"
                         />
                       ) : (
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">
-                          {match.organizerName.charAt(0).toUpperCase()}
-                        </span>
+                        <CommunityLogo
+                          name={match.organizerName}
+                          size="xs"
+                          className="h-5 w-5 rounded-full"
+                        />
                       )}
-                      <span className="truncate"><span className="text-slate-400">Host:</span> <strong className="text-slate-800">{match.organizerName}</strong></span>
+                      <span className="truncate"><span className="text-slate-400">Host:</span> <strong className="text-slate-800"><PlayerName name={match.organizerName} rating={match.organizerRating} /></strong></span>
                     </span>
                   </div>
                 </Link>
@@ -232,18 +345,20 @@ export default async function MatchesPage() {
                       </h3>
                       <p className="mt-0.5 text-[11px] text-slate-500">{entry.categoryLabel}</p>
                     </div>
-                    <Badge
-                      variant={entry.resultStatus === "confirmed" ? "success" : "secondary"}
-                      className="shrink-0 text-[10px]"
-                    >
-                      {entry.resultStatus === "confirmed"
-                        ? "Selesai"
-                        : entry.resultStatus === "under_review"
-                        ? "Ditinjau"
-                        : entry.resultStatus === "rejected"
-                        ? "Ditolak"
-                        : "Menunggu konfirmasi"}
-                    </Badge>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Badge
+                        variant={entry.resultStatus === "confirmed" ? "success" : "secondary"}
+                        className="text-[10px]"
+                      >
+                        {entry.resultStatus === "confirmed"
+                          ? "Selesai"
+                          : entry.resultStatus === "under_review"
+                          ? "Ditinjau"
+                          : entry.resultStatus === "rejected"
+                          ? "Ditolak"
+                          : "Menunggu konfirmasi"}
+                      </Badge>
+                    </div>
                   </div>
 
                   <div className="mt-3 space-y-1">

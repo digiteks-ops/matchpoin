@@ -115,8 +115,8 @@ function StartingRatingInfo() {
               <span className="text-matchpoin-navy">MPR {MPR_STARTING_RATING}</span>
             </p>
             <p className="mt-1 text-[11px] leading-snug text-slate-500">
-              Kategori Anda — Beginner, Intermediate, Advanced, atau Expert — ditentukan otomatis
-              dari rating hasil pertandingan, bukan dari penilaian sendiri.
+              Kategori Anda ditentukan otomatis dari rating hasil pertandingan, bukan
+              dari penilaian sendiri.
             </p>
           </div>
 

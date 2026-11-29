@@ -1,15 +1,15 @@
-import Link from "next/link";
-import { ArrowLeft, ClipboardList, Sparkles, Swords } from "lucide-react";
+﻿import Link from "next/link";
+import { ArrowLeft, ArrowRight, ClipboardList, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requirePageRole } from "@/lib/auth/guards";
+import { requirePageHost } from "@/lib/auth/guards";
 import { logError } from "@/lib/errors";
 import { getHostCommunity } from "@/lib/supabase/community-service";
 
 export const dynamic = "force-dynamic";
 
 export default async function CreateHostMatchPage() {
-  const session = await requirePageRole("host", "/host/matches/new");
+  const session = await requirePageHost("/host/matches/new");
   const hostId = session.user.id;
 
   const community = await getHostCommunity(hostId).catch((error) => {
@@ -40,64 +40,63 @@ export default async function CreateHostMatchPage() {
           </p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Card className="border-slate-200">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Card className="flex flex-col border-slate-200">
             <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Swords className="h-4 w-4 text-matchpoin-tennis" />
-                Ajukan Slot
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Buat slot pertandingan dengan memilih lawan atau membukanya untuk
-                pemain lain bergabung.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Link href="/matches/new" className="block">
-                <Button variant="tennis" size="sm" className="w-full font-bold text-matchpoin-navy">
-                  Ajukan Slot Pertandingan
-                </Button>
-              </Link>
-            </CardContent>
-          </Card>
-
-          <Card className="border-slate-200">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Sparkles className="h-4 w-4 text-matchpoin-tennis" />
-                Mexicano
-              </CardTitle>
+              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-matchpoin-tennis/15">
+                <Sparkles className="h-4 w-4 text-matchpoin-navy" />
+              </div>
+              <CardTitle className="text-lg">Mexicano</CardTitle>
               <CardDescription className="text-xs">
                 Format ganda 2 vs 2 atau tunggal 1 vs 1. Pilih pemain terdaftar
-                MATCHPOIN, atur total match, dan skor bisa langsung dicatat.
+                MATCHPOIN, atur total match, lalu catat semua skor sekaligus.
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <Link href="/host/matches/mexicano" className="block">
-                <Button variant="tennis" size="sm" className="w-full font-bold text-matchpoin-navy">
+            <CardContent className="mt-auto flex flex-col gap-3">
+              <ul className="space-y-1.5 text-[11px] text-slate-500">
+                <li>â€¢ Jadwal seimbang dan jumlah bermain merata</li>
+                <li>â€¢ Skor per match dengan kategori otomatis</li>
+                <li>â€¢ Submit semua match dalam satu kali klik</li>
+              </ul>
+              <Button
+                asChild
+                variant="tennis"
+                size="sm"
+                className="w-full gap-1.5 font-bold text-matchpoin-navy"
+              >
+                <Link href="/host/matches/mexicano">
                   Buat Daftar Mexicano
-                </Button>
-              </Link>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </Button>
             </CardContent>
           </Card>
 
-          <Card className="border-slate-200">
+          <Card className="flex flex-col border-slate-200">
             <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ClipboardList className="h-4 w-4 text-matchpoin-tennis" />
-                Catat Hasil Presisi
-              </CardTitle>
+              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100">
+                <ClipboardList className="h-4 w-4 text-slate-600" />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-lg">Catat Hasil</CardTitle>
+              </div>
               <CardDescription className="text-xs">
-                Catat skor akhir pertandingan secara presisi, lengkap dengan foto bukti
-                untuk dikonfirmasi pemain.
+                Catat skor akhir pertandingan, lengkap dengan foto bukti untuk
+                dikonfirmasi pemain. Hasil pertandingan langsung dihitung ke MPR.
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <Link href="/host/matches/record" className="block">
-                <Button variant="outline" size="sm" className="w-full">
-                  Catat Hasil Presisi
-                </Button>
-              </Link>
+            <CardContent className="mt-auto flex flex-col gap-3">
+              <ul className="space-y-1.5 text-[11px] text-slate-500">
+                <li>• Susun tim dan isi skor race to 8</li>
+                <li>• Lampirkan foto bukti wajib</li>
+                <li>• Hasil pertandingan memengaruhi MPR pemain</li>
+              </ul>
+              <Button asChild variant="outline" size="sm" className="w-full gap-1.5">
+                <Link href="/host/matches/record">
+                  Catat Hasil
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </Button>
             </CardContent>
           </Card>
         </div>

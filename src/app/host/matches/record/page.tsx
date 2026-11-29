@@ -1,17 +1,18 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { HostRecordMatchForm, type HostRecordCandidate } from "@/components/matches/host-record-match-form";
-import { requirePageRole } from "@/lib/auth/guards";
+import { requirePageHost } from "@/lib/auth/guards";
 import { logError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 import { getHostCommunity, listCommunityMembers } from "@/lib/supabase/community-service";
+import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
 
 export const dynamic = "force-dynamic";
 
 export default async function RecordHostMatchPage() {
-  const session = await requirePageRole("host", "/host/matches/record");
+  const session = await requirePageHost("/host/matches/record");
   const hostId = session.user.id;
 
   const community = await getHostCommunity(hostId).catch((error) => {
@@ -74,9 +75,17 @@ export default async function RecordHostMatchPage() {
     }
   }
 
+  const ratingByUserId = new Map<string, number | null>();
+  for (const member of members) {
+    if (member.rating !== null) ratingByUserId.set(member.user_id, member.rating);
+  }
+  const hostRatings = await getPlayerRatings([hostId]);
+  ratingByUserId.set(hostId, hostRatings.get(hostId) ?? null);
+
   const candidates: HostRecordCandidate[] = Array.from(byId, ([userId, name]) => ({
     userId,
     name,
+    currentRating: ratingByUserId.get(userId) ?? null,
   })).sort((a, b) => {
     if (a.userId === hostId) return -1;
     if (b.userId === hostId) return 1;
@@ -98,12 +107,14 @@ export default async function RecordHostMatchPage() {
         </div>
 
         <div>
-          <h1 className="font-heading text-3xl font-extrabold tracking-tight text-slate-900">
-            Catat Hasil Presisi
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-heading text-3xl font-extrabold tracking-tight text-slate-900">
+              Catat Hasil
+            </h1>
+          </div>
           <p className="mt-1 text-sm text-slate-600">
-            Pilih pemain dari komunitas, isi skor akhir presisi, lalu kirim untuk
-            dikonfirmasi pemain.
+            Pilih pemain dari komunitas, isi skor akhir, lalu kirim untuk
+            dikonfirmasi pemain. Hasil yang dicatat host memengaruhi MPR.
           </p>
         </div>
 

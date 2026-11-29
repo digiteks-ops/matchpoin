@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { hasRole, type AppRole } from "@/lib/auth/roles";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
+import { getHostApplicationStatus } from "@/lib/supabase/host-application-service";
 import { getSupabaseSession, requireUser, requireRole } from "./supabase-auth";
 import { logError } from "@/lib/errors";
 
@@ -35,6 +36,29 @@ export async function requirePageRole(
   }
   if (!hasRole(roles, required)) redirect(APP_DASHBOARD_PATH);
   return session;
+}
+
+/**
+ * Guard area host: hanya role host (atau admin/super admin) yang boleh masuk.
+ * Pendaftar host yang masih menunggu persetujuan diarahkan ke halaman status
+ * supaya tidak melihat halaman host yang kosong tanpa penjelasan.
+ */
+export async function requirePageHost(
+  redirectTo: string = "/host"
+): Promise<{ user: { id: string } }> {
+  const session = await requirePageUser(redirectTo);
+  let roles: AppRole[] = [];
+  try {
+    roles = await getUserRoles(session.user.id);
+  } catch (error) {
+    logError("require-page-host", error);
+    redirect(APP_DASHBOARD_PATH);
+  }
+  if (hasRole(roles, "host")) return session;
+
+  const status = await getHostApplicationStatus(session.user.id);
+  if (status === "pending") redirect("/host/pending");
+  redirect(`${APP_DASHBOARD_PATH}?hostStatus=${status ?? "none"}`);
 }
 
 export async function requireApiRole(

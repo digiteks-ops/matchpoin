@@ -26,7 +26,7 @@ import {
 export const metadata = {
   title: "Komunitas & Liga — Liga Tennis Season 1 Makassar",
   description:
-    "Pemain yang berhak mengikuti turnamen MAIN EVENT adalah yang aktif bermain ranked match di komunitas.",
+    "Liga Tennis Season 1 Makassar: kualifikasi, kategori, dan Road to Main Event.",
 };
 
 const dateLabel = (value: string) =>
@@ -35,8 +35,8 @@ const dateLabel = (value: string) =>
 const ROADMAP = [
   {
     icon: Swords,
-    title: "Aktif bermain ranked match",
-    body: "Kumpulkan pertandingan lewat ranked match di komunitas. Setiap pertandingan yang sah dicatat Host Komunitas.",
+    title: "Aktif bermain di komunitas",
+    body: "Kumpulkan pertandingan lewat komunitas. Setiap pertandingan yang sah dicatat Host Komunitas.",
   },
   {
     icon: ShieldCheck,
@@ -69,16 +69,21 @@ export default function TournamentsPage() {
                   Season 1 - Makassar
                 </p>
               </div>
-              <p className="max-w-2xl text-sm leading-relaxed text-slate-200">
-                Pemain yang berhak mengikuti turnamen MAIN EVENT adalah yang aktif bermain ranked
-                match di komunitas.
-              </p>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-2 rounded-xl bg-matchpoin-tennis/90 px-3 py-2 text-xs font-bold text-matchpoin-navy">
                   <Crown className="h-4 w-4" />
                   {LEAGUE_MAIN_EVENT_SLOTS} besar Beginner & {LEAGUE_MAIN_EVENT_SLOTS} besar
                   Intermediate setiap kategori
                 </span>
+                <Link href="/communities">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="border-white/30 bg-white/10 text-xs font-bold text-white hover:bg-white/20 hover:text-white"
+                  >
+                    Jelajahi Komunitas
+                  </Button>
+                </Link>
                 <Link href="/leaderboard">
                   <Button
                     variant="outline"
@@ -201,7 +206,8 @@ export default function TournamentsPage() {
             </li>
             <li>
               <strong className="text-slate-800">
-                Ranked Match hanya dihitung oleh pertandingan yang disubmit oleh host komunitas.
+                Semua pertandingan yang sudah dikonfirmasi dihitung ke MatchPoin Rating (MPR) dan
+                rekor menang/kalah.
               </strong>
             </li>
             <li>
@@ -209,8 +215,7 @@ export default function TournamentsPage() {
                 Lolos ke Main Event: {LEAGUE_MAIN_EVENT_SLOTS} besar Beginner &{" "}
                 {LEAGUE_MAIN_EVENT_SLOTS} besar Intermediate setiap kategori.
               </strong>{" "}
-              Peringkat ditentukan oleh jumlah kemenangan, lalu selisih game, lalu game yang
-              dimenangkan.
+              Peringkat ditentukan oleh MatchPoin Rating (MPR) tertinggi.
             </li>
           </ul>
         </section>

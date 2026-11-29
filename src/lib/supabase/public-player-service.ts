@@ -3,6 +3,14 @@ import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createPublicClient } from "@/lib/supabase/public";
 import { mprIsCalibrating } from "@/lib/rating/mpr-core.mjs";
+import { RATING_TIERS } from "@/lib/rating/rating-tier-core.mjs";
+import {
+  PLAYERS_MAX_PAGE_SIZE,
+  PLAYERS_PAGE_SIZE,
+  clampPage,
+  pageOffset,
+  totalPagesFor,
+} from "@/lib/players/pagination";
 
 export interface PublicPlayer {
   userId: string;
@@ -98,13 +106,18 @@ const ORDERING: Record<PublicPlayerOrder, OrderClause[]> = {
     { column: "last_seen_at", ascending: false, nullsFirst: false },
     { column: "display_name", ascending: true },
   ],
+  // Level mengikuti tingkat rating: Expert (tertinggi) → Beginner.
+  level: [
+    { column: "current_rating", ascending: false },
+    { column: "display_name", ascending: true },
+  ],
 } satisfies Record<PublicPlayerOrder, OrderClause[]>;
 
-export type PublicPlayerOrder = "name" | "rating" | "last_active";
+export type PublicPlayerOrder = "name" | "rating" | "last_active" | "level";
 
 /** Validasi `?order=` dari query string; nilai tak dikenal jadi "name". */
 export function normalizePublicPlayerOrder(value: string | null): PublicPlayerOrder {
-  return value === "rating" || value === "last_active" ? value : "name";
+  return value === "rating" || value === "last_active" || value === "level" ? value : "name";
 }
 
 function arrayValue(value: unknown): string[] {
@@ -176,19 +189,26 @@ function client() {
   return supabase;
 }
 
-async function runPublicPlayersQuery(
-  limit: number,
-  order: PublicPlayerOrder,
-  columns: string = PUBLIC_PLAYER_COLUMNS
-) {
-  let query = client().from("public_players").select(columns).limit(limit);
+/**
+ * Urutan selalu diakhiri `user_id` sebagai tie-breaker unik supaya pemain tidak
+ * muncul dua kali / hilang saat berpindah halaman (LIMIT/OFFSET).
+ */
+function applyOrdering(query: any, order: PublicPlayerOrder) {
   for (const clause of ORDERING[order]) {
     query = query.order(clause.column, {
       ascending: clause.ascending,
       ...(clause.nullsFirst === undefined ? {} : { nullsFirst: clause.nullsFirst }),
     });
   }
-  return query;
+  return query.order("user_id", { ascending: true });
+}
+
+async function runPublicPlayersQuery(
+  limit: number,
+  order: PublicPlayerOrder,
+  columns: string = PUBLIC_PLAYER_COLUMNS
+) {
+  return applyOrdering(client().from("public_players").select(columns), order).limit(limit);
 }
 
 export async function getPublicPlayers(
@@ -210,6 +230,143 @@ export async function getPublicPlayers(
 
   if (error) throw new Error(`Gagal memuat daftar pemain: ${error.message}`);
   return ((data ?? []) as unknown as PublicPlayerRow[]).map(mapPublicPlayer);
+}
+
+export interface PublicPlayerFilters {
+  search?: string | null;
+  /** Nama provinsi; "all"/kosong berarti tanpa filter. */
+  province?: string | null;
+  /** ID kota; "all"/kosong berarti tanpa filter. */
+  cityId?: string | null;
+  /** Level MPR (beginner/intermediate/advanced/expert); "all" = tanpa filter. */
+  level?: string | null;
+  /** Sembunyikan satu pemain (biasanya diri sendiri) dari hasil. */
+  excludeUserId?: string | null;
+}
+
+export interface PublicPlayerPageQuery extends PublicPlayerFilters {
+  page: number;
+  pageSize: number;
+  order: PublicPlayerOrder;
+}
+
+export interface PublicPlayerPageResult {
+  players: PublicPlayer[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+/**
+ * Membersihkan kata kunci pencarian sebelum masuk ke filter PostgREST.
+ * Koma/tanda kurung/wildcard adalah sintaks filter, jadi dibuang agar input
+ * pengguna tidak bisa merusak query.
+ */
+export function sanitizePlayerSearch(value: string | null | undefined): string {
+  if (!value) return "";
+  return value
+    .slice(0, 80)
+    .replace(/[,()*%\\"]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function applyPublicPlayerFilters(query: any, filters: PublicPlayerFilters) {
+  const search = sanitizePlayerSearch(filters.search);
+  if (search) {
+    const pattern = `%${search}%`;
+    query = query.or(
+      `display_name.ilike.${pattern},full_name.ilike.${pattern},bio.ilike.${pattern}`
+    );
+  }
+
+  const province = filters.province?.trim();
+  if (province && province !== "all") {
+    query = query.eq("province", province);
+  }
+
+  const cityId = filters.cityId?.trim();
+  if (cityId && cityId !== "all") {
+    query = query.eq("city_id", cityId);
+  }
+
+  const level = filters.level?.trim().toLowerCase();
+  if (level && level !== "all") {
+    const tier = RATING_TIERS.find((item) => item.level === level);
+    if (tier) {
+      query = query.gte("current_rating", tier.min);
+      if (tier.max !== null) query = query.lte("current_rating", tier.max);
+    }
+  }
+
+  const exclude = filters.excludeUserId?.trim();
+  if (exclude) {
+    query = query.neq("user_id", exclude);
+  }
+
+  return query;
+}
+
+/**
+ * Paginasi server-side (COUNT + LIMIT/OFFSET) dengan filter yang sama untuk
+ * keduanya. Halaman di luar rentang dijepit ke halaman terakhir yang valid.
+ */
+export async function queryPublicPlayerPage(
+  options: PublicPlayerPageQuery
+): Promise<PublicPlayerPageResult> {
+  const pageSize = Math.min(
+    Math.max(1, Math.trunc(options.pageSize || PLAYERS_PAGE_SIZE)),
+    PLAYERS_MAX_PAGE_SIZE
+  );
+  const filters: PublicPlayerFilters = {
+    search: options.search,
+    province: options.province,
+    cityId: options.cityId,
+    level: options.level,
+    excludeUserId: options.excludeUserId,
+  };
+
+  const countResult = await applyPublicPlayerFilters(
+    client().from("public_players").select("user_id", { count: "exact", head: true }),
+    filters
+  );
+  if (countResult.error) {
+    throw new Error(`Gagal menghitung daftar pemain: ${countResult.error.message}`);
+  }
+
+  const total = countResult.count ?? 0;
+  const totalPages = totalPagesFor(total, pageSize);
+  const page = clampPage(options.page, totalPages);
+  const from = pageOffset(page, pageSize);
+  const to = from + pageSize - 1;
+
+  let { data, error } = await applyOrdering(
+    applyPublicPlayerFilters(client().from("public_players").select(PUBLIC_PLAYER_COLUMNS), filters),
+    options.order
+  ).range(from, to);
+
+  // Sebelum migration 00035, kolom `last_seen_at` belum ada: ulangi tanpa
+  // kolom tersebut (dan tanpa urutan login) supaya halaman tetap tampil.
+  if (isMissingLastSeenColumn(error)) {
+    ({ data, error } = await applyOrdering(
+      applyPublicPlayerFilters(
+        client().from("public_players").select(PUBLIC_PLAYER_COLUMNS_LEGACY),
+        filters
+      ),
+      options.order === "last_active" ? "name" : options.order
+    ).range(from, to));
+  }
+
+  if (error) throw new Error(`Gagal memuat daftar pemain: ${error.message}`);
+
+  return {
+    players: ((data ?? []) as unknown as PublicPlayerRow[]).map(mapPublicPlayer),
+    total,
+    page,
+    pageSize,
+    totalPages,
+  };
 }
 
 export async function getPublicPlayer(userId: string): Promise<PublicPlayer | null> {

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { requestJoinOpenMatch } from '@/lib/services/match-service';
 import { notifyOpenMatchJoined } from '@/lib/notifications/notification-service';
+import { formatPlayerName } from '@/lib/players/player-name-core.mjs';
 import { logError } from '@/lib/errors';
 
 export const dynamic = 'force-dynamic';
@@ -23,14 +24,16 @@ export async function POST(request: Request, { params }: { params: { id: string 
     try {
       const [{ data: match }, { data: profile }, { data: userRow }] = await Promise.all([
         supabase.from('matches').select('organizer_id, title').eq('id', params.id).maybeSingle(),
-        supabase.from('public_players').select('display_name').eq('user_id', user.id).maybeSingle(),
+        supabase.from('public_players').select('display_name, current_rating').eq('user_id', user.id).maybeSingle(),
         supabase.from('users').select('full_name').eq('id', user.id).maybeSingle(),
       ]);
       if (match?.organizer_id && match.organizer_id !== user.id) {
-        const playerName =
-          (profile as { display_name?: string | null } | null)?.display_name ||
-          (userRow as { full_name?: string | null } | null)?.full_name ||
-          'Pemain';
+        const playerName = formatPlayerName(
+          (profile as { display_name?: string | null; current_rating?: number | string | null } | null)?.display_name ||
+            (userRow as { full_name?: string | null } | null)?.full_name ||
+            'Pemain',
+          (profile as { current_rating?: number | string | null } | null)?.current_rating ?? null
+        );
         await notifyOpenMatchJoined(
           match.organizer_id,
           playerName,

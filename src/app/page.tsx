@@ -17,6 +17,11 @@ import {
 import { RATING_TIER_RANGES } from "@/lib/rating/rating-tier-core.mjs";
 import { SocialLinks } from "@/components/layout/social-links";
 
+// Canonical hanya untuk beranda; halaman lain memakai URL-nya masing-masing.
+export const metadata = {
+  alternates: { canonical: "/" },
+};
+
 export default function HomePage() {
   // Rentang diambil dari satu sumber (rating-tier-core) agar sama dengan
   // filter level di /players dan /leaderboard.

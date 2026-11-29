@@ -13,8 +13,8 @@ const location = await read("src/lib/constants/location.ts");
 const profileRoute = await read("src/app/api/profile/route.ts");
 const profileService = await read("src/lib/supabase/profile-service.ts");
 const profileEditPage = await read("src/app/(protected)/profile/edit/page.tsx");
-const playersPage = await read("src/app/players/page.tsx");
-const leaderboardPage = await read("src/app/leaderboard/page.tsx");
+const playersPage = await read("src/app/players/players-client.tsx");
+const leaderboardPage = await read("src/app/leaderboard/leaderboard-client.tsx");
 const createMatchForm = await read("src/components/matches/create-match-form.tsx");
 
 test("lokasi bawaan adalah Sulawesi Selatan, Kota Makassar", () => {

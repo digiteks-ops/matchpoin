@@ -78,10 +78,12 @@ test("login is recorded once the RPC exists, and the page reads the column", asy
   assert.match(service, /nullsFirst: false/);
   assert.match(service, /PUBLIC_PLAYER_COLUMNS =[\s\S]*last_seen_at/);
 
-  const page = await read("src/app/players/page.tsx");
-  assert.match(page, /\.order\("last_seen_at", \{ ascending: false, nullsFirst: false \}\)/);
-  assert.match(page, /useState<PlayerSort>\("last_active"\)/);
-  assert.match(page, /compareByLastSeenDesc/);
+  const page = await read("src/app/players/players-client.tsx");
+  // Pengurutan "Terakhir login" kini dikerjakan server-side lewat service.
+  assert.match(page, /type PlayerSort = "last_active"/);
+  assert.match(page, /last_active: "Terakhir login"/);
+  assert.match(page, /fetchPublicPlayerPage/);
+  assert.match(service, /column: "last_seen_at", ascending: false, nullsFirst: false/);
 
   const lastSeen = await read("src/lib/services/last-seen.ts");
   assert.match(lastSeen, /rpc\("record_last_seen"\)/);

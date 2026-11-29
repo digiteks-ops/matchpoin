@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   ERROR_GENERIC,
   ERROR_NETWORK,
@@ -17,6 +18,7 @@ interface CommunitySettingsFormProps {
   community: {
     id: string;
     name: string;
+    description: string | null;
     city: string | null;
     admin_phone: string | null;
   };
@@ -27,6 +29,7 @@ export function CommunitySettingsForm({
 }: CommunitySettingsFormProps) {
   const router = useRouter();
   const [name, setName] = useState(community.name);
+  const [description, setDescription] = useState(community.description ?? "");
   const [city, setCity] = useState(community.city ?? "");
   const [adminPhone, setAdminPhone] = useState(community.admin_phone ?? "");
   const [isBusy, setIsBusy] = useState(false);
@@ -47,7 +50,7 @@ export function CommunitySettingsForm({
       const response = await fetch(`/api/communities/${community.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, city, adminPhone }),
+        body: JSON.stringify({ name, description, city, adminPhone }),
       });
       const json = (await response.json().catch(() => ({}))) as {
         success?: boolean;
@@ -79,6 +82,17 @@ export function CommunitySettingsForm({
           onChange={(event) => setName(event.target.value)}
           maxLength={80}
           required
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="settings-description">Deskripsi Komunitas</Label>
+        <Textarea
+          id="settings-description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="Ceritakan komunitas Anda, jadwal bermain, atau lokasi lapangan."
+          maxLength={1000}
+          rows={3}
         />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
 import { logError } from "@/lib/errors";
 import {
   MATCH_CATEGORY_LABELS,
@@ -7,6 +8,8 @@ import {
 } from "@/lib/matches/constants";
 import { hasPlayedBefore } from "@/lib/services/match-service";
 import { syncMatchChatMembers } from "@/lib/services/chat-service";
+import { isChallengeExpired } from "@/lib/matches/challenge-core.mjs";
+import { notifyChallengeResponse } from "@/lib/notifications/notification-service";
 
 export type InviteStatus = "invited" | "confirmed" | "declined" | "revoked";
 
@@ -23,6 +26,7 @@ export interface PendingInvite {
   maxPlayers: number;
   invitedBy: string;
   invitedByName: string;
+  invitedByRating: number | null;
   createdAt: string;
 }
 
@@ -253,7 +257,8 @@ export async function getPendingInvites(userId: string, limit = 10): Promise<Pen
       categoryLabel: categoryLabel(category),
       maxPlayers: match.max_players ?? (category.includes("singles") ? 2 : 4),
       invitedBy: inviterId,
-      invitedByName: names.get(inviterId) ?? "Pemain MATCHPOIN",
+      invitedByName: names.get(inviterId)?.name ?? "Pemain MATCHPOIN",
+      invitedByRating: names.get(inviterId)?.rating ?? null,
       createdAt: row.joined_at ?? new Date().toISOString(),
     };
   });
@@ -271,7 +276,9 @@ export async function respondToInvite(
 
   const { data: row, error: rowError } = await supabase
     .from("match_participants")
-    .select("id, match_id, user_id, team, metadata, matches(status, metadata)")
+    .select(
+      "id, match_id, user_id, team, metadata, matches(status, metadata, is_challenge, organizer_id, title, match_date, start_time)"
+    )
     .eq("id", participantRowId)
     .maybeSingle();
 
@@ -284,13 +291,41 @@ export async function respondToInvite(
 
   const rawMatch = row.matches as unknown;
   const match = (Array.isArray(rawMatch) ? rawMatch[0] : rawMatch) as
-    | { status: string | null; metadata: unknown }
+    | {
+        status: string | null;
+        metadata: unknown;
+        is_challenge: boolean | null;
+        organizer_id: string;
+        title: string;
+        match_date: string;
+        start_time: string;
+      }
     | null
     | undefined;
   if (!match) throw new Error("Pertandingan tidak ditemukan.");
 
+  const isChallenge = Boolean(match.is_challenge);
   const category = (matchMeta(match.metadata).category ?? "mens_singles") as MatchCategory;
   const maxPlayers = logicalMaxPlayers(category);
+
+  // Tantangan kedaluwarsa saat jadwalnya lewat. Tidak ada batas jumlah hari
+  // tetap: jadwal pertandingan itu sendiri yang menjadi batasnya.
+  if (isChallenge && isChallengeExpired(match.match_date, match.start_time)) {
+    await supabase
+      .from("match_participants")
+      .update({
+        metadata: { ...meta(row.metadata), status: "expired", expired_at: new Date().toISOString() },
+        left_at: new Date().toISOString(),
+      })
+      .eq("id", participantRowId)
+      .eq("user_id", userId);
+    await supabase
+      .from("matches")
+      .update({ status: "expired", expired_at: new Date().toISOString() })
+      .eq("id", row.match_id)
+      .in("status", ["open", "full"]);
+    throw new Error("Tantangan ini sudah kedaluwarsa.");
+  }
 
   if (action === "decline") {
     // match_participants has no DELETE policy under RLS; a declined invite is
@@ -305,10 +340,26 @@ export async function respondToInvite(
       logError("invite.decline", deleteError, { participantRowId, userId });
       throw deleteError;
     }
+
+    if (isChallenge) {
+      const { error: matchDeclineError } = await supabase
+        .from("matches")
+        .update({ status: "declined" })
+        .eq("id", row.match_id)
+        .in("status", ["open", "full"]);
+      if (matchDeclineError) {
+        logError("invite.decline.match", matchDeclineError, { matchId: row.match_id, userId });
+      }
+      await notifyChallengeResponse(match.organizer_id, row.match_id, false).catch((error) =>
+        logError("invite.decline.notify", error, { matchId: row.match_id, userId })
+      );
+    }
     return;
   }
 
   if (match.status === "cancelled") throw new Error("Pertandingan telah dibatalkan.");
+  if (match.status === "expired") throw new Error("Tantangan ini sudah kedaluwarsa.");
+  if (match.status === "declined") throw new Error("Tantangan ini sudah ditolak.");
   if (match.status === "completed" || match.status === "confirmed" || match.status === "rejected") {
     throw new Error("Pertandingan telah selesai.");
   }
@@ -378,20 +429,34 @@ export async function respondToInvite(
   // Pemain yang menerima undangan langsung ikut chat pertandingan. Best effort:
   // kalau chat belum pernah dibuka, tidak ada percakapan kosong yang dibuat.
   await syncMatchChatMembers(row.match_id);
+
+  if (isChallenge) {
+    await notifyChallengeResponse(match.organizer_id, row.match_id, true).catch((error) =>
+      logError("invite.accept.notify", error, { matchId: row.match_id, userId })
+    );
+  }
 }
 
-async function getPlayerNames(userIds: string[]): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
+async function getPlayerNames(
+  userIds: string[]
+): Promise<Map<string, { name: string; rating: number | null }>> {
+  const map = new Map<string, { name: string; rating: number | null }>();
   if (userIds.length === 0) return map;
 
   const supabase = createClient();
-  const { data } = await supabase
-    .from("player_profiles")
-    .select("user_id, display_name")
-    .in("user_id", userIds);
+  const [{ data }, ratings] = await Promise.all([
+    supabase
+      .from("player_profiles")
+      .select("user_id, display_name")
+      .in("user_id", userIds),
+    getPlayerRatings(userIds),
+  ]);
 
   (data ?? []).forEach((profile) => {
-    map.set(profile.user_id, profile.display_name || "Pemain MATCHPOIN");
+    map.set(profile.user_id, {
+      name: profile.display_name || "Pemain MATCHPOIN",
+      rating: ratings.get(profile.user_id) ?? null,
+    });
   });
 
   return map;

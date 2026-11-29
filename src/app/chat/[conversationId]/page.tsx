@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PlayerName } from "@/components/players/player-name";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { createClient } from "@/lib/supabase/client";
 import { ERROR_GENERIC, ERROR_LOAD, logError } from "@/lib/errors";
 import { ArrowLeft, Loader2, MessageSquare, Send, ShieldCheck } from "lucide-react";
@@ -17,6 +19,7 @@ interface ChatMessage {
   conversationId: string;
   senderId: string;
   senderName: string;
+  senderRating: number | null;
   senderAvatarUrl: string | null;
   content: string;
   type: string;
@@ -26,6 +29,7 @@ interface ChatMessage {
 interface ChatMember {
   userId: string;
   name: string;
+  rating: number | null;
   avatarUrl: string | null;
   isOrganizer: boolean;
 }
@@ -202,7 +206,11 @@ export default function ChatConversationPage({
               <p className="pt-2 text-[11px] text-slate-400">
                 {conversation.members.length} peserta:{" "}
                 {conversation.members
-                  .map((member) => (member.isOrganizer ? `${member.name} (host)` : member.name))
+                  .map((member) =>
+                    member.isOrganizer
+                      ? `${formatPlayerName(member.name, member.rating)} (host)`
+                      : formatPlayerName(member.name, member.rating)
+                  )
                   .join(", ")}
               </p>
             )}
@@ -257,7 +265,11 @@ export default function ChatConversationPage({
                               <div className={`max-w-[75%] ${isMine ? "text-right" : ""}`}>
                                 {!isMine && (
                                   <p className="mb-0.5 text-[10px] font-semibold text-slate-500">
-                                    {message.senderName}
+                                    <PlayerName
+                                      name={message.senderName}
+                                      rating={message.senderRating}
+                                      ratingClassName="font-medium text-slate-500"
+                                    />
                                   </p>
                                 )}
                                 <div

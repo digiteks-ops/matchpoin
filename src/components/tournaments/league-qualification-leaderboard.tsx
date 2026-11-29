@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PlayerName } from "@/components/players/player-name";
 import { AlertCircle, Crown, Loader2, Medal, Trophy } from "lucide-react";
 import { LEAGUE_CATEGORIES } from "@/lib/tournaments/league";
 import {
@@ -126,7 +127,7 @@ export function LeagueQualificationLeaderboard() {
               Leaderboard Kualifikasi Liga
             </CardTitle>
             <CardDescription className="mt-1 text-xs">
-              Klasemen dari ranked match komunitas yang dicatat Host Komunitas dan hasilnya
+              Klasemen dari pertandingan komunitas yang dicatat Host Komunitas dan hasilnya
               sudah dikonfirmasi. Main event adalah {QUALIFICATION_SLOTS} besar Beginner &{" "}
               {QUALIFICATION_SLOTS} besar Intermediate setiap kategori.
             </CardDescription>
@@ -223,7 +224,9 @@ export function LeagueQualificationLeaderboard() {
                                   ) : (
                                     <Medal className="h-3.5 w-3.5 shrink-0 text-slate-300" />
                                   )}
-                                  <span className="font-semibold text-slate-900">{row.name}</span>
+                                  <span className="font-semibold text-slate-900">
+                                    <PlayerName name={row.name} rating={row.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                                  </span>
                                 </div>
                                 {row.cityName && (
                                   <div className="mt-0.5 text-[10px] text-slate-500">
@@ -263,8 +266,8 @@ export function LeagueQualificationLeaderboard() {
 
         <p className="text-[11px] leading-relaxed text-slate-500">
           Klasemen hanya menghitung hasil pertandingan yang sudah dikonfirmasi dan dicatat Host
-          Komunitas. Peringkat ditentukan oleh jumlah kemenangan, lalu selisih game, lalu game
-          yang dimenangkan. MPR ditampilkan sebagai informasi.{" "}
+          Komunitas. Peringkat ditentukan oleh MatchPoin Rating (MPR) tertinggi; kemenangan dan
+          selisih game hanya menjadi penentu bila MPR sama.{" "}
           <Link href="/tournaments" className="font-semibold text-matchpoin-navy hover:underline">
             Lihat halaman Komunitas &amp; Liga
           </Link>

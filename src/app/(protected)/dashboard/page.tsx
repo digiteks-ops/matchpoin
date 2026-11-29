@@ -4,7 +4,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { InviteActions } from "@/components/dashboard/invite-actions";
+import { CommunityLogo } from "@/components/community/community-logo";
+import { PlayerName } from "@/components/players/player-name";
 import { createClient } from "@/lib/supabase/server";
+import {
+  countPendingJoinRequests,
+  getHostCommunity,
+  listMyCommunities,
+  type MyCommunity,
+} from "@/lib/supabase/community-service";
 import { getMyMatches } from "@/lib/services/match-service";
 import { getPendingInvites } from "@/lib/services/invite-service";
 import { ensurePlayerRecords } from "@/lib/services/player-sync";
@@ -68,6 +76,21 @@ export default async function DashboardPage() {
   }
   if (isAdminAccount) redirect("/admin");
 
+  let hostPendingCount = 0;
+  if (isHostAccount) {
+    try {
+      const hostCommunity = await getHostCommunity(authUser.id);
+      if (hostCommunity) {
+        hostPendingCount = await countPendingJoinRequests(
+          authUser.id,
+          hostCommunity.id
+        );
+      }
+    } catch (error) {
+      logError("dashboard.host_pending", error, { userId: authUser.id });
+    }
+  }
+
   await ensurePlayerRecords(
     authUser.id,
     authUser.email ?? "",
@@ -81,7 +104,7 @@ export default async function DashboardPage() {
     supabase.from("player_ratings").select("current_rating, peak_rating, matches_played, wins, losses").eq("user_id", authUser.id).maybeSingle(),
   ]);
 
-  const [stats, myMatches, invites] = await Promise.all([
+  const [stats, myMatches, invites, myCommunities] = await Promise.all([
     getPlayerStats(authUser.id).catch((err) => {
       logError("dashboard.stats", err, { userId: authUser.id });
       return null;
@@ -93,6 +116,10 @@ export default async function DashboardPage() {
     getPendingInvites(authUser.id, 5).catch((err) => {
       logError("dashboard.invites", err, { userId: authUser.id });
       return [];
+    }),
+    listMyCommunities(authUser.id).catch((err) => {
+      logError("dashboard.communities", err, { userId: authUser.id });
+      return [] as MyCommunity[];
     }),
   ]);
 
@@ -115,7 +142,7 @@ export default async function DashboardPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between bg-white p-5 rounded-2xl border border-slate-200/90 shadow-sm">
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold font-heading text-slate-900">
-              Halo, {displayName}
+              Halo, <PlayerName name={displayName} rating={currentRating} ratingClassName="font-medium text-slate-500" />
             </h1>
             <p className="text-slate-500 text-xs sm:text-sm mt-0.5">
               Pantau rating komunitas kamu.
@@ -127,6 +154,11 @@ export default async function DashboardPage() {
                 <Button variant="tennis" size="sm" className="gap-1.5 text-xs font-bold text-matchpoin-navy">
                   <Settings className="h-4 w-4" />
                   Dasbor Host
+                  {hostPendingCount > 0 && (
+                    <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
+                      {hostPendingCount > 9 ? "9+" : hostPendingCount}
+                    </span>
+                  )}
                 </Button>
               </Link>
             )}
@@ -333,7 +365,9 @@ export default async function DashboardPage() {
                         <Link href={`/matches/${invite.matchId}`} className="block">
                           <p className="truncate text-xs font-semibold text-slate-800">{invite.title}</p>
                           <p className="mt-0.5 text-[10px] text-slate-500">
-                            dari {invite.invitedByName} · {formatIndonesianDate(invite.matchDate, { day: "numeric", month: "short" })}
+                            dari{" "}
+                            <PlayerName name={invite.invitedByName} rating={invite.invitedByRating} ratingClassName="font-medium text-slate-500" />{" "}
+                            · {formatIndonesianDate(invite.matchDate, { day: "numeric", month: "short" })}
                           </p>
                           <p className="text-[10px] text-slate-400">
                             {invite.categoryLabel} · {invite.courtName}
@@ -380,6 +414,66 @@ export default async function DashboardPage() {
                 <p className="text-[10px] leading-relaxed text-slate-400">
                   Hasil pertandingan berlaku setelah dikonfirmasi lawan atau melewati batas 48 jam.
                 </p>
+              </CardContent>
+            </Card>
+
+            <Card className="border-slate-200">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Users className="h-4 w-4 text-matchpoin-tennis" />
+                  Komunitas Saya
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Status permintaan dan keanggotaan komunitas Anda.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {myCommunities.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    Anda belum mengajukan atau bergabung ke komunitas mana pun.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {myCommunities.map((community) => (
+                      <li key={community.id}>
+                        <Link
+                          href={`/communities/${community.id}`}
+                          className="flex items-center gap-3 rounded-xl border border-slate-100 p-2.5 hover:bg-slate-50"
+                        >
+                          <CommunityLogo
+                            src={community.logo_url}
+                            name={community.name}
+                            size="sm"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-semibold text-slate-800">
+                              {community.name}
+                            </span>
+                            <span className="block truncate text-[10px] text-slate-400">
+                              {community.city || "Kota belum diisi"}
+                            </span>
+                          </span>
+                          <Badge
+                            variant={
+                              community.status === "approved"
+                                ? "success"
+                                : community.status === "pending"
+                                ? "secondary"
+                                : "destructive"
+                            }
+                            className="shrink-0 text-[10px]"
+                          >
+                            {community.status === "approved"
+                              ? "Anggota"
+                              : community.status === "pending"
+                              ? "Menunggu"
+                              : "Ditolak"}
+                          </Badge>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </CardContent>
             </Card>
           </div>

@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Logo } from "@/components/layout/logo";
 import { createClient } from "@/lib/supabase/client";
-import { ensurePlayerRecords } from "@/lib/services/player-service";
+import { ensurePlayerRecords, syncSignupWhatsapp } from "@/lib/services/player-service";
 import { recordLastSeen } from "@/lib/services/last-seen";
 import { mapSignInError } from "@/lib/auth/auth-errors-core.mjs";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
@@ -60,6 +60,9 @@ function LoginForm() {
         // Ensure player record exists in users, player_profiles, player_ratings
         try {
           await ensurePlayerRecords(data.user.id, data.user.email || email);
+          // Jalur cadangan bila trigger pendaftaran belum menyimpan nomor
+          // WhatsApp dari metadata signUp.
+          await syncSignupWhatsapp(data.user.id);
         } catch (e) {
           console.warn("Player sync on login:", e);
         }

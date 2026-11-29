@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { ensurePlayerRecordsServer, recordLastSeenServer } from "@/lib/services/player-sync";
 import { PASSWORD_RECOVERY_PATH } from "@/lib/auth/callback-url.mjs";
+import {
+  isReferralCode,
+  normalizeReferralCode,
+} from "@/lib/referral/referral-core.mjs";
+import { normalizeWhatsappNumber } from "@/lib/notifications/whatsapp-core.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -79,12 +85,88 @@ export async function GET(request: Request) {
     console.error("OAuth player sync error:", err);
   }
 
+  // OAuth dan tautan verifikasi email tidak melewati formulir pendaftaran lagi
+  // di titik ini, jadi referral dan nomor WhatsApp dibaca dari metadata akun
+  // (plus `ref` pada tautan OAuth) sebagai jalur cadangan trigger database.
+  const metadata = (data.user.user_metadata ?? {}) as Record<string, unknown>;
+  const metadataReferral =
+    typeof metadata.referral_code === "string" ? metadata.referral_code : "";
+  const referralCode = normalizeReferralCode(
+    searchParams.get("ref") ?? metadataReferral
+  );
+  if (referralCode && isReferralCode(referralCode)) {
+    try {
+      const admin = createAdminClient();
+      if (admin) {
+        const { error: referralError } = await admin.rpc(
+          "record_community_referral",
+          { p_user_id: data.user.id, p_code: referralCode }
+        );
+        if (referralError) {
+          console.error("OAuth referral error:", referralError.message);
+        }
+      }
+    } catch (err) {
+      console.error("OAuth referral error:", err);
+    }
+  }
+
+  const signupWhatsapp = normalizeWhatsappNumber(
+    typeof metadata.whatsapp_number === "string"
+      ? metadata.whatsapp_number
+      : typeof metadata.phone === "string"
+        ? metadata.phone
+        : ""
+  );
+
+  // Nomor WhatsApp wajib. Akun baru (OAuth maupun hasil verifikasi email) yang
+  // belum punya nomor disalin dari metadata pendaftaran, lalu diarahkan ke
+  // formulir profil bila nomor itu tetap tidak tersedia.
+  let needsWhatsapp = false;
+  const createdAt = data.user.created_at
+    ? new Date(data.user.created_at).getTime()
+    : 0;
+  const isNewAccount = createdAt > 0 && Date.now() - createdAt < 5 * 60 * 1000;
+  if (isNewAccount) {
+    try {
+      const admin = createAdminClient();
+      if (admin) {
+        const { data: account } = await admin
+          .from("users")
+          .select("phone")
+          .eq("id", data.user.id)
+          .maybeSingle();
+        let phone = account?.phone ?? null;
+        if (!phone && signupWhatsapp) {
+          const { error: phoneError } = await admin
+            .from("users")
+            .update({ phone: signupWhatsapp })
+            .eq("id", data.user.id);
+          if (phoneError) {
+            console.error("OAuth WhatsApp sync error:", phoneError.message);
+          } else {
+            phone = signupWhatsapp;
+          }
+        }
+        needsWhatsapp = !phone;
+      }
+    } catch (err) {
+      console.error("OAuth WhatsApp check error:", err);
+    }
+  }
+
   // Catat "terakhir login" untuk direktori pemain (/players). Best effort, dan
   // dijalankan setelah baris profil dibuat agar tidak ada yang terlewat.
   try {
     await recordLastSeenServer(data.user.id);
   } catch (err) {
     console.error("OAuth last-seen error:", err);
+  }
+
+  if (needsWhatsapp) {
+    return NextResponse.redirect(
+      `${origin}/profile/edit?required=phone&next=${encodeURIComponent(safeNextPath)}`
+    );
   }
 
   return NextResponse.redirect(`${origin}${safeNextPath}`);

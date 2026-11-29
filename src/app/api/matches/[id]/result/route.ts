@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/supabase-session";
 import { logError } from "@/lib/errors";
-import { getMatchResult } from "@/lib/services/rating-service";
+import { getMatchResult, hydrateMatchResultPhotos } from "@/lib/services/rating-service";
 import { getMatchResultContext } from "@/lib/supabase/competition-service";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
+import { hasRole } from "@/lib/auth/roles";
 import { signAssetReadUrls } from "@/lib/storage/supabase";
 
 export const dynamic = "force-dynamic";
@@ -17,15 +19,29 @@ export async function GET(
   }
 
   try {
-    const [result, match] = await Promise.all([
+    const [result, match, rolesResult] = await Promise.all([
       getMatchResult(params.id),
       getMatchResultContext(user.id, params.id),
+      getUserRoles(user.id).catch((error) => {
+        logError("match.result.roles", error, { matchId: params.id, userId: user.id });
+        return [] as Awaited<ReturnType<typeof getUserRoles>>;
+      }),
     ]);
+
+    // Foto bukti privat: hanya peserta (match context bukan null), admin, atau
+    // host yang menerima signed URL. Pengunjung lain melihat skor tanpa foto.
+    const privileged =
+      Boolean(match) || hasRole(rolesResult, "admin") || hasRole(rolesResult, "host");
+    const hydrated = privileged ? await hydrateMatchResultPhotos(result) : result;
+
     return NextResponse.json({
       success: true,
       match,
-      result: result
-        ? { ...result, photoUrls: await signAssetReadUrls(result.photoUrls) }
+      result: hydrated
+        ? {
+            ...hydrated,
+            photoUrls: await signAssetReadUrls(hydrated.photoUrls),
+          }
         : null,
     });
   } catch (error) {

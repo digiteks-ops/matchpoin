@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { PlayerName } from "@/components/players/player-name";
 import { Clock, Trophy, Users, CheckCircle2, AlertCircle, Loader2, MapPin, ListChecks } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import {
@@ -47,6 +48,7 @@ interface ParticipantRow {
   cityName: string | null;
   joinedAt: string | null;
   status: string;
+  rating?: number | null;
 }
 
 interface LeagueRow {
@@ -70,6 +72,7 @@ interface LeagueOverviewPayload {
     province: string | null;
     cityName: string | null;
     joinedAt: string | null;
+    rating?: number | null;
   }>;
   standings?: Array<{
     entryId: string;
@@ -249,6 +252,7 @@ export default function LeaguePage() {
           cityName: p.cityName ?? null,
           joinedAt: p.joinedAt ?? null,
           status: "confirmed",
+          rating: p.rating === null || p.rating === undefined ? null : Number(p.rating),
         }))
       );
 
@@ -868,7 +872,9 @@ export default function LeaguePage() {
                     {filteredParticipants.map((p) => (
                       <div key={p.userId} className="px-4 py-3 flex items-center justify-between gap-3 text-xs">
                         <div className="min-w-0">
-                          <div className="font-semibold text-slate-800 truncate">{p.name}</div>
+                          <div className="font-semibold text-slate-800 truncate">
+                            <PlayerName name={p.name} rating={p.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                          </div>
                           <div className="text-slate-500 flex items-center gap-1"><MapPin className="w-3 h-3" /> {[p.cityName, p.province].filter(Boolean).join(", ") || "Lokasi belum diisi"}</div>
                         </div>
                         <Badge
@@ -914,7 +920,9 @@ export default function LeaguePage() {
                             melompat (3, 4, 6, ...) saat sebagian peserta disembunyikan. */}
                         <div className="col-span-1 font-bold text-slate-500">{index + 1}</div>
                         <div className="col-span-6 min-w-0">
-                          <div className="font-semibold text-slate-800 truncate">{s.name}</div>
+                          <div className="font-semibold text-slate-800 truncate">
+                            <PlayerName name={s.name} rating={s.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                          </div>
                           <div className="text-[10px] text-slate-500 truncate">{[s.cityName, s.province].filter(Boolean).join(", ") || "Lokasi belum diisi"}</div>
                         </div>
                         <div className="col-span-2 text-center">

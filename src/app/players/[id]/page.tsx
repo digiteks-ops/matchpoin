@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { GuestModal } from "@/components/ui/guest-modal";
+import { PlayerName } from "@/components/players/player-name";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { createClient } from "@/lib/supabase/client";
 import {
   fetchMySqlPublicPlayer,
@@ -224,7 +226,9 @@ export default function PublicPlayerProfilePage() {
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <h1 className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900">{displayName}</h1>
+                <h1 className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900">
+                  <PlayerName name={displayName} rating={currentRating} ratingClassName="font-bold text-slate-500" />
+                </h1>
                 {profile.is_verified_player && (
                   <Badge variant="success" className="text-[10px]">
                     Terverifikasi
@@ -259,7 +263,7 @@ export default function PublicPlayerProfilePage() {
                 className="w-full sm:w-auto text-matchpoin-navy font-bold gap-2"
               >
                 <Send className="w-4 h-4" />
-                Undang Bertanding
+                Tantang
               </Button>
             )}
           </div>
@@ -330,8 +334,8 @@ export default function PublicPlayerProfilePage() {
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                    <span className="block text-[10px] text-slate-400 uppercase font-semibold">Level Skill</span>
-                    <span className="text-xs font-bold text-slate-800 capitalize">{profile.self_assessed_level || "beginner"}</span>
+                    <span className="block text-[10px] text-slate-400 uppercase font-semibold">Level MPR</span>
+                    <span className="text-xs font-bold text-slate-800">{mprCategoryLabel(currentRating)}</span>
                   </div>
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                     <span className="block text-[10px] text-slate-400 uppercase font-semibold">Frekuensi Main</span>
@@ -381,8 +385,8 @@ export default function PublicPlayerProfilePage() {
       <GuestModal
         isOpen={isGuestModalOpen}
         onClose={() => setIsGuestModalOpen(false)}
-        title="Masuk untuk Mengirim Undangan"
-        description={`Untuk mengundang ${displayName} bertanding, silakan masuk ke akun MATCHPOIN Anda.`}
+        title="Masuk untuk Menantang Pemain"
+        description={`Untuk menantang ${formatPlayerName(displayName, currentRating)} bertanding, silakan masuk ke akun MATCHPOIN Anda.`}
         actionText="Masuk"
         redirectTo={`/players/${playerId}`}
       />

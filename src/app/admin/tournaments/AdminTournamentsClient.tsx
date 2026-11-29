@@ -17,6 +17,8 @@ import {
   Users,
 } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
+import { PlayerName } from "@/components/players/player-name";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { leagueCategoryLabel } from "@/lib/tournaments/league";
 
 interface ManagedLeagueSummary {
@@ -43,7 +45,9 @@ interface Registration {
   status: string;
   joinedAt: string;
   playerName: string;
+  playerRating?: number | null;
   partnerName: string | null;
+  partnerRating?: number | null;
   currentEntries: number;
 }
 
@@ -437,7 +441,7 @@ export default function AdminTournamentsClient({ leagues, initialError = null }:
                               checked={selected.has(reg.id)}
                               onChange={() => toggleSelected(reg.id)}
                               className="h-4 w-4 rounded border-slate-300"
-                              aria-label={`Pilih pendaftaran ${reg.playerName}`}
+                              aria-label={`Pilih pendaftaran ${formatPlayerName(reg.playerName, reg.playerRating ?? null)}`}
                             />
                           )}
                           {statusBadge(reg.status)}
@@ -477,7 +481,9 @@ export default function AdminTournamentsClient({ leagues, initialError = null }:
                         <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           Ketua Tim (Captain)
                         </p>
-                        <p className="font-semibold text-slate-900">{reg.playerName}</p>
+                        <p className="font-semibold text-slate-900">
+                          <PlayerName name={reg.playerName} rating={reg.playerRating} />
+                        </p>
                         <p className="mt-1 text-xs text-slate-500">
                           Role: {reg.entryRole === "captain" ? "Ketua Tim" : "Partner"}
                         </p>
@@ -487,7 +493,9 @@ export default function AdminTournamentsClient({ leagues, initialError = null }:
                           <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                             Partner
                           </p>
-                          <p className="font-semibold text-slate-900">{reg.partnerName}</p>
+                          <p className="font-semibold text-slate-900">
+                            <PlayerName name={reg.partnerName} rating={reg.partnerRating} />
+                          </p>
                           <p className="mt-1 text-xs text-slate-500">Role: Partner</p>
                         </div>
                       )}

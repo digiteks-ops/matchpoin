@@ -65,8 +65,21 @@ const adminResultPage = await read("src/app/admin/matches/[id]/result/page.tsx")
 
 test("admin result path skips photos and confirms immediately", () => {
   assert.match(ratingService, /options: \{ asAdmin\?: boolean \}/);
-  assert.match(ratingService, /if \(!asAdmin && photos\.length === 0\)/);
+  assert.match(ratingService, /if \(!asAdmin && proofs\.length === 0\)/);
   assert.match(ratingService, /status: asAdmin \? "confirmed" : "pending"/);
   assert.match(adminResultRoute, /requireApiRole\("admin"\)/);
   assert.match(adminResultPage, /requirePageRole\("admin"/);
+});
+
+test("foto bukti wajib bagi pemain dan disimpan di bucket privat", async () => {
+  assert.match(ratingService, /Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil\./);
+  // Object key diikat ke matchId dan userId supaya pemain tidak menumpang
+  // folder pemain lain.
+  assert.match(
+    ratingService,
+    /path\.startsWith\(`matches\/\$\{input\.matchId\}\/proof\/\$\{userId\}\/`\)/
+  );
+  const submitRoute = await read("src/app/api/matches/[id]/submit-result/route.ts");
+  assert.match(submitRoute, /photoProofPaths/);
+  assert.match(submitRoute, /payload\.photoConfirmed !== true/);
 });

@@ -13,7 +13,7 @@ const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url
 
 const service = await read("src/lib/services/match-activity-service.ts");
 const matchesPage = await read("src/app/matches/page.tsx");
-const leaderboardPage = await read("src/app/leaderboard/page.tsx");
+const leaderboardPage = await read("src/app/leaderboard/leaderboard-client.tsx");
 const playerCard = await read("src/components/players/player-card.tsx");
 
 test("/matches menampilkan aktivitas pertandingan terbaru untuk semua pemain", () => {

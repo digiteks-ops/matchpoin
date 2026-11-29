@@ -4,6 +4,7 @@ import {
   computePlayCounts,
   flattenRounds,
   generateRounds,
+  generateSchedule,
   limitRoundsToMatchCount,
   matchesPerRound,
   playCountSummary,
@@ -190,4 +191,91 @@ test("manual swap keeps the requested total match count", () => {
   assert.equal(after.length, 5);
   assert.ok(after[0].teamB.includes(fromId));
   assert.ok(after[1].teamA.includes(toId));
+});
+
+test("9 players / 5 doubles matches spread play across the roster", () => {
+  const players = makePlayers(9);
+  const rounds = generateSchedule({ players, mode: "doubles", matchCount: 5 });
+  const flat = flattenRounds(rounds);
+  const summary = playCountSummary(rounds, players);
+
+  assert.equal(flat.length, 5);
+  assert.deepEqual(
+    players.map((player) => summary.counts.get(player.id)).sort(),
+    [2, 2, 2, 2, 2, 2, 2, 3, 3]
+  );
+  assert.equal(summary.spread, 1);
+  assert.equal(summary.min, 2);
+  assert.equal(summary.max, 3);
+});
+
+test("schedule keeps play counts within one match for every roster and match count", () => {
+  const perMatchByMode = { doubles: 4, singles: 2 };
+
+  for (const mode of ["doubles", "singles"]) {
+    const perMatch = perMatchByMode[mode];
+    for (let rosterSize = perMatch; rosterSize <= 17; rosterSize += 1) {
+      const players = makePlayers(rosterSize);
+      const maxMatches = 12 * matchesPerRound(players, mode);
+      const caseLimit = Math.min(maxMatches, 42);
+
+      for (let matchCount = 1; matchCount <= caseLimit; matchCount += 1) {
+        const label = `${mode} · ${rosterSize} pemain · ${matchCount} match`;
+        const rounds = generateSchedule({ players, mode, matchCount });
+        const flat = flattenRounds(rounds);
+
+        assert.equal(flat.length, matchCount, `${label}: total match`);
+        for (const round of rounds) {
+          assert.ok(
+            round.matches.length <= matchesPerRound(players, mode),
+            `${label}: terlalu banyak match dalam satu ronde`
+          );
+          const slots = round.matches.flatMap((match) => [
+            ...match.teamA,
+            ...match.teamB,
+          ]);
+          assert.equal(slots.length, round.matches.length * perMatch, `${label}: slot`);
+          assert.equal(new Set(slots).size, slots.length, `${label}: pemain ganda`);
+          assert.equal(new Set(round.resting).size, round.resting.length, `${label}: istirahat ganda`);
+          for (const id of slots) {
+            assert.ok(!round.resting.includes(id), `${label}: pemain main dan istirahat`);
+          }
+          assert.equal(rosterSize - slots.length, round.resting.length, `${label}: jumlah istirahat`);
+        }
+
+        const summary = playCountSummary(rounds, players);
+        const totalSlots = flat.length * perMatch;
+        assert.equal(summary.min, Math.floor(totalSlots / rosterSize), `${label}: min`);
+        assert.equal(summary.max, Math.ceil(totalSlots / rosterSize), `${label}: max`);
+        assert.ok(summary.spread <= 1, `${label}: selisih ${summary.spread}`);
+      }
+    }
+  }
+});
+
+test("regenerate after swap keeps total matches and fairness on a partial last round", () => {
+  const players = makePlayers(9);
+  const seedOrder = players.map((player) => player.id);
+  const rounds = generateSchedule({ players, mode: "doubles", seedOrder, matchCount: 5 });
+  const flat = flattenRounds(rounds);
+
+  const edited = flat[3];
+  const fromId = edited.teamA[0];
+  const toId = flat[0].teamB[0];
+
+  const result = regenerateAfterSwap({
+    players,
+    mode: "doubles",
+    seedOrder,
+    rounds,
+    roundIndex: edited.roundIndex,
+    fromId,
+    toId,
+  });
+  const after = flattenRounds(result.rounds);
+
+  assert.equal(after.length, 5);
+  assert.ok(after[3].teamA.includes(toId));
+  const summary = playCountSummary(result.rounds, players);
+  assert.ok(summary.spread <= 2, `selisih setelah tukar manual: ${summary.spread}`);
 });

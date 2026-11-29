@@ -51,8 +51,12 @@ test("tidak ada domain produksi atau APP_URL lama yang ditulis di src", async ()
 test("metadata, sitemap, dan robots memakai SITE_URL", () => {
   assert.match(layout, /metadataBase: new URL\(SITE_URL\)/);
   assert.match(layout, /openGraph: \{/);
-  assert.match(layout, /alternates: \{ canonical: "\/" \}/);
+  // Canonical global di root layout membuat semua halaman menunjuk ke beranda,
+  // jadi canonical hanya boleh ada di halaman beranda.
+  assert.doesNotMatch(layout, /alternates:/);
+  assert.match(home, /alternates: \{ canonical: "\/" \}/);
   assert.match(sitemap, /import \{ absoluteUrl \} from "@\/lib\/site-config"/);
+  assert.match(sitemap, /"\/communities"/);
   assert.match(robots, /import \{ SITE_URL \} from "@\/lib\/site-config"/);
   assert.match(robots, /sitemap: `\$\{SITE_URL\}\/sitemap\.xml`/);
 });

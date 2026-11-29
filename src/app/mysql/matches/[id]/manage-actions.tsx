@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import type { MatchParticipantInfo } from "@/lib/matches/constants";
 import { fetchMySqlPublicPlayers, type MySqlPublicPlayer } from "@/lib/mysql/public-player-client";
 import { readErrorMessage } from "@/lib/errors";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 
 interface MatchManagerActionsProps {
   matchId: string;
@@ -111,7 +112,7 @@ export function MatchManagerActions({
           <CardContent className="space-y-3">
             <select aria-label="Pilih pemain untuk diundang" value={selectedPlayer} onChange={(event) => setSelectedPlayer(event.target.value)} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm">
               <option value="">Pilih pemain</option>
-              {players.filter((player) => player.allowInvites && !excluded.has(player.userId)).map((player) => <option key={player.userId} value={player.userId}>{player.displayName} · {player.cityName}</option>)}
+              {players.filter((player) => player.allowInvites && !excluded.has(player.userId)).map((player) => <option key={player.userId} value={player.userId}>{formatPlayerName(player.displayName, player.currentRating)} · {player.cityName}</option>)}
             </select>
             <Button className="w-full gap-2" onClick={sendInvite} disabled={!selectedPlayer || Boolean(busyAction)}>{busyAction === "invite" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}Kirim undangan</Button>
           </CardContent>

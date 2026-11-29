@@ -22,6 +22,19 @@ export interface CityOption {
   province: string;
 }
 
+/**
+ * Mode pertandingan tunggal:
+ * - challenge: menantang satu pemain; lawan harus menerima/menolak.
+ * - open: open match; pemain lain dapat mengajukan diri.
+ * - private: lawan langsung terkonfirmasi (perilaku host lama).
+ */
+type SinglesMode = "challenge" | "open" | "private";
+
+interface CommunityOption {
+  id: string;
+  name: string;
+}
+
 // Pertandingan umum (di luar turnamen) tidak dibatasi gender: host yang
 // menentukan susunan pemain, sehingga cewek vs cowok diperbolehkan. Aturan
 // gender hanya berlaku di kategori turnamen/liga (divalidasi di server).
@@ -57,7 +70,11 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
   const [team1Score, setTeam1Score] = useState("");
   const [team2Score, setTeam2Score] = useState("");
   const [matchType, setMatchType] = useState<MatchType>("private");
-  const [singlesMode, setSinglesMode] = useState<MatchType>("private");
+  const [singlesMode, setSinglesMode] = useState<SinglesMode>(inviteUserId ? "challenge" : "private");
+  const [minRating, setMinRating] = useState("");
+  const [maxRating, setMaxRating] = useState("");
+  const [communityId, setCommunityId] = useState("");
+  const [communities, setCommunities] = useState<CommunityOption[]>([]);
   const [partners, setPartners] = useState<{ user_id: string; display_name: string; gender: string | null }[]>([]);
   const [opponents, setOpponents] = useState<{ user_id: string; display_name: string; gender: string | null }[]>([]);
   const [partnersLoading, setPartnersLoading] = useState(false);
@@ -188,7 +205,57 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
     };
   }, [currentUserId, isAdmin]);
 
-
+  // Komunitas opsional: hanya komunitas yang diikuti (approved) atau dikelola
+  // sendiri. Kegagalan memuat tidak boleh menghalangi pembuatan pertandingan.
+  useEffect(() => {
+    if (!currentUserId || isAdmin) {
+      setCommunities([]);
+      return;
+    }
+    let cancelled = false;
+    async function loadCommunities() {
+      try {
+        const supabase = createClient();
+        const [{ data: memberships }, { data: managed }] = await Promise.all([
+          supabase
+            .from("community_members")
+            .select("community_id")
+            .eq("user_id", currentUserId)
+            .eq("status", "approved"),
+          supabase.from("communities").select("id, name").eq("admin_id", currentUserId),
+        ]);
+        const memberIds = Array.from(
+          new Set(
+            ((memberships ?? []) as { community_id: string }[])
+              .map((row) => row.community_id)
+              .filter(Boolean)
+          )
+        );
+        let memberCommunities: CommunityOption[] = [];
+        if (memberIds.length > 0) {
+          const { data } = await supabase
+            .from("communities")
+            .select("id, name")
+            .in("id", memberIds);
+          memberCommunities = (data ?? []) as CommunityOption[];
+        }
+        if (cancelled) return;
+        const merged = new Map<string, CommunityOption>();
+        for (const community of [...((managed ?? []) as CommunityOption[]), ...memberCommunities]) {
+          merged.set(community.id, community);
+        }
+        setCommunities(
+          Array.from(merged.values()).sort((a, b) => a.name.localeCompare(b.name))
+        );
+      } catch {
+        if (!cancelled) setCommunities([]);
+      }
+    }
+    void loadCommunities();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUserId, isAdmin]);
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -344,6 +411,28 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
         setError("Pilih lawan untuk pertandingan tunggal (1 vs 1).");
         return;
       }
+      if (!isDoubles && singlesMode === "challenge" && !opponentUserId) {
+        setError("Pilih pemain yang ingin Anda tantang.");
+        return;
+      }
+      if (!isDoubles && singlesMode === "challenge" && opponentUserId === currentUserId) {
+        setError("Anda tidak dapat menantang diri sendiri.");
+        return;
+      }
+    }
+
+    const parsedMin = minRating.trim() === "" ? null : Number(minRating);
+    const parsedMax = maxRating.trim() === "" ? null : Number(maxRating);
+    if (
+      (parsedMin !== null && (!Number.isFinite(parsedMin) || parsedMin < 0)) ||
+      (parsedMax !== null && (!Number.isFinite(parsedMax) || parsedMax < 0))
+    ) {
+      setError("Rentang MPR harus berupa angka 0 atau lebih.");
+      return;
+    }
+    if (parsedMin !== null && parsedMax !== null && parsedMin > parsedMax) {
+      setError("MPR minimal tidak boleh lebih besar dari MPR maksimal.");
+      return;
     }
 
     if (matchDate || startTime) {
@@ -391,15 +480,25 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
             ? matchType === "private"
               ? opponentUserId
               : undefined
-            : singlesMode === "private"
-            ? opponentUserId
-            : undefined,
+            : singlesMode === "open"
+            ? undefined
+            : opponentUserId,
           opponentPartnerUserId: isAdmin
             ? undefined
             : isDoubles && matchType === "private"
             ? opponentPartnerUserId
             : undefined,
-          matchType: isAdmin ? "private" : isDoubles ? matchType : singlesMode,
+          matchType: isAdmin
+            ? "private"
+            : isDoubles
+            ? matchType
+            : singlesMode === "open"
+            ? "open"
+            : "private",
+          inviteOpponent: !isAdmin && !isDoubles && singlesMode === "challenge",
+          minRating: parsedMin ?? undefined,
+          maxRating: parsedMax ?? undefined,
+          communityId: isAdmin ? undefined : communityId || undefined,
           team1UserIds: isAdmin ? adminTeam1 : undefined,
           team2UserIds: isAdmin ? adminTeam2 : undefined,
         }),
@@ -515,10 +614,16 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 <UserPlus className="h-4 w-4" />
               </div>
               <div>
-                <p className="font-bold">Undangan siap dikirim</p>
+                <p className="font-bold">
+                  {!isDoubles && singlesMode === "challenge"
+                    ? "Tantangan siap dikirim"
+                    : "Undangan siap dikirim"}
+                </p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
                   {isDoubles
                     ? `${inviteName || "Pemain ini"} sudah dipilih sebagai lawan utama Team B. Lengkapi partner Host dan partner lawan.`
+                    : !isDoubles && singlesMode === "challenge"
+                    ? `${inviteName || "Pemain ini"} akan menerima tantangan dan harus menerima atau menolaknya.`
                     : `${inviteName || "Pemain ini"} akan diundang setelah pertandingan dibuat.`}
                 </p>
               </div>
@@ -596,6 +701,12 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
             <p className="text-[11px] leading-relaxed text-slate-500">
               {isDoubles ? "Format ganda membutuhkan 4 pemain: 2 pemain di Team A dan 2 pemain di Team B." : "Format tunggal membutuhkan 2 pemain."}
             </p>
+            {!isAdmin && (
+              <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] leading-relaxed text-emerald-800">
+                Pertandingan umum di luar turnamen tidak dibatasi gender: pemain putra dan putri
+                boleh bertemu. Kategori hanya menentukan format, sedangkan susunan pemain diatur host.
+              </p>
+            )}
           </div>
 
           {!isDoubles && !isAdmin && (
@@ -604,22 +715,25 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 <p className="text-sm font-bold text-slate-900">Susunan pemain tunggal</p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
                   Pertandingan tunggal dimainkan 1 vs 1. Anda berada di sisi A, lawan di sisi B.
-                  Pada mode Terbuka, slot lawan dibiarkan terbuka untuk pemain lain.
+                  Pilih <strong>Tantang</strong> untuk menantang satu pemain, atau{" "}
+                  <strong>Open Match</strong> agar pemain lain dapat bergabung.
                 </p>
               </div>
               <div className="space-y-3">
                 <Label className="text-xs font-semibold text-slate-700">Mode Lawan</Label>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2 sm:grid-cols-3">
                   {([
-                    { id: "private", label: "Pilih Lawan", desc: "Tentukan lawan sekarang" },
-                    { id: "open", label: "Terbuka", desc: "Pemain lain bisa bergabung" },
-                  ] as { id: MatchType; label: string; desc: string }[]).map((mode) => (
+                    { id: "challenge", label: "Tantang", desc: "Menunggu lawan menerima" },
+                    { id: "open", label: "Open Match", desc: "Pemain lain bisa bergabung" },
+                    { id: "private", label: "Lawan Langsung", desc: "Lawan langsung terkonfirmasi" },
+                  ] as { id: SinglesMode; label: string; desc: string }[]).map((mode) => (
                     <button
                       key={mode.id}
                       type="button"
                       onClick={() => {
                         setSinglesMode(mode.id);
                         if (mode.id === "open") setOpponentUserId("");
+                        else if (inviteUserId) setOpponentUserId(inviteUserId);
                       }}
                       disabled={isSubmitting}
                       className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
@@ -635,9 +749,11 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 </div>
               </div>
 
-              {singlesMode === "private" ? (
+              {singlesMode !== "open" ? (
                 <div className="space-y-2">
-                  <Label htmlFor="singlesOpponent">Lawan</Label>
+                  <Label htmlFor="singlesOpponent">
+                    {singlesMode === "challenge" ? "Pemain yang Ditantang" : "Lawan"}
+                  </Label>
                   <select
                     id="singlesOpponent"
                     value={opponentUserId}
@@ -658,6 +774,11 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                     <p className="text-[11px] text-emerald-700">
                       {inviteName} sudah dipilih sebagai lawan dari halaman profil.
                     </p>
+                  ) : singlesMode === "challenge" ? (
+                    <p className="text-[11px] text-amber-700">
+                      Tantangan menunggu diterima. Jika jadwal lewat tanpa jawaban, statusnya
+                      menjadi <strong>Kedaluwarsa</strong> dan tidak memengaruhi MPR.
+                    </p>
                   ) : (
                     <p className="text-[11px] text-slate-500">
                       Pilih pemain yang sudah memiliki profil publik di MATCHPOIN.
@@ -668,11 +789,69 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
                   <p className="font-semibold">Slot lawan terbuka</p>
                   <p className="mt-1 leading-relaxed">
-                    Pertandingan tampil sebagai pertandingan terbuka. Pemain lain dapat bergabung
+                    Pertandingan tampil sebagai open match. Pemain lain dapat mengajukan diri
                     mengambil slot lawan. Anda tidak dapat bergabung ke match sendiri.
                   </p>
                 </div>
               )}
+
+              {singlesMode === "open" && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="minRating">MPR Minimal (opsional)</Label>
+                    <Input
+                      id="minRating"
+                      type="number"
+                      min={0}
+                      value={minRating}
+                      onChange={(event) => setMinRating(event.target.value)}
+                      placeholder="Contoh: 1000"
+                      disabled={isSubmitting}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="maxRating">MPR Maksimal (opsional)</Label>
+                    <Input
+                      id="maxRating"
+                      type="number"
+                      min={0}
+                      value={maxRating}
+                      onChange={(event) => setMaxRating(event.target.value)}
+                      placeholder="Contoh: 1400"
+                      disabled={isSubmitting}
+                    />
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-500 sm:col-span-2">
+                    Kosongkan untuk menerima semua level MPR. Server menolak permohonan pemain
+                    yang berada di luar rentang ini.
+                  </p>
+                </div>
+              )}
+
+            </div>
+          )}
+
+          {!isAdmin && communities.length > 0 && (
+            <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
+              <Label htmlFor="communityId">Komunitas (opsional)</Label>
+              <select
+                id="communityId"
+                value={communityId}
+                onChange={(event) => setCommunityId(event.target.value)}
+                disabled={isSubmitting}
+                className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
+              >
+                <option value="">Tanpa komunitas</option>
+                {communities.map((community) => (
+                  <option key={community.id} value={community.id}>
+                    {community.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                Hanya komunitas yang Anda ikuti atau kelola yang dapat dipilih. Server
+                memverifikasi keanggotaan Anda.
+              </p>
             </div>
           )}
 

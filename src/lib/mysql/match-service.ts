@@ -174,6 +174,7 @@ async function mapMatchRows(
       availableSlots,
       status,
       isPrivate: Boolean(match.is_private),
+      isRanked: meta.is_ranked === true,
       participants: confirmedSorted,
       pendingRequests: activeParticipants.filter((participant) => participant.status === "pending"),
       invitedPlayers: activeParticipants.filter((participant) => participant.status === "invited"),

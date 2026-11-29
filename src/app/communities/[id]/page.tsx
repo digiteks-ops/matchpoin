@@ -8,11 +8,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { CommunityLogo } from "@/components/community/community-logo";
+import { CommunityMembershipActions } from "@/components/community/community-membership-actions";
+import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/errors";
 import {
   getCommunity,
+  getCommunityMembership,
   listCommunityMembers,
   whatsappChatUrl,
+  type CommunityMembershipStatus,
   type CommunityMember,
   type CommunityWithMeta,
 } from "@/lib/supabase/community-service";
@@ -48,50 +53,96 @@ export default async function CommunityPage({
 
   const chatUrl = whatsappChatUrl(community.admin_phone);
 
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  let membership: CommunityMembershipStatus | "host" = "none";
+  if (user) {
+    if (community.admin_id === user.id) {
+      membership = "host";
+    } else {
+      try {
+        membership = await getCommunityMembership(user.id, community.id);
+      } catch (error) {
+        logError("community.page.membership", error, {
+          communityId: community.id,
+          userId: user.id,
+        });
+      }
+    }
+  }
+
   return (
     <div className="flex-1 bg-slate-50 py-8">
       <div className="container mx-auto max-w-4xl space-y-5 px-4 sm:px-6">
         <Card className="overflow-hidden border-slate-200">
           <div className="h-2 bg-matchpoin-tennis" />
-          <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-1.5">
-              <Badge variant="tennis">Komunitas</Badge>
-              <CardTitle className="text-2xl">{community.name}</CardTitle>
-              <CardDescription className="flex flex-wrap items-center gap-3 text-xs">
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5" />
-                  {community.city || "Kota belum diisi"}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <Users className="h-3.5 w-3.5" />
-                  {community.member_count} anggota
-                </span>
-                <span>Admin: {community.admin_name || "Belum diisi"}</span>
-              </CardDescription>
+          <CardHeader className="gap-4">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex items-start gap-3">
+                <CommunityLogo
+                  src={community.logo_url}
+                  name={community.name}
+                  size="lg"
+                  className="shrink-0"
+                />
+                <div className="min-w-0 space-y-1.5">
+                  <Badge variant="tennis">Komunitas</Badge>
+                  <CardTitle className="text-2xl">{community.name}</CardTitle>
+                  <CardDescription className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5" />
+                      {community.city || "Kota belum diisi"}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="h-3.5 w-3.5" />
+                      {community.member_count} anggota
+                    </span>
+                    <span>Admin: {community.admin_name || "Belum diisi"}</span>
+                  </CardDescription>
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                {chatUrl ? (
+                  <a href={chatUrl} target="_blank" rel="noopener noreferrer">
+                    <Button
+                      variant="tennis"
+                      className="gap-1.5 text-xs font-bold text-matchpoin-navy"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      Chat Admin
+                    </Button>
+                  </a>
+                ) : (
+                  <span title="Nomor admin belum tersedia" className="inline-flex">
+                    <Button
+                      variant="tennis"
+                      disabled
+                      title="Nomor admin belum tersedia"
+                      className="gap-1.5 text-xs font-bold text-matchpoin-navy"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      Chat Admin
+                    </Button>
+                  </span>
+                )}
+              </div>
             </div>
-            {chatUrl ? (
-              <a href={chatUrl} target="_blank" rel="noopener noreferrer">
-                <Button
-                  variant="tennis"
-                  className="gap-1.5 text-xs font-bold text-matchpoin-navy"
-                >
-                  <MessageCircle className="h-4 w-4" />
-                  Chat Admin
-                </Button>
-              </a>
-            ) : (
-              <span title="Nomor admin belum tersedia" className="inline-flex">
-                <Button
-                  variant="tennis"
-                  disabled
-                  title="Nomor admin belum tersedia"
-                  className="gap-1.5 text-xs font-bold text-matchpoin-navy"
-                >
-                  <MessageCircle className="h-4 w-4" />
-                  Chat Admin
-                </Button>
-              </span>
+
+            {community.description && (
+              <p className="whitespace-pre-line rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
+                {community.description}
+              </p>
             )}
+
+            <CommunityMembershipActions
+              communityId={community.id}
+              communityName={community.name}
+              membership={membership}
+              isLoggedIn={Boolean(user)}
+            />
           </CardHeader>
         </Card>
 

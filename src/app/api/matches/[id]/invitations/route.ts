@@ -5,6 +5,7 @@ import {
   listMatchInvitations,
   sendMatchInvitations,
 } from "@/lib/services/match-invite-service";
+import { getWhatsappProviderKind } from "@/lib/notifications/whatsapp-sender";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,7 +29,12 @@ export async function GET(
 
   try {
     const invitations = await listMatchInvitations(params.id, user.id);
-    return NextResponse.json({ success: true, invitations });
+    return NextResponse.json({
+      success: true,
+      invitations,
+      // UI memakai ini untuk menampilkan tautan wa.me saat gateway nonaktif.
+      provider: getWhatsappProviderKind(),
+    });
   } catch (error) {
     logError("invite.list", error, { matchId: params.id, userId: user.id });
     return NextResponse.json(
@@ -90,7 +96,8 @@ export async function POST(
       success: true,
       message: `${result.created} undangan dibuat, ${result.queued} masuk antrean WhatsApp.`,
       ...result,
-    });  } catch (error) {
+    });
+  } catch (error) {
     logError("invite.send", error, { matchId: params.id, userId: user.id });
     return NextResponse.json(
       { success: false, message: error instanceof Error ? error.message : "Gagal mengirim undangan." },

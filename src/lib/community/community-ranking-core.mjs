@@ -2,7 +2,7 @@
 // ordering rules testable without a database connection.
 
 /**
- * @param {Array<{ id: string, name: string, city?: string | null }>} communities
+ * @param {Array<{ id: string, name: string, city?: string | null, logoUrl?: string | null }>} communities
  * @param {Array<{ community_id: string, user_id: string }>} members
  * @param {Array<{ user_id: string, current_rating?: number | string | null, wins?: number | null }>} players
  */
@@ -23,6 +23,7 @@ export function buildCommunityRankings(communities, members, players) {
       id: community.id,
       name: community.name || "Komunitas",
       city: community.city || null,
+      logoUrl: community.logoUrl || null,
       memberCount: 0,
       totalWins: 0,
       ratingSum: 0,

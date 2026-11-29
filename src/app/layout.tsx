@@ -31,7 +31,6 @@ export const metadata: Metadata = {
     "player rating",
     "komunitas tenis indonesia",
   ],
-  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     locale: "id_ID",

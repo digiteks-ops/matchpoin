@@ -1,22 +1,23 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import {
   MexicanoScheduler,
   type MexicanoCandidate,
 } from "@/components/matches/mexicano-scheduler";
-import { requirePageRole } from "@/lib/auth/guards";
+import { requirePageHost } from "@/lib/auth/guards";
 import { logError } from "@/lib/errors";
 import {
   getHostCommunity,
   listCommunityMembers,
 } from "@/lib/supabase/community-service";
 import { getPublicPlayers } from "@/lib/supabase/public-player-service";
+import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
 export default async function HostMexicanoPage() {
-  const session = await requirePageRole("host", "/host/matches/mexicano");
+  const session = await requirePageHost("/host/matches/mexicano");
   const hostId = session.user.id;
 
   const [community, players] = await Promise.all([
@@ -44,6 +45,8 @@ export default async function HostMexicanoPage() {
     .eq("id", hostId)
     .maybeSingle();
 
+  const hostRatings = await getPlayerRatings([hostId]);
+
   const byId = new Map<string, MexicanoCandidate>();
   byId.set(hostId, {
     userId: hostId,
@@ -52,6 +55,7 @@ export default async function HostMexicanoPage() {
       hostResult.data?.email ||
       community?.admin_name ||
       "Anda",
+    currentRating: hostRatings.get(hostId) ?? null,
   });
   for (const player of players) {
     byId.set(player.userId, {
@@ -66,6 +70,7 @@ export default async function HostMexicanoPage() {
     byId.set(member.user_id, {
       userId: member.user_id,
       name: member.full_name || member.email || "Pemain",
+      currentRating: member.rating,
     });
   }
 
@@ -95,8 +100,8 @@ export default async function HostMexicanoPage() {
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Pilih pemain yang terdaftar di MATCHPOIN, pilih mode, lalu tentukan total
-            match. Jadwal seimbang dibuat otomatis dan skor setiap match bisa
-            langsung dicatat dengan presisi.
+            match. Jadwal seimbang dibuat otomatis dari rating pemain, dan skor
+            setiap match bisa langsung dicatat.
           </p>
         </div>
 

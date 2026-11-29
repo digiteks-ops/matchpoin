@@ -50,6 +50,7 @@ export interface LeagueOverview {
     province: string | null;
     cityName: string | null;
     joinedAt: string | null;
+    rating: number | null;
   }>;
   standings: Array<{
     entryId: string;
@@ -307,6 +308,10 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
 
   const participants = (entries ?? []).map((entry) => {
     const player = playerById.get(entry.user_id);
+    const rating =
+      player?.current_rating === null || player?.current_rating === undefined
+        ? null
+        : Number(player.current_rating);
     return {
       entryId: entryKey(entry),
       userId: entry.user_id,
@@ -315,6 +320,7 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
       province: player?.province ?? null,
       cityName: player?.city_name ?? null,
       joinedAt: entry.joined_at,
+      rating: rating !== null && Number.isFinite(rating) ? rating : null,
     };
   });
 
@@ -370,6 +376,7 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
     entries: (entries ?? []).map((entry) => ({
       entryId: entryKey(entry),
       userId: entry.user_id,
+      rating: playerById.get(entry.user_id)?.current_rating ?? null,
     })),
     matches: qualificationMatches ?? [],
   });

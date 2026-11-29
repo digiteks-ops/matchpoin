@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PlayerName } from "@/components/players/player-name";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { ERROR_GENERIC, ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
 import {
   MATCH_CATEGORY_LABELS,
@@ -21,7 +23,8 @@ import {
 } from "@/lib/matches/constants";
 import {
   flattenRounds,
-  generateRounds,
+  generateSchedule,
+  isSwapSafe,
   limitRoundsToMatchCount,
   matchesPerRound,
   maxMatchesForRoster,
@@ -36,11 +39,12 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ClipboardCheck,
   Copy,
   Loader2,
+  Minus,
   Plus,
   RefreshCw,
-  RotateCcw,
   Save,
   Search,
   Sparkles,
@@ -66,6 +70,7 @@ interface MexicanoSchedulerProps {
 interface SelectedPlayer {
   id: string;
   name: string;
+  rating?: number | null;
   gender?: string | null;
 }
 
@@ -188,10 +193,17 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
 
   const selectedIds = useMemo(() => new Set(players.map((player) => player.id)), [players]);
   const nameById = useMemo(
-    () => new Map(players.map((player) => [player.id, player.name])),
+    () =>
+      new Map(
+        players.map((player) => [
+          player.id,
+          formatPlayerName(player.name, player.rating ?? null),
+        ])
+      ),
     [players]
   );
 
@@ -222,6 +234,26 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     [rounds, players]
   );
 
+  // Rounds whose scores already reached the server. A manual swap rebuilds the
+  // edited round and every later round, so it is only safe while none of those
+  // rounds has a saved score.
+  const savedRoundIndexes = useMemo(() => {
+    const indexes = new Set<number>();
+    for (const match of flatMatches) {
+      const draft = scores[match.id];
+      if (draft && draft.teams === teamsKey(match) && draft.status === "saved") {
+        indexes.add(match.roundIndex);
+      }
+    }
+    return indexes;
+  }, [flatMatches, scores]);
+  const latestSavedRoundIndex = useMemo(
+    () => (savedRoundIndexes.size > 0 ? Math.max(...Array.from(savedRoundIndexes)) : -1),
+    [savedRoundIndexes]
+  );
+  const hasAnySavedScore = savedRoundIndexes.size > 0;
+  const scheduleLocked = hasAnySavedScore;
+
   const scoreCategoryOptions = useMemo(
     () =>
       VALID_CATEGORIES.filter((value) =>
@@ -230,7 +262,37 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     [mode]
   );
 
-  const categoryLocked = hasSavedScore;
+  const categoryLocked = hasAnySavedScore || hasSavedScore;
+
+  const ratingById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const player of players) {
+      if (typeof player.rating === "number" && Number.isFinite(player.rating)) {
+        map.set(player.id, player.rating);
+      }
+    }
+    return map;
+  }, [players]);
+
+  const ratingComparison = (match: CoreMatch) => {
+    const ids = [...match.teamA, ...match.teamB];
+    if (ids.length === 0 || ids.some((id) => !ratingById.has(id))) return null;
+    const total = (team: string[]) =>
+      team.reduce((sum, id) => sum + (ratingById.get(id) ?? 0), 0);
+    const teamA = total(match.teamA);
+    const teamB = total(match.teamB);
+    const gap = Math.abs(teamA - teamB);
+    // Ratings are MPR points, so "balanced" is relative to the team totals.
+    const tolerance = Math.max(1, (teamA + teamB) * 0.02);
+    return { teamA, teamB, gap, balanced: gap <= tolerance };
+  };
+
+  const guardScheduleLocked = () => {
+    setNotice(null);
+    setError(
+      "Skor sudah tersimpan. Jadwal, mode, dan daftar pemain dikunci agar hasil tidak berubah. Gunakan Mulai Sesi Baru untuk menyusun sesi berikutnya."
+    );
+  };
 
   useEffect(() => {
     if (!canGenerate || maxMatches <= 0) return;
@@ -275,6 +337,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
             restoredPlayers.push({
               id: candidate.userId,
               name: candidate.name,
+              rating: candidate.currentRating ?? null,
               gender: candidate.gender ?? null,
             });
           }
@@ -421,15 +484,15 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     const corePlayers = nextRoster.map((player) => ({
       id: player.id,
       name: player.name,
+      rating: player.rating ?? null,
     }));
     const seed = options?.seedOrder ?? nextRoster.map((player) => player.id);
-    const generated = generateRounds({
+    const limited = generateSchedule({
       players: corePlayers,
       mode: nextMode,
       seedOrder: seed,
-      count: Math.ceil(safeCount / perRound),
+      matchCount: safeCount,
     }) as MexicanoRound[];
-    const limited = limitRoundsToMatchCount(generated, safeCount);
 
     setRounds(limited);
     setMatchCount(safeCount);
@@ -461,20 +524,40 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   };
 
   const addPlayer = (candidate: MexicanoCandidate) => {
+    if (scheduleLocked) {
+      guardScheduleLocked();
+      return;
+    }
     if (selectedIds.has(candidate.userId)) return;
-    const next = [...players, { id: candidate.userId, name: candidate.name }];
+    const next = [
+      ...players,
+      {
+        id: candidate.userId,
+        name: candidate.name,
+        rating: candidate.currentRating ?? null,
+        gender: candidate.gender ?? null,
+      },
+    ];
     setPlayers(next);
     setQuery("");
     syncAfterRosterChange(next);
   };
 
   const removePlayer = (id: string) => {
+    if (scheduleLocked) {
+      guardScheduleLocked();
+      return;
+    }
     const next = players.filter((player) => player.id !== id);
     setPlayers(next);
     syncAfterRosterChange(next);
   };
 
   const movePlayer = (index: number, direction: -1 | 1) => {
+    if (scheduleLocked) {
+      guardScheduleLocked();
+      return;
+    }
     const target = index + direction;
     if (target < 0 || target >= players.length) return;
     const next = [...players];
@@ -484,6 +567,10 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   };
 
   const changeMode = (nextMode: MexicanoMode) => {
+    if (scheduleLocked) {
+      guardScheduleLocked();
+      return;
+    }
     setMode(nextMode);
     setScoreCategory(defaultCategory(nextMode));
     if (meta) {
@@ -492,6 +579,10 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   };
 
   const changeMatchCount = (value: number) => {
+    if (scheduleLocked) {
+      guardScheduleLocked();
+      return;
+    }
     const max = Math.max(1, maxMatchesForRoster(players, mode));
     const count = Math.min(max, Math.max(1, Math.floor(value) || 1));
     setMatchCount(count);
@@ -507,6 +598,10 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   };
 
   const generate = () => {
+    if (scheduleLocked) {
+      guardScheduleLocked();
+      return;
+    }
     if (!canGenerate) return;
     applySchedule(
       players,
@@ -519,6 +614,10 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   };
 
   const addMatch = () => {
+    if (scheduleLocked) {
+      guardScheduleLocked();
+      return;
+    }
     if (!meta) return;
     const max = maxMatchesForRoster(players, meta.mode);
     if (meta.count >= max) {
@@ -532,9 +631,61 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     });
   };
 
+  const resetSession = () => {
+    if (typeof window !== "undefined") {
+      const ok = window.confirm(
+        "Mulai sesi baru? Jadwal dan draft skor di layar ini akan dihapus. Skor yang sudah dikirim ke server tetap tersimpan."
+      );
+      if (!ok) return;
+    }
+    setPlayers([]);
+    setRounds([]);
+    setSeedOrder([]);
+    setMeta(null);
+    setScores({});
+    setHasSavedScore(false);
+    setCategoryTouched(false);
+    setMode("doubles");
+    setScoreCategory(defaultCategory("doubles"));
+    setMatchCount(STARTING_MATCHES);
+    setSessionId(createSessionId());
+    setError(null);
+    setNotice("Sesi baru dimulai. Tambahkan pemain untuk menyusun jadwal berikutnya.");
+  };
+
   const handleSwap = (matchId: string, fromId: string, toId: string) => {
     const editedMatch = flatMatches.find((match) => match.id === matchId);
     if (!meta || !editedMatch || fromId === toId) return;
+
+    // Rebuilding later rounds would drop any saved score from the edited round
+    // onwards. Block the override instead of silently invalidating results.
+    if (!isSwapSafe(savedRoundIndexes, editedMatch.roundIndex)) {
+      setNotice(null);
+      setError(
+        "Match ini atau match setelahnya sudah memiliki skor tersimpan. Tukar pemain dibatalkan agar skor dan hasil ranking tidak berubah."
+      );
+      return;
+    }
+
+    // Unsaved drafts are also discarded when the affected rounds are rebuilt.
+    // Ask first so a host does not lose typed scores by accident.
+    const hasPendingScores = flatMatches.some((match) => {
+      if (match.roundIndex < editedMatch.roundIndex) return false;
+      const draft = scores[match.id];
+      return Boolean(
+        draft &&
+          draft.teams === teamsKey(match) &&
+          (draft.scoreA.trim() !== "" || draft.scoreB.trim() !== "")
+      );
+    });
+    if (hasPendingScores) {
+      const confirmed =
+        typeof window !== "undefined" &&
+        window.confirm(
+          "Match ini atau setelahnya punya skor yang belum disimpan. Skor tersebut akan dihapus saat pemain ditukar. Lanjutkan?"
+        );
+      if (!confirmed) return;
+    }
 
     const result = regenerateAfterSwap({
       players,
@@ -626,9 +777,15 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     return null;
   };
 
-  const submitScore = async (match: FlatMatch, index: number) => {
-    const draft = draftFor(match);
-    if (draft.status === "saving" || draft.status === "saved") return;
+  const saveScore = async (
+    match: FlatMatch,
+    index: number,
+    draftInput?: MatchScoreDraft,
+    options?: { silent?: boolean }
+  ): Promise<boolean> => {
+    const draft = draftInput ?? draftFor(match);
+    if (draft.status === "saving") return false;
+    if (draft.status === "saved") return true;
 
     const validation = validateScore(draft);
     if (validation) {
@@ -636,14 +793,14 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
         ...current,
         [match.id]: { ...draft, error: validation },
       }));
-      return;
+      return false;
     }
     if (isOffline()) {
       setScores((current) => ({
         ...current,
         [match.id]: { ...draft, error: ERROR_NETWORK },
       }));
-      return;
+      return false;
     }
 
     let team1 = [...match.teamA];
@@ -694,7 +851,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
             error: json.message || ERROR_GENERIC,
           },
         }));
-        return;
+        return false;
       }
 
       setScores((current) => ({
@@ -706,10 +863,14 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
           error: null,
         },
       }));
+      setHasSavedScore(true);
       setError(null);
-      setNotice(
-        `Skor Match ${index + 1} tersimpan dan menunggu konfirmasi pemain.`
-      );
+      if (!options?.silent) {
+        setNotice(
+          `Skor Match ${index + 1} tersimpan dan menunggu konfirmasi pemain.`
+        );
+      }
+      return true;
     } catch (err) {
       logError("mexicano.score.submit", err, { matchId: match.id });
       setScores((current) => ({
@@ -720,8 +881,80 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
           error: isOffline() ? ERROR_NETWORK : ERROR_GENERIC,
         },
       }));
+      return false;
     }
   };
+
+  const submitAllScores = async () => {
+    if (bulkSaving) return;
+
+    const pending = flatMatches
+      .map((match, index) => ({ match, index, draft: draftFor(match) }))
+      .filter(({ draft }) => draft.status !== "saved");
+
+    if (pending.length === 0) {
+      setError(null);
+      setNotice("Semua skor match sudah tersimpan.");
+      return;
+    }
+
+    const filled = pending.filter(
+      ({ draft }) => draft.scoreA.trim() !== "" || draft.scoreB.trim() !== ""
+    );
+    if (filled.length === 0) {
+      setError("Isi skor match terlebih dahulu sebelum menyimpan.");
+      setNotice(null);
+      return;
+    }
+
+    if (isOffline()) {
+      setError(ERROR_NETWORK);
+      setNotice(null);
+      return;
+    }
+
+    const invalid: { match: FlatMatch; draft: MatchScoreDraft; message: string }[] = [];
+    for (const { match, draft } of filled) {
+      const message = validateScore(draft);
+      if (message) invalid.push({ match, draft, message });
+    }
+    if (invalid.length > 0) {
+      setScores((current) => {
+        const next = { ...current };
+        for (const { match, draft, message } of invalid) {
+          next[match.id] = { ...draft, error: message };
+        }
+        return next;
+      });
+      setError(`${invalid.length} match belum valid. Periksa skor yang ditandai merah.`);
+      setNotice(null);
+      return;
+    }
+
+    setBulkSaving(true);
+    setError(null);
+    setNotice(null);
+
+    const failures: number[] = [];
+    let savedCount = 0;
+    for (const { match, index, draft } of filled) {
+      const ok = await saveScore(match, index, draft, { silent: true });
+      if (ok) savedCount += 1;
+      else failures.push(index + 1);
+    }
+
+    setBulkSaving(false);
+    if (failures.length > 0) {
+      setError(`Skor Match ${failures.join(", ")} gagal disimpan. Coba lagi.`);
+    } else {
+      setNotice(`${savedCount} skor tersimpan dan menunggu konfirmasi pemain.`);
+    }
+  };
+
+  const savedCount = flatMatches.reduce(
+    (total, match) => total + (draftFor(match).status === "saved" ? 1 : 0),
+    0
+  );
 
   return (
     <div className="space-y-5">
@@ -732,24 +965,46 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
             Daftar Mexicano
           </CardTitle>
           <CardDescription className="text-xs">
-            Pilih pemain dari akun yang terdaftar di MATCHPOIN. Urutan dari atas ke
-            bawah dianggap peringkat kekuatan: pemain teratas paling kuat. Sistem
-            otomatis memasangkan pemain terkuat dengan terlemah agar setiap
-            pertandingan seimbang.
+            Pilih pemain dari akun yang terdaftar di MATCHPOIN. Sistem memakai
+            rating terbaru agar setiap match seimbang: total rating kedua tim
+            dibuat sedekat mungkin, dan lawan tunggal dipilih dengan rating
+            berdekatan. Bila rating belum lengkap, urutan daftar dipakai sebagai
+            peringkat kekuatan.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {scheduleLocked && (
+            <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800 sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                Skor sudah tersimpan, jadi jadwal, mode, dan daftar pemain dikunci
+                agar hasil ranking tidak berubah. Tukar pemain masih bisa pada match
+                setelah skor tersimpan terakhir.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0 gap-1.5 border-amber-300 bg-white text-amber-800"
+                onClick={resetSession}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Mulai Sesi Baru
+              </Button>
+            </div>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
             {MODE_OPTIONS.map((option) => (
               <button
                 key={option.value}
                 type="button"
+                disabled={scheduleLocked}
                 onClick={() => changeMode(option.value)}
                 className={cn(
                   "rounded-xl border p-3 text-left transition-colors",
                   mode === option.value
                     ? "border-matchpoin-tennis bg-matchpoin-tennis/10"
-                    : "border-slate-200 bg-white hover:bg-slate-50"
+                    : "border-slate-200 bg-white hover:bg-slate-50",
+                  scheduleLocked && "cursor-not-allowed opacity-60 hover:bg-white"
                 )}
               >
                 <span className="block text-xs font-bold text-slate-800">{option.label}</span>
@@ -774,7 +1029,9 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                       {index + 1}
                     </span>
                     <span className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800">
-                      <span className="block truncate">{player.name}</span>
+                      <span className="block truncate">
+                        <PlayerName name={player.name} rating={player.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                      </span>
                     </span>
                     <div className="flex shrink-0 gap-1">
                       <Button
@@ -782,7 +1039,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                         size="icon"
                         variant="ghost"
                         className="h-8 w-8"
-                        disabled={index === 0}
+                        disabled={scheduleLocked || index === 0}
                         onClick={() => movePlayer(index, -1)}
                         aria-label={`Naikkan ${player.name}`}
                       >
@@ -793,7 +1050,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                         size="icon"
                         variant="ghost"
                         className="h-8 w-8"
-                        disabled={index === players.length - 1}
+                        disabled={scheduleLocked || index === players.length - 1}
                         onClick={() => movePlayer(index, 1)}
                         aria-label={`Turunkan ${player.name}`}
                       >
@@ -804,6 +1061,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                         size="icon"
                         variant="ghost"
                         className="h-8 w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                        disabled={scheduleLocked}
                         onClick={() => removePlayer(player.id)}
                         aria-label={`Hapus ${player.name}`}
                       >
@@ -827,6 +1085,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Cari nama pemain MATCHPOIN..."
+                disabled={scheduleLocked}
                 className="h-9 pl-9 text-xs"
               />
             </div>
@@ -847,14 +1106,10 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-xs font-semibold text-slate-800">
-                        {candidate.name}
+                        <PlayerName name={candidate.name} rating={candidate.currentRating} ratingClassName="font-medium text-[10px] text-slate-500" />
                       </span>
                       <span className="block text-[10px] text-slate-400">
                         {candidate.cityName || "Lokasi belum diisi"}
-                        {candidate.currentRating !== null &&
-                        candidate.currentRating !== undefined
-                          ? ` · MPR ${Math.round(candidate.currentRating)}`
-                          : ""}
                       </span>
                     </span>
                     <Button
@@ -862,6 +1117,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                       size="sm"
                       variant="outline"
                       className="gap-1 text-[11px]"
+                      disabled={scheduleLocked}
                       onClick={() => addPlayer(candidate)}
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -873,27 +1129,51 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
             )}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-[160px_1fr] sm:items-end">
+          <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-[minmax(0,220px)_1fr] sm:items-end">
             <div className="space-y-1.5">
               <Label htmlFor="mexicano-match-count">Jumlah Match</Label>
-              <Input
-                id="mexicano-match-count"
-                type="number"
-                min={1}
-                max={maxMatches || undefined}
-                value={matchCount}
-                disabled={!canGenerate}
-                onChange={(event) => changeMatchCount(Number(event.target.value))}
-                className="h-9 text-xs"
-              />
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-9 w-9 shrink-0"
+                  disabled={!canGenerate || scheduleLocked || matchCount <= 1}
+                  onClick={() => changeMatchCount(matchCount - 1)}
+                  aria-label="Kurangi jumlah match"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </Button>
+                <Input
+                  id="mexicano-match-count"
+                  type="number"
+                  min={1}
+                  max={maxMatches || undefined}
+                  value={matchCount}
+                  disabled={!canGenerate || scheduleLocked}
+                  onChange={(event) => changeMatchCount(Number(event.target.value))}
+                  className="h-9 text-center text-xs font-bold"
+                />
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-9 w-9 shrink-0"
+                  disabled={!canGenerate || scheduleLocked || matchCount >= maxMatches}
+                  onClick={() => changeMatchCount(matchCount + 1)}
+                  aria-label="Tambah jumlah match"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </Button>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 sm:justify-end">
               <Button
                 type="button"
                 variant="tennis"
                 size="sm"
-                className="gap-1.5 font-bold text-matchpoin-navy"
-                disabled={!canGenerate}
+                className="h-9 gap-1.5 font-bold text-matchpoin-navy"
+                disabled={!canGenerate || scheduleLocked}
                 onClick={generate}
               >
                 {flatMatches.length > 0 ? (
@@ -903,19 +1183,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                 )}
                 {flatMatches.length > 0 ? "Buat Ulang Jadwal" : "Generate Jadwal"}
               </Button>
-              {flatMatches.length > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5 text-xs"
-                  disabled={matchCount >= maxMatches}
-                  onClick={addMatch}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Tambah Match
-                </Button>
-              )}
             </div>
           </div>
 
@@ -946,14 +1213,16 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                     variant="outline"
                     className={cn(
                       "text-[10px]",
-                      summary.spread === 0
+                      summary.spread <= 1
                         ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                         : "border-amber-200 bg-amber-50 text-amber-700"
                     )}
                   >
                     {summary.spread === 0
                       ? "Semua pemain bermain sama banyak"
-                      : `Selisih maksimal ${summary.spread} pertandingan`}
+                      : summary.spread === 1
+                        ? "Distribusi merata (selisih 1 pertandingan)"
+                        : `Selisih maksimal ${summary.spread} pertandingan`}
                   </Badge>
                 )}
               </div>
@@ -972,7 +1241,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                       className="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs"
                     >
                       <span className="truncate font-semibold text-slate-700">
-                        {player.name}
+                        <PlayerName name={player.name} rating={player.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
                       </span>
                       <span className="shrink-0 font-bold text-matchpoin-navy">
                         {summary.counts.get(player.id) ?? 0}x
@@ -1005,167 +1274,292 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                 </div>
               </div>
               <CardDescription className="text-xs">
-                Daftar total match, bukan jumlah lapangan atau ronde. Setiap match
-                bisa langsung dicatat skornya.
+                Daftar total match, bukan jumlah lapangan atau ronde. Ganti pemain
+                langsung di match setelah skor tersimpan terakhir. Match yang
+                sudah tersimpan dikunci agar skor dan hasil ranking tidak berubah.
               </CardDescription>
-              <div className="flex flex-wrap items-end gap-3 pt-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="mexicano-score-category" className="text-[11px]">
-                    Kategori Skor
-                  </Label>
-                  <select
-                    id="mexicano-score-category"
-                    value={scoreCategory}
-                    onChange={(event) =>
-                      setScoreCategory(event.target.value as MatchCategory)
-                    }
-                    className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
-                  >
-                    {scoreCategoryOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
+                      <ClipboardCheck className="h-4 w-4 text-matchpoin-tennis" />
+                      Catat Hasil
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Format Race to {RACE_TO}. Pemenang harus mencapai {RACE_TO} poin
+                      dan skor tidak boleh seri.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 text-xs"
+                      disabled={scheduleLocked || matchCount >= maxMatches}
+                      onClick={addMatch}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Tambah Match
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="tennis"
+                      size="sm"
+                      className="gap-1.5 font-bold text-matchpoin-navy"
+                      disabled={bulkSaving}
+                      onClick={() => void submitAllScores()}
+                    >
+                      {bulkSaving ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Save className="h-3.5 w-3.5" />
+                      )}
+                      {bulkSaving ? "Menyimpan semua..." : "Simpan Semua"}
+                    </Button>
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-slate-200/70 pt-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="mexicano-score-category" className="text-[11px]">
+                      Kategori Skor
+                    </Label>
+                    <select
+                      id="mexicano-score-category"
+                      value={scoreCategory}
+                      disabled={categoryLocked || bulkSaving}
+                      onChange={(event) =>
+                        setScoreCategory(event.target.value as MatchCategory)
+                      }
+                      className={cn(
+                        "h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis",
+                        (categoryLocked || bulkSaving) &&
+                          "cursor-not-allowed bg-slate-100 text-slate-500"
+                      )}
+                    >
+                      {scoreCategoryOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="pb-1.5 text-[11px] text-slate-500">
+                    {savedCount} dari {flatMatches.length} match tersimpan.
+                  </p>
                 </div>
               </div>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-[11px] text-slate-500">
-                Catat hasil presisi dengan format Race to {RACE_TO}. Pemenang harus
-                mencapai {RACE_TO} poin dan skor tidak boleh seri.
-              </p>
-              {flatMatches.map((match, index) => {
-                const draft = draftFor(match);
-                const isSaved = draft.status === "saved";
-                const isSaving = draft.status === "saving";
-                return (
-                  <div
-                    key={match.id}
-                    className="rounded-xl border border-slate-100 bg-slate-50/60 p-3"
-                  >
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                        Match {index + 1}
-                      </p>
-                      {isSaved && (
-                        <Badge
-                          variant="outline"
-                          className="border-emerald-200 bg-emerald-50 text-[10px] text-emerald-700"
-                        >
-                          Skor tersimpan
-                        </Badge>
+              <div className="space-y-2.5">
+                {flatMatches.map((match, index) => {
+                  const draft = draftFor(match);
+                  const isSaved = draft.status === "saved";
+                  const isSaving = draft.status === "saving";
+                  const scoreLocked = latestSavedRoundIndex >= match.roundIndex;
+                  const slotsLocked = isSaving || bulkSaving || scoreLocked;
+                  const comparison = ratingComparison(match);
+                  return (
+                    <div
+                      key={match.id}
+                      className={cn(
+                        "rounded-xl border bg-white p-3 shadow-sm transition-colors",
+                        isSaved ? "border-emerald-200 bg-emerald-50/30" : "border-slate-200"
                       )}
-                    </div>
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                      <div className="flex flex-1 flex-col gap-1.5 sm:flex-row sm:items-center">
-                        {match.teamA.map((playerId, slot) => (
-                          <PlayerSlot
-                            key={`${match.id}-a-${slot}`}
-                            value={playerId}
-                            options={players}
-                            nameById={nameById}
-                            onChange={(nextId) => handleSwap(match.id, playerId, nextId)}
-                            label={`Match ${index + 1} tim A pemain ${slot + 1}`}
-                          />
-                        ))}
-                      </div>
-                      <span className="shrink-0 text-center text-[10px] font-bold uppercase text-slate-400">
-                        vs
-                      </span>
-                      <div className="flex flex-1 flex-col gap-1.5 sm:flex-row sm:items-center">
-                        {match.teamB.map((playerId, slot) => (
-                          <PlayerSlot
-                            key={`${match.id}-b-${slot}`}
-                            value={playerId}
-                            options={players}
-                            nameById={nameById}
-                            onChange={(nextId) => handleSwap(match.id, playerId, nextId)}
-                            label={`Match ${index + 1} tim B pemain ${slot + 1}`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-200/70 pt-2.5">
-                      <div className="space-y-1">
-                        <Label
-                          htmlFor={`mexicano-score-a-${match.id}`}
-                          className="text-[10px] text-slate-500"
-                        >
-                          Skor Tim A
-                        </Label>
-                        <Input
-                          id={`mexicano-score-a-${match.id}`}
-                          type="number"
-                          min={0}
-                          max={RACE_TO}
-                          inputMode="numeric"
-                          value={draft.scoreA}
-                          disabled={isSaved || isSaving}
-                          onChange={(event) =>
-                            updateScore(match, "scoreA", event.target.value)
-                          }
-                          className="h-8 w-20 text-xs"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label
-                          htmlFor={`mexicano-score-b-${match.id}`}
-                          className="text-[10px] text-slate-500"
-                        >
-                          Skor Tim B
-                        </Label>
-                        <Input
-                          id={`mexicano-score-b-${match.id}`}
-                          type="number"
-                          min={0}
-                          max={RACE_TO}
-                          inputMode="numeric"
-                          value={draft.scoreB}
-                          disabled={isSaved || isSaving}
-                          onChange={(event) =>
-                            updateScore(match, "scoreB", event.target.value)
-                          }
-                          className="h-8 w-20 text-xs"
-                        />
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="gap-1.5 text-xs"
-                        disabled={isSaved || isSaving}
-                        onClick={() => void submitScore(match, index)}
-                      >
-                        {isSaving ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Save className="h-3.5 w-3.5" />
-                        )}
-                        {isSaving ? "Menyimpan..." : isSaved ? "Tersimpan" : "Simpan Skor"}
-                      </Button>
-                      {isSaved && (
-                        <span className="flex items-center gap-1.5 text-[10px] text-emerald-600">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Menunggu konfirmasi pemain
-                          {draft.savedMatchId && (
-                            <Link
-                              href={`/matches/${draft.savedMatchId}`}
-                              className="font-semibold text-matchpoin-navy underline"
+                    >
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="flex h-6 min-w-6 items-center justify-center rounded-md bg-matchpoin-navy px-1.5 text-[10px] font-bold text-white">
+                            {index + 1}
+                          </span>
+                          <p className="text-xs font-bold text-slate-800">
+                            Match {index + 1}
+                          </p>
+                          {isSaved && (
+                            <Badge
+                              variant="outline"
+                              className="border-emerald-200 bg-emerald-50 text-[10px] text-emerald-700"
                             >
-                              Lihat
-                            </Link>
+                              Skor tersimpan
+                            </Badge>
                           )}
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5 text-xs"
+                          disabled={isSaved || isSaving || bulkSaving}
+                          onClick={() => void saveScore(match, index)}
+                        >
+                          {isSaving ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Save className="h-3.5 w-3.5" />
+                          )}
+                          {isSaving ? "Menyimpan..." : isSaved ? "Tersimpan" : "Simpan Skor"}
+                        </Button>
+                      </div>
+
+                      <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+                        <div className="space-y-1.5 rounded-lg bg-slate-50 p-2">
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Tim A
+                          </p>
+                          {match.teamA.map((playerId, slot) => (
+                            <PlayerSlot
+                              key={`${match.id}-a-${slot}`}
+                              value={playerId}
+                              options={players}
+                              nameById={nameById}
+                              disabled={slotsLocked}
+                              onChange={(nextId) => handleSwap(match.id, playerId, nextId)}
+                              label={`Match ${index + 1} tim A pemain ${slot + 1}`}
+                            />
+                          ))}
+                        </div>
+                        <span className="px-1 text-center text-[10px] font-bold uppercase text-slate-400">
+                          vs
                         </span>
+                        <div className="space-y-1.5 rounded-lg bg-slate-50 p-2">
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Tim B
+                          </p>
+                          {match.teamB.map((playerId, slot) => (
+                            <PlayerSlot
+                              key={`${match.id}-b-${slot}`}
+                              value={playerId}
+                              options={players}
+                              nameById={nameById}
+                              disabled={slotsLocked}
+                              onChange={(nextId) => handleSwap(match.id, playerId, nextId)}
+                              label={`Match ${index + 1} tim B pemain ${slot + 1}`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      {comparison && (
+                        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500">
+                          <span>
+                            Total rating Tim A{" "}
+                            <span className="font-semibold text-slate-700">
+                              {Math.round(comparison.teamA)}
+                            </span>
+                          </span>
+                          <span>
+                            Tim B{" "}
+                            <span className="font-semibold text-slate-700">
+                              {Math.round(comparison.teamB)}
+                            </span>
+                          </span>
+                          <span
+                            className={cn(
+                              "font-semibold",
+                              comparison.balanced ? "text-emerald-600" : "text-amber-600"
+                            )}
+                          >
+                            selisih {Math.round(comparison.gap)}
+                          </span>
+                        </p>
                       )}
-                      {draft.error && (
-                        <span className="text-[10px] text-rose-600">{draft.error}</span>
+                      {scoreLocked && (
+                        <p className="mt-1 text-[10px] text-amber-600">
+                          Pemain dikunci karena match ini atau match setelahnya sudah
+                          memiliki skor tersimpan.
+                        </p>
                       )}
+
+                      <div className="mt-2.5 flex flex-wrap items-end gap-2 rounded-lg border border-slate-100 bg-slate-50/80 px-3 py-2">
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor={`mexicano-score-a-${match.id}`}
+                            className="text-[10px] text-slate-500"
+                          >
+                            Skor Tim A
+                          </Label>
+                          <Input
+                            id={`mexicano-score-a-${match.id}`}
+                            type="number"
+                            min={0}
+                            max={RACE_TO}
+                            inputMode="numeric"
+                            value={draft.scoreA}
+                            disabled={isSaved || isSaving || bulkSaving}
+                            onChange={(event) =>
+                              updateScore(match, "scoreA", event.target.value)
+                            }
+                            className="h-8 w-16 text-center text-xs font-bold"
+                          />
+                        </div>
+                        <span className="pb-1.5 text-sm font-bold text-slate-300">:</span>
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor={`mexicano-score-b-${match.id}`}
+                            className="text-[10px] text-slate-500"
+                          >
+                            Skor Tim B
+                          </Label>
+                          <Input
+                            id={`mexicano-score-b-${match.id}`}
+                            type="number"
+                            min={0}
+                            max={RACE_TO}
+                            inputMode="numeric"
+                            value={draft.scoreB}
+                            disabled={isSaved || isSaving || bulkSaving}
+                            onChange={(event) =>
+                              updateScore(match, "scoreB", event.target.value)
+                            }
+                            className="h-8 w-16 text-center text-xs font-bold"
+                          />
+                        </div>
+                        {isSaved && (
+                          <span className="flex flex-wrap items-center gap-1.5 pb-1.5 text-[10px] text-emerald-600">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Menunggu konfirmasi pemain
+                            {draft.savedMatchId && (
+                              <Link
+                                href={`/matches/${draft.savedMatchId}`}
+                                className="font-semibold text-matchpoin-navy underline"
+                              >
+                                Lihat
+                              </Link>
+                            )}
+                          </span>
+                        )}
+                        {draft.error && (
+                          <span className="pb-1.5 text-[10px] text-rose-600">
+                            {draft.error}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-col gap-2 border-t border-slate-200 pt-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[11px] text-slate-500">
+                  {savedCount} dari {flatMatches.length} match tersimpan dan menunggu
+                  konfirmasi pemain.
+                </p>
+                <Button
+                  type="button"
+                  variant="tennis"
+                  size="sm"
+                  className="h-9 gap-1.5 font-bold text-matchpoin-navy sm:w-auto"
+                  disabled={bulkSaving || savedCount === flatMatches.length}
+                  onClick={() => void submitAllScores()}
+                >
+                  {bulkSaving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  {bulkSaving ? "Menyimpan semua..." : "Simpan Semua Skor"}
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </>
@@ -1193,22 +1587,34 @@ interface PlayerSlotProps {
   nameById: Map<string, string>;
   onChange: (nextId: string) => void;
   label: string;
+  disabled?: boolean;
 }
 
-function PlayerSlot({ value, options, nameById, onChange, label }: PlayerSlotProps) {
+function PlayerSlot({
+  value,
+  options,
+  nameById,
+  onChange,
+  label,
+  disabled = false,
+}: PlayerSlotProps) {
   return (
     <select
       value={value}
       onChange={(event) => onChange(event.target.value)}
       aria-label={label}
-      className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
+      disabled={disabled}
+      className={cn(
+        "h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis",
+        disabled && "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
+      )}
     >
       {!options.some((option) => option.id === value) && (
         <option value={value}>{nameById.get(value) ?? "Pemain"}</option>
       )}
       {options.map((option, index) => (
         <option key={option.id} value={option.id}>
-          {index + 1}. {option.name || "Pemain"}
+          {index + 1}. {formatPlayerName(option.name, option.rating ?? null)}
         </option>
       ))}
     </select>

@@ -192,3 +192,80 @@ test("slot bisa dibatasi dan baris rusak tidak membuat crash", () => {
   const qualified = selectQualificationSlots(rows, { slots: 2 });
   assert.deepEqual([...qualified].sort(), ["b1", "b2", "i1"]);
 });
+
+test("peringkat kualifikasi ditentukan oleh rating, bukan jumlah kemenangan", () => {
+  const rows = buildQualificationStandings({
+    category: "mens_singles",
+    doubles: false,
+    entries: [
+      { entryId: "e1", userId: U1, rating: 1000 },
+      { entryId: "e2", userId: U2, rating: 1300 },
+    ],
+    matches: [
+      // e1 menang dua kali, tetapi rating e2 lebih tinggi.
+      singlesMatch("m1", { winner: 1, team1: 8, team2: 3 }),
+      singlesMatch("m2", { winner: 1, team1: 8, team2: 5 }),
+    ],
+  });
+
+  assert.deepEqual(
+    rows.map((row) => [row.entryId, row.wins, row.rating]),
+    [
+      ["e2", 0, 1300],
+      ["e1", 2, 1000],
+    ]
+  );
+});
+
+test("ganda memakai rata-rata MPR kedua pemain saat mengurutkan", () => {
+  const rows = buildQualificationStandings({
+    category: "mens_doubles",
+    doubles: true,
+    entries: [
+      { entryId: "team-a", userId: U3, rating: 1200 },
+      { entryId: "team-a", userId: U4, rating: 1200 },
+      { entryId: "team-b", userId: U5, rating: 1100 },
+      { entryId: "team-b", userId: U6, rating: 1500 },
+    ],
+    matches: [
+      {
+        id: "m1",
+        metadata: { category: "mens_doubles" },
+        match_results: [{ status: "confirmed", team1_score: 8, team2_score: 6, winner_team: 1 }],
+        match_participants: [
+          { user_id: U3, team: 1, left_at: null },
+          { user_id: U4, team: 1, left_at: null },
+          { user_id: U5, team: 2, left_at: null },
+          { user_id: U6, team: 2, left_at: null },
+        ],
+      },
+    ],
+  });
+
+  // Rata-rata team-b 1300 > team-a 1200, meski team-a memenangkan pertandingan.
+  assert.deepEqual(
+    rows.map((row) => [row.entryId, row.rating, row.wins]),
+    [
+      ["team-b", 1300, 0],
+      ["team-a", 1200, 1],
+    ]
+  );
+});
+
+test("rating bisa diberikan lewat map terpisah", () => {
+  const rows = buildQualificationStandings({
+    category: "mens_singles",
+    doubles: false,
+    entries: singlesEntries,
+    matches: [singlesMatch("m1", { winner: 1, team1: 8, team2: 3 })],
+    ratings: { [U1]: 1050, [U2]: 1400 },
+  });
+
+  assert.deepEqual(
+    rows.map((row) => [row.entryId, row.rating]),
+    [
+      ["e2", 1400],
+      ["e1", 1050],
+    ]
+  );
+});

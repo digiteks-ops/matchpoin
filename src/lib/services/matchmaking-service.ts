@@ -82,7 +82,7 @@ export function calculatePlayerCompatibility(
 }
 
 /**
- * Generates ranked recommendations for a player from an array of candidates.
+ * Generates ordered recommendations for a player from an array of candidates.
  */
 export function getRecommendedOpponents(
   currentUser: FullPlayerProfile,

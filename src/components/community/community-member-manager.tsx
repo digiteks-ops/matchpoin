@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PlayerName } from "@/components/players/player-name";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { formatIndonesianDate } from "@/lib/utils";
 import {
   ERROR_GENERIC,
@@ -31,6 +33,7 @@ interface CommunityMemberItem {
   full_name: string | null;
   email: string | null;
   avatar_url: string | null;
+  rating: number | null;
 }
 
 interface CandidatePlayer {
@@ -106,7 +109,7 @@ export function CommunityMemberManager({
         return;
       }
 
-      setSuccess(`${candidate.displayName} ditambahkan ke komunitas.`);
+      setSuccess(`${formatPlayerName(candidate.displayName, candidate.currentRating)} ditambahkan ke komunitas.`);
       setQuery("");
       router.refresh();
     } catch (err) {
@@ -122,7 +125,8 @@ export function CommunityMemberManager({
 
   const removeMember = async (member: CommunityMemberItem) => {
     const name = memberName(member);
-    if (!window.confirm(`Keluarkan ${name} dari komunitas?`)) return;
+    const formattedName = formatPlayerName(name, member.rating);
+    if (!window.confirm(`Keluarkan ${formattedName} dari komunitas?`)) return;
 
     setError(null);
     setSuccess(null);
@@ -147,7 +151,7 @@ export function CommunityMemberManager({
         return;
       }
 
-      setSuccess(`${name} dikeluarkan dari komunitas.`);
+      setSuccess(`${formattedName} dikeluarkan dari komunitas.`);
       router.refresh();
     } catch (err) {
       logError("community.member.remove.ui", err, {
@@ -190,13 +194,10 @@ export function CommunityMemberManager({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-slate-800">
-                    {candidate.displayName}
+                    <PlayerName name={candidate.displayName} rating={candidate.currentRating} ratingClassName="font-medium text-[10px] text-slate-500" />
                   </span>
                   <span className="block text-[10px] text-slate-400">
                     {candidate.cityName}
-                    {candidate.currentRating !== null
-                      ? ` · MPR ${Math.round(candidate.currentRating)}`
-                      : ""}
                   </span>
                 </span>
                 <Button
@@ -248,7 +249,7 @@ export function CommunityMemberManager({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-semibold text-slate-800">
-                      {name}
+                      <PlayerName name={name} rating={member.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
                     </span>
                     <span className="block text-[10px] text-slate-400">
                       {member.role === "host" ? "Host" : "Pemain"} · Bergabung{" "}

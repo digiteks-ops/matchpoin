@@ -18,7 +18,29 @@ export type MatchStatus =
   | "disputed"
   | "rejected"
   | "completed"
-  | "cancelled";
+  | "cancelled"
+  | "expired"
+  | "declined";
+
+/** Label status pertandingan yang dipakai bersama oleh dashboard, /matches, dan /matches/mine. */
+export const MATCH_STATUS_LABELS: Record<MatchStatus, string> = {
+  open: "Terbuka",
+  full: "Penuh",
+  in_progress: "Berlangsung",
+  pending: "Menunggu Konfirmasi",
+  confirmed: "Terkonfirmasi",
+  disputed: "Disanggah",
+  rejected: "Ditolak",
+  completed: "Selesai",
+  cancelled: "Dibatalkan",
+  expired: "Kedaluwarsa",
+  declined: "Ditolak",
+};
+
+export function matchStatusLabel(status: string | null | undefined): string {
+  if (!status) return "-";
+  return MATCH_STATUS_LABELS[status as MatchStatus] ?? status;
+}
 
 export interface CreateOpenMatchInput {
   title: string;
@@ -46,6 +68,14 @@ export interface CreateOpenMatchInput {
   tournamentId?: string | null;
   team1UserIds?: string[];
   team2UserIds?: string[];
+  /**
+   * Tantangan pribadi: lawan yang dipilih tidak otomatis terkonfirmasi, tetapi
+   * menunggu terima/tolak lewat alur undangan yang sudah ada. Default false
+   * (lawan langsung terkonfirmasi) agar alur host lama tidak berubah.
+   */
+  inviteOpponent?: boolean;
+  /** Komunitas tempat pertandingan dibuat; hanya komunitas yang diikuti pembuat. */
+  communityId?: string | null;
 }
 
 export interface MatchParticipantInfo {
@@ -57,7 +87,7 @@ export interface MatchParticipantInfo {
   rating: number;
   showRating?: boolean;
   isOrganizer: boolean;
-  status: "confirmed" | "pending" | "rejected" | "invited";
+  status: "confirmed" | "pending" | "rejected" | "invited" | "declined" | "cancelled";
   team?: 1 | 2;
 }
 
@@ -72,7 +102,12 @@ export interface OpenMatchDetail {
   cityName?: string | null;
   organizerId: string;
   organizerName: string;
+  /** Rating MPR penyelenggara; null bila tidak diketahui. */
+  organizerRating?: number | null;
   organizerAvatarUrl?: string | null;
+  communityId?: string | null;
+  communityName?: string | null;
+  communityLogoUrl?: string | null;
   matchDate: string;
   startTime: string;
   durationMinutes: number;
@@ -87,6 +122,10 @@ export interface OpenMatchDetail {
   availableSlots: number;
   status: MatchStatus;
   isPrivate?: boolean;
+  /** Flag lama untuk kompatibilitas data; tidak lagi dipakai untuk MPR/UI. */
+  isRanked: boolean;
+  /** True bila pertandingan dibuat sebagai tantangan pribadi ke lawan tertentu. */
+  isChallenge?: boolean;
   participants: MatchParticipantInfo[];
   pendingRequests: MatchParticipantInfo[];
   invitedPlayers: MatchParticipantInfo[];

@@ -26,7 +26,9 @@ export async function POST(
     team1Score?: number;
     team2Score?: number;
     winnerTeam?: number;
+    photoProofPaths?: string[];
     photoUrls?: string[];
+    photoConfirmed?: boolean;
   };
   try {
     payload = (await request.json()) as typeof payload;
@@ -48,13 +50,29 @@ export async function POST(
     );
   }
 
+  const photoProofPaths = Array.isArray(payload.photoProofPaths)
+    ? payload.photoProofPaths.filter((p): p is string => typeof p === "string").slice(0, 3)
+    : [];
   const photoUrls = Array.isArray(payload.photoUrls)
     ? payload.photoUrls.filter((u): u is string => typeof u === "string").slice(0, 6)
     : [];
 
-  if (photoUrls.length === 0) {
+  if (photoProofPaths.length === 0 && photoUrls.length === 0) {
     return NextResponse.json(
       { success: false, message: "Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil." },
+      { status: 400 }
+    );
+  }
+
+  // Checkbox "Saya konfirmasi foto sesuai ketentuan" ditegakkan di server juga,
+  // bukan hanya dinonaktifkan di UI.
+  if (payload.photoConfirmed !== true) {
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          "Centang konfirmasi bahwa foto menunjukkan kedua pemain dengan pemenang kepala raket ke atas dan yang kalah ke bawah.",
+      },
       { status: 400 }
     );
   }
@@ -65,6 +83,7 @@ export async function POST(
       team1Score: payload.team1Score,
       team2Score: payload.team2Score,
       winnerTeam: payload.winnerTeam,
+      photoProofPaths,
       photoUrls,
     });
     return NextResponse.json({ success: true, result });

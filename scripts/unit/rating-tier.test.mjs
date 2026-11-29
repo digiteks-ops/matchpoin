@@ -80,19 +80,22 @@ test("opsi filter menampilkan Semua Level plus empat tingkat", () => {
 });
 
 test("setiap permukaan filter menawarkan keempat tingkat", async () => {
-  // /players: filter memakai rating, bukan level pendaftaran.
-  const players = await read("src/app/players/page.tsx");
+  // /players: filter memakai rating, bukan level pendaftaran. Rentangnya
+  // diterapkan server-side supaya paginasi menghitung seluruh dataset.
+  const players = await read("src/app/players/players-client.tsx");
   assert.match(players, /RATING_TIER_OPTIONS\.map/);
-  assert.match(players, /matchesRatingTier\(selectedLevel, p\.currentRating\)/);
+  assert.match(players, /level: level !== "all" \? level : undefined/);
+  const playerService = await read("src/lib/supabase/public-player-service.ts");
+  assert.match(playerService, /query\.gte\("current_rating", tier\.min\)/);
 
   // Form buat pertandingan.
   const createForm = await read("src/components/matches/create-match-form.tsx");
   assert.match(createForm, /RATING_TIER_OPTIONS\.map/);
 
   // Leaderboard utama.
-  const leaderboard = await read("src/app/leaderboard/page.tsx");
+  const leaderboard = await read("src/app/leaderboard/leaderboard-client.tsx");
   assert.match(leaderboard, /RATING_TIER_OPTIONS\.map/);
-  assert.match(leaderboard, /matchesRatingTier\(selectedLevel, r\.rating\)/);
+  assert.match(leaderboard, /params\.set\("level", selectedLevel\)/);
 
   // Leaderboard liga memakai KELAS KUALIFIKASI (Beginner/Intermediate/Advanced)
   // dari MPR, bukan empat tingkat MPR terpisah.

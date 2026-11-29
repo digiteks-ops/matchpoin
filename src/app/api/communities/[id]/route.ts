@@ -9,6 +9,7 @@ import {
 
 interface Payload {
   name?: unknown;
+  description?: unknown;
   city?: unknown;
   adminPhone?: unknown;
 }
@@ -59,12 +60,14 @@ export async function PATCH(
 
   const city = optionalText(payload.city, 80);
   const adminPhone = optionalText(payload.adminPhone, 32);
-  if (city === undefined || adminPhone === undefined) {
+  const description = optionalText(payload.description, 1000);
+  if (city === undefined || adminPhone === undefined || description === undefined) {
     return NextResponse.json(
       { success: false, message: "Data komunitas tidak valid." },
       { status: 400 }
     );
   }
+  if (payload.description !== undefined) input.description = description;
   if (payload.city !== undefined) input.city = city;
   if (payload.adminPhone !== undefined) input.adminPhone = adminPhone;
 

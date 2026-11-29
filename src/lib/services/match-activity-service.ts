@@ -26,6 +26,7 @@ export interface MatchActivityEntry {
   courtName: string;
   resultStatus: "confirmed" | "pending" | "under_review" | "rejected";
   winnerTeam: 1 | 2 | null;
+  isRanked: boolean;
   teams: [MatchActivityTeam, MatchActivityTeam];
 }
 
@@ -51,6 +52,7 @@ type ActivityMatchRow = {
   start_time: string;
   status: string | null;
   metadata: unknown;
+  is_ranked: boolean | null;
   tennis_courts: { name: string } | { name: string }[] | null;
   match_results: ResultRow | ResultRow[] | null;
   match_participants: ParticipantRow[] | null;
@@ -109,6 +111,7 @@ export async function getRecentMatchActivity(limit = 8): Promise<MatchActivityEn
         start_time,
         status,
         metadata,
+        is_ranked,
         tennis_courts ( name ),
         match_results (
           team1_score,
@@ -221,6 +224,7 @@ export async function getRecentMatchActivity(limit = 8): Promise<MatchActivityEn
       courtName: courtName(row.tennis_courts),
       resultStatus: normalizeResultStatus(result?.status),
       winnerTeam,
+      isRanked: row.is_ranked === true,
       teams: [
         {
           team: 1,

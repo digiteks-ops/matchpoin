@@ -12,6 +12,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { Badge } from "@/components/ui/badge";
 import { createClient } from "@/lib/supabase/client";
 import { uploadAvatar } from "@/lib/services/player-service";
+import { normalizeWhatsappNumber } from "@/lib/notifications/whatsapp-core.mjs";
 import {
   DEFAULT_PROVINCE,
   findDefaultCity,
@@ -37,6 +38,15 @@ export default function EditProfilePage() {
   const [photoStage, setPhotoStage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [requiresPhone, setRequiresPhone] = useState(false);
+
+  // OAuth baru diarahkan ke sini dengan ?required=phone. Nomor WhatsApp wajib
+  // dilengkapi sebelum akun dipakai.
+  useEffect(() => {
+    setRequiresPhone(
+      new URLSearchParams(window.location.search).get("required") === "phone"
+    );
+  }, []);
 
   // Form State
   const [userId, setUserId] = useState<string>("");
@@ -186,9 +196,21 @@ const loadProfile = useCallback(async () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSaving(true);
     setErrorMessage(null);
     setSuccessMessage(null);
+
+    const trimmedPhone = phone.trim();
+    const normalizedPhone = normalizeWhatsappNumber(trimmedPhone);
+    if (requiresPhone && !trimmedPhone) {
+      setErrorMessage("Nomor WhatsApp wajib diisi.");
+      return;
+    }
+    if (requiresPhone && !normalizedPhone) {
+      setErrorMessage("Format nomor WhatsApp tidak valid. Contoh: 0812xxxxxxxx.");
+      return;
+    }
+
+    setIsSaving(true);
 
     try {
       // Persist through the server route: it uses the authenticated server
@@ -199,7 +221,7 @@ const loadProfile = useCallback(async () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fullName: fullName.trim(),
-          phone: phone.trim() || null,
+          phone: normalizedPhone || trimmedPhone || null,
           gender: (gender as Gender) || null,
           cityId: cityId || null,
           bio: bio.trim() || null,
@@ -259,6 +281,17 @@ const loadProfile = useCallback(async () => {
 
         <form onSubmit={handleSave} className="space-y-6">
           {/* Status Messages */}
+          {requiresPhone && (
+            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3 text-xs text-amber-800">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+              <span>
+                Satu langkah lagi: lengkapi nomor WhatsApp yang aktif. Nomor ini
+                wajib diisi dan dipakai untuk undangan serta notifikasi
+                pertandingan.
+              </span>
+            </div>
+          )}
+
           {errorMessage && (
             <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-xs text-red-700">
               <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
@@ -358,13 +391,24 @@ const loadProfile = useCallback(async () => {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="phone">Nomor Telepon / WhatsApp</Label>
+                  <Label htmlFor="phone">
+                    Nomor Telepon / WhatsApp
+                    {requiresPhone && <span className="text-red-500"> *</span>}
+                  </Label>
                   <Input
                     id="phone"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="0812xxxxxxxx (opsional)"
+                    placeholder={requiresPhone ? "0812xxxxxxxx (wajib)" : "0812xxxxxxxx (opsional)"}
+                    required={requiresPhone}
+                    inputMode="tel"
+                    autoComplete="tel"
                   />
+                  {requiresPhone && (
+                    <p className="text-[11px] leading-snug text-slate-500">
+                      Gunakan nomor WhatsApp yang aktif, contoh 0812xxxxxxxx.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">

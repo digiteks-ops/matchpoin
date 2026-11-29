@@ -1,6 +1,7 @@
 export interface QualificationEntry {
   entryId: string;
   userId: string;
+  rating?: number | string | null;
 }
 
 export interface QualificationMatch {
@@ -18,6 +19,7 @@ export interface QualificationStanding {
   gamesFor: number;
   gamesAgainst: number;
   gameDiff: number;
+  rating: number | null;
   rank: number;
 }
 
@@ -42,4 +44,8 @@ export function buildQualificationStandings(input: {
   doubles: boolean;
   entries: QualificationEntry[] | null | undefined;
   matches: QualificationMatch[] | null | undefined;
+  ratings?:
+    | Map<string, number | string | null>
+    | Record<string, number | string | null>
+    | null;
 }): QualificationStanding[];

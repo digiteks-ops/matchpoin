@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PlayerName } from "@/components/players/player-name";
 import { MapPin, Loader2, Clock } from "lucide-react";
 import type { FullPlayerProfile } from "@/types/database.types";
 import {
@@ -17,11 +18,11 @@ import { ratingTierLabel, ratingTierOf } from "@/lib/rating/rating-tier-core.mjs
 
 interface PlayerCardProps {
   player: FullPlayerProfile;
-  onInvite?: (player: FullPlayerProfile) => void;
-  isInviting?: boolean;
+  onChallenge?: (player: FullPlayerProfile) => void;
+  isChallenging?: boolean;
 }
 
-export function PlayerCard({ player, onInvite, isInviting = false }: PlayerCardProps) {
+export function PlayerCard({ player, onChallenge, isChallenging = false }: PlayerCardProps) {
   const getRatingBadgeColor = (rating: number) => {
     const tier = ratingTierOf(rating);
     if (tier === "expert") return "bg-rose-100 text-rose-800 border-rose-300";
@@ -36,15 +37,6 @@ export function PlayerCard({ player, onInvite, isInviting = false }: PlayerCardP
     player.preferredHand === "left"
       ? "Kidal (Left)"
       : "Kanan (Right)";
-
-  const levelLabel =
-    player.selfAssessedLevel === "expert"
-      ? "Expert"
-      : player.selfAssessedLevel === "advanced"
-      ? "Advanced"
-      : player.selfAssessedLevel === "intermediate"
-      ? "Intermediate"
-      : "Beginner";
 
   return (
     <Card className="hover:shadow-md transition-all duration-200 border-slate-200/90 flex flex-col justify-between overflow-hidden group">
@@ -73,7 +65,7 @@ export function PlayerCard({ player, onInvite, isInviting = false }: PlayerCardP
                 href={`/players/${player.userId}`}
                 className="font-bold font-heading text-slate-900 hover:text-matchpoin-navy transition-colors text-base line-clamp-1"
               >
-                {player.displayName}
+                <PlayerName name={player.displayName} />
               </Link>
               <div className="flex items-center gap-1.5 text-xs text-slate-500">
                 <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -127,9 +119,6 @@ export function PlayerCard({ player, onInvite, isInviting = false }: PlayerCardP
             <Badge variant="secondary" className="font-normal text-slate-600 bg-slate-100">
               {handLabel}
             </Badge>
-            <Badge variant="secondary" className="font-normal text-slate-600 bg-slate-100">
-              {levelLabel}
-            </Badge>
             {player.playFrequency && (
               <Badge variant="secondary" className="font-normal text-slate-600 bg-slate-100">
                 Main: {player.playFrequency}
@@ -165,10 +154,10 @@ export function PlayerCard({ player, onInvite, isInviting = false }: PlayerCardP
           variant="tennis"
           size="sm"
           className="w-full text-xs text-matchpoin-navy font-bold"
-          onClick={() => onInvite?.(player)}
-          disabled={isInviting}
+          onClick={() => onChallenge?.(player)}
+          disabled={isChallenging}
         >
-          {isInviting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Undang Tanding"}
+          {isChallenging ? <Loader2 className="w-4 h-4 animate-spin" /> : "Tantang"}
         </Button>
       </div>
     </Card>

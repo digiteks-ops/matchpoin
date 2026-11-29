@@ -321,6 +321,11 @@ export async function recordHostMatch(
       submitted_by: hostId,
       submitted_at: now.toISOString(),
       confirm_deadline: confirmDeadline,
+      // Results entered by a host affect MPR. Flag lama tetap ditulis untuk
+      // kompatibilitas data, tetapi tidak lagi dibaca oleh logika rating.
+      is_ranked: true,
+      ranked_by: hostId,
+      ranked_at: now.toISOString(),
       metadata: {
         category: input.category,
         category_label: MATCH_CATEGORY_LABELS[input.category],
@@ -337,6 +342,9 @@ export async function recordHostMatch(
         court_city: null,
         court_address: null,
         recorded_by_host: true,
+        is_ranked: true,
+        ranked_by: hostId,
+        ranked_at: now.toISOString(),
         source: isMexicano ? "mexicano" : "manual",
         source_id: sourceId || null,
         submitted_by: hostId,

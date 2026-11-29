@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import {
+  COMMUNITY_LOGO_BUCKET,
+  COMMUNITY_LOGO_MAX_BYTES,
+  COMMUNITY_LOGO_MAX_DIMENSION,
+} from "@/lib/community/logo-core.mjs";
+import { readImageDimensions } from "./image-dimensions.mjs";
 
 const SIGNED_UPLOAD_TTL_SECONDS = 300;
 const SIGNED_READ_TTL_SECONDS = 3600;
@@ -49,9 +55,10 @@ function getAdminClient() {
   return cachedAdminClient;
 }
 
-function bucketFor(kind: "avatar" | "evidence" | "tournament"): string {
+function bucketFor(kind: "avatar" | "evidence" | "tournament" | "community_logo"): string {
   if (kind === "avatar") return process.env.SUPABASE_STORAGE_AVATARS_BUCKET ?? "avatars";
   if (kind === "evidence") return process.env.SUPABASE_STORAGE_EVIDENCE_BUCKET ?? "match-evidence";
+  if (kind === "community_logo") return COMMUNITY_LOGO_BUCKET;
   return process.env.SUPABASE_STORAGE_TOURNAMENT_BUCKET ?? "tournament-documents";
 }
 
@@ -176,6 +183,64 @@ export async function createDocumentUploadUrl(
   };
 }
 
+/**
+ * Bucket privat untuk foto bukti hasil pertandingan.
+ * Tidak dapat dibaca publik: hanya peserta pertandingan dan admin, dan aplikasi
+ * selalu menyajikan tautan bertanda tangan (signed URL).
+ */
+export const MATCH_PROOF_BUCKET =
+  process.env.SUPABASE_STORAGE_PROOF_BUCKET ?? "match-proofs";
+
+const MATCH_PROOF_READ_TTL_SECONDS = 3600;
+
+export function isMatchProofKey(key: string, matchId: string, userId: string): boolean {
+  return key.startsWith(`matches/${matchId}/proof/${userId}/`) && !key.includes("..");
+}
+
+/** Menyimpan foto bukti yang sudah divalidasi & dibersihkan metadatanya. */
+export async function uploadMatchProofObject(input: {
+  matchId: string;
+  userId: string;
+  bytes: Uint8Array;
+  contentType: string;
+  extension: string;
+}): Promise<string> {
+  const key = `matches/${input.matchId}/proof/${input.userId}/${randomUUID()}.${input.extension}`;
+  const client = getAdminClient();
+  const { error } = await client.storage.from(MATCH_PROOF_BUCKET).upload(key, Buffer.from(input.bytes), {
+    contentType: input.contentType,
+    upsert: false,
+    cacheControl: "3600",
+  });
+  if (error) throw new Error(`Gagal menyimpan foto bukti: ${error.message}`);
+  return key;
+}
+
+export async function signMatchProofUrl(key: string): Promise<string> {
+  if (!key || key.includes("..") || !key.startsWith("matches/")) {
+    throw new Error("Invalid match proof key.");
+  }
+  const client = getAdminClient();
+  const { data, error } = await client.storage
+    .from(MATCH_PROOF_BUCKET)
+    .createSignedUrl(key, MATCH_PROOF_READ_TTL_SECONDS);
+  if (error) throw new Error(`Gagal membuat tautan foto bukti: ${error.message}`);
+  return data.signedUrl;
+}
+
+export async function signMatchProofUrls(keys: string[]): Promise<string[]> {
+  return Promise.all(keys.map((key) => signMatchProofUrl(key)));
+}
+
+export async function removeMatchProofObject(key: string): Promise<void> {
+  if (!key || !key.startsWith("matches/") || key.includes("..")) return;
+  const client = getAdminClient();
+  const { error } = await client.storage.from(MATCH_PROOF_BUCKET).remove([key]);
+  if (error) {
+    console.warn("Gagal menghapus foto bukti:", error.message);
+  }
+}
+
 export async function signAssetReadUrl(key: string): Promise<string> {
   if (!key || key.startsWith("/") || key.includes("..")) {
     throw new Error("Invalid object key.");
@@ -185,6 +250,7 @@ export async function signAssetReadUrl(key: string): Promise<string> {
   if (key.startsWith("avatars/")) bucket = bucketFor("avatar");
   else if (key.startsWith("matches/")) bucket = bucketFor("evidence");
   else if (key.startsWith("tournaments/")) bucket = bucketFor("tournament");
+  else if (key.startsWith("communities/")) bucket = bucketFor("community_logo");
   else throw new Error("Unknown key prefix.");
   const { data, error } = await client.storage.from(bucket).createSignedUrl(key, SIGNED_READ_TTL_SECONDS);
   if (error) throw new Error(`Failed to create signed read URL: ${error.message}`);
@@ -218,6 +284,47 @@ export async function inspectImageObject(key: string) {
     throw new InvalidSupabaseImageError("File content does not match declared image format.");
   }
   return { contentType, size };
+}
+
+export async function inspectCommunityLogoObject(key: string) {
+  const client = getAdminClient();
+  const bucket = bucketFor("community_logo");
+  const { data, error } = await client.storage.from(bucket).download(key);
+  if (error) throw new InvalidSupabaseImageError(`Failed to download community logo: ${error.message}`);
+
+  const arrayBuffer = await data.arrayBuffer();
+  const bytes = new Uint8Array(arrayBuffer);
+  const contentType = data.type || "";
+  const size = bytes.length;
+
+  if (!isAllowedImageType(contentType) || size < 1 || size > COMMUNITY_LOGO_MAX_BYTES) {
+    throw new InvalidSupabaseImageError("Invalid community logo type or size exceeds limit.");
+  }
+  if (!matchesImageSignature(contentType, bytes.slice(0, 12))) {
+    throw new InvalidSupabaseImageError("File content does not match declared image format.");
+  }
+
+  const dimensions = readImageDimensions(bytes);
+  if (
+    !dimensions ||
+    dimensions.width > COMMUNITY_LOGO_MAX_DIMENSION ||
+    dimensions.height > COMMUNITY_LOGO_MAX_DIMENSION
+  ) {
+    throw new InvalidSupabaseImageError(
+      `Community logo must be at most ${COMMUNITY_LOGO_MAX_DIMENSION}x${COMMUNITY_LOGO_MAX_DIMENSION} pixels.`
+    );
+  }
+
+  return { contentType, size, width: dimensions.width, height: dimensions.height };
+}
+
+export async function removeCommunityLogoObject(key: string): Promise<void> {
+  if (!key || !key.startsWith("communities/") || key.includes("..")) return;
+  const client = getAdminClient();
+  const { error } = await client.storage.from(bucketFor("community_logo")).remove([key]);
+  if (error) {
+    console.warn("Failed to remove community logo object:", error.message);
+  }
 }
 
 export async function inspectDocumentObject(key: string) {

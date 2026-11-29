@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
 import { isSupabaseStorageConfigured } from "@/lib/storage/supabase";
 
 function admin() {
@@ -391,7 +392,9 @@ export interface PendingRegistration {
   status: string;
   joinedAt: string;
   playerName: string;
+  playerRating: number | null;
   partnerName: string | null;
+  partnerRating: number | null;
   currentEntries: number;
 }
 
@@ -412,7 +415,20 @@ export async function listRegistrations(
     p_status: filters.status ?? null,
   });
   if (error) throw new Error(`Gagal memuat pendaftaran: ${error.message}`);
-  return Array.isArray(data) ? (data as PendingRegistration[]) : [];
+  const rows = Array.isArray(data) ? (data as PendingRegistration[]) : [];
+  if (rows.length === 0) return rows;
+
+  const ratings = await getPlayerRatings(
+    rows.flatMap((row) => [row.userId, row.partnerUserId])
+  );
+
+  return rows.map((row) => ({
+    ...row,
+    playerRating: ratings.get(row.userId) ?? null,
+    partnerRating: row.partnerUserId
+      ? ratings.get(row.partnerUserId) ?? null
+      : null,
+  }));
 }
 
 export interface RegistrationStats {

@@ -24,6 +24,9 @@ const nextConfig = {
       { source: "/auth/register", destination: "/register", permanent: false },
       { source: "/auth/forgot-password", destination: "/forgot-password", permanent: false },
       { source: "/auth/reset-password", destination: "/reset-password", permanent: false },
+      // Menu "Cari Pemain" dipindahkan ke /leaderboard. URL lama (bila ada)
+      // diarahkan ke sana supaya tidak menjadi 404.
+      { source: "/cari-pemain", destination: "/leaderboard", permanent: false },
     ];
   },
   async headers() {

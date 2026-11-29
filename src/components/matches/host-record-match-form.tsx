@@ -17,11 +17,13 @@ import {
   VALID_CATEGORIES,
   type MatchCategory,
 } from "@/lib/matches/constants";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { AlertCircle, Camera, CheckCircle2, Loader2, Trophy, Users, X } from "lucide-react";
 
 export interface HostRecordCandidate {
   userId: string;
   name: string;
+  currentRating?: number | null;
 }
 
 interface HostRecordMatchFormProps {
@@ -72,7 +74,12 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
   }, []);
 
   const nameOf = useMemo(() => {
-    const map = new Map(candidates.map((candidate) => [candidate.userId, candidate.name]));
+    const map = new Map(
+      candidates.map((candidate) => [
+        candidate.userId,
+        formatPlayerName(candidate.name, candidate.currentRating ?? null),
+      ])
+    );
     return (userId: string) => map.get(userId) || "Pemain";
   }, [candidates]);
 
@@ -291,7 +298,7 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
                       <option value="">Pilih pemain</option>
                       {(slotIndex === 0 ? options : optionsFor(team, slotIndex)).map((candidate) => (
                         <option key={candidate.userId} value={candidate.userId}>
-                          {candidate.name}
+                          {formatPlayerName(candidate.name, candidate.currentRating ?? null)}
                           {candidate.userId === hostId ? " (Anda)" : ""}
                         </option>
                       ))}

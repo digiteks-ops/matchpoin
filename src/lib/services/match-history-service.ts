@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
 import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
 
 export interface MatchHistoryEntry {
@@ -16,6 +17,8 @@ export interface MatchHistoryEntry {
   scoreB: number | null;
   result: "win" | "loss" | "draw" | "unknown";
   resultStatus: "pending" | "confirmed" | "under_review" | "rejected" | "none";
+  /** True bila hasil dicatat host/admin sehingga memengaruhi MPR. */
+  isRanked: boolean;
   photoUrls: string[];
   createdAt: string;
   /** Perubahan rating MPR pada pertandingan ini (null bila belum dihitung). */
@@ -68,6 +71,7 @@ type ParticipationRow = {
     start_time: string;
     status: string | null;
     metadata: unknown;
+    is_ranked: boolean | null;
     created_at: string;
     tennis_courts: { name: string } | { name: string }[] | null;
     match_results: MatchResultRow | MatchResultRow[] | null;
@@ -117,6 +121,7 @@ export async function getMatchHistory(
           start_time,
           status,
           metadata,
+          is_ranked,
           created_at,
           tennis_courts ( name ),
           match_results (
@@ -143,6 +148,8 @@ export async function getMatchHistory(
   // Fetch opponent names from public player_profiles (the users table is RLS-protected).
   const matchIds = Array.from(new Set(rows.map((r) => r.match_id)));
   const opponentNames = await getOpponentNames(matchIds);
+  const opponentOf = (matchId: string, myTeam: 1 | 2) =>
+    opponentNames.get(`${matchId}:${myTeam === 1 ? 2 : 1}`) ?? null;
 
   return rows.map((p) => {
     const match = p.matches;
@@ -164,11 +171,10 @@ export async function getMatchHistory(
       result && myTeam === 1 ? result.team2_score ?? null : result ? result.team1_score ?? null : null;
 
     const resultMeta = metadataObject(result?.metadata);
+    const opponent = opponentOf(match.id, myTeam);
     const photoUrls = Array.isArray(resultMeta.photo_urls)
       ? (resultMeta.photo_urls as unknown[]).filter((u): u is string => typeof u === "string")
       : [];
-
-    const opponentName = opponentNames.get(`${match.id}:${myTeam === 1 ? 2 : 1}`) ?? null;
 
     return {
       id: match.id,
@@ -181,12 +187,13 @@ export async function getMatchHistory(
       category,
       categoryLabel: CATEGORY_LABELS[category] ?? category,
       status: match.status ?? "unknown",
-      opponentName,
-      opponentRating: null,
+      opponentName: opponent?.name ?? null,
+      opponentRating: opponent?.rating ?? null,
       scoreA,
       scoreB,
       result: matchResult,
       resultStatus,
+      isRanked: match.is_ranked === true,
       photoUrls,
       createdAt: match.created_at,
       // Diisi setelah rating_history dibaca (lihat getPlayerStats).
@@ -197,8 +204,10 @@ export async function getMatchHistory(
   });
 }
 
-async function getOpponentNames(matchIds: string[]): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
+async function getOpponentNames(
+  matchIds: string[]
+): Promise<Map<string, { name: string; rating: number | null }>> {
+  const map = new Map<string, { name: string; rating: number | null }>();
   if (matchIds.length === 0) return map;
 
   const supabase = createClient();
@@ -212,10 +221,13 @@ async function getOpponentNames(matchIds: string[]): Promise<Map<string, string>
   );
   if (userIds.length === 0) return map;
 
-  const { data: profiles } = await supabase
-    .from("player_profiles")
-    .select("user_id, display_name")
-    .in("user_id", userIds);
+  const [{ data: profiles }, ratings] = await Promise.all([
+    supabase
+      .from("player_profiles")
+      .select("user_id, display_name")
+      .in("user_id", userIds),
+    getPlayerRatings(userIds),
+  ]);
 
   const nameByUser = new Map<string, string>();
   (profiles ?? []).forEach((p) => nameByUser.set(p.user_id, p.display_name || "Pemain MATCHPOIN"));
@@ -224,7 +236,10 @@ async function getOpponentNames(matchIds: string[]): Promise<Map<string, string>
     const meta = metadataObject(p.metadata);
     if (meta.status === "pending" || meta.status === "rejected" || meta.status === "cancelled") return;
     const team = p.team === 2 ? 2 : 1;
-    map.set(`${p.match_id}:${team}`, nameByUser.get(p.user_id) ?? "Pemain MATCHPOIN");
+    map.set(`${p.match_id}:${team}`, {
+      name: nameByUser.get(p.user_id) ?? "Pemain MATCHPOIN",
+      rating: ratings.get(p.user_id) ?? null,
+    });
   });
 
   return map;

@@ -5,9 +5,10 @@
 // kategori tersebut yang dihitung. Satu entri tunggal = 1 pemain; ganda = 2
 // pemain yang terdaftar pada entry yang sama.
 //
-// Peringkat: kemenangan, lalu selisih game, lalu game dimenangkan, lalu jumlah
-// pertandingan. Main Event diikuti 8 besar Beginner + 8 besar Intermediate
-// setiap kategori (Advanced tampil sebagai informasi, tanpa slot).
+// Peringkat: MatchPoin Rating (MPR) tertinggi. Kemenangan, selisih game, dan
+// game dimenangkan hanya menjadi penentu bila MPR sama. Main Event diikuti 8
+// besar Beginner + 8 besar Intermediate setiap kategori (Advanced tampil sebagai
+// informasi, tanpa slot).
 
 import { ratingTierOf } from "../rating/rating-tier-core.mjs";
 
@@ -83,8 +84,9 @@ function teamPlayers(participants, team) {
  * @param {{
  *   category: string,
  *   doubles: boolean,
- *   entries: Array<{ entryId: string, userId: string }>,
+ *   entries: Array<{ entryId: string, userId: string, rating?: number | string | null }>,
  *   matches: Array<Record<string, unknown>>,
+ *   ratings?: Map<string, number | string | null> | Record<string, number | string | null>,
  * }} input
  * @returns {Array<{
  *   entryId: string,
@@ -94,16 +96,51 @@ function teamPlayers(participants, team) {
  *   gamesFor: number,
  *   gamesAgainst: number,
  *   gameDiff: number,
+ *   rating: number | null,
  *   rank: number,
  * }>}
  */
-export function buildQualificationStandings({ category, doubles, entries, matches }) {
+export function buildQualificationStandings({
+  category,
+  doubles,
+  entries,
+  matches,
+  ratings = null,
+}) {
   const entryByUser = new Map();
+  const ratingsByEntry = new Map();
+
+  const ratingOf = (value) => {
+    if (value === null || value === undefined || value === "") return null;
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : null;
+  };
+
+  const ratingFromMap = (userId) => {
+    if (!ratings) return null;
+    if (ratings instanceof Map) return ratingOf(ratings.get(userId));
+    if (typeof ratings === "object") return ratingOf(ratings[userId]);
+    return null;
+  };
+
   for (const entry of entries ?? []) {
     if (!entry || typeof entry.userId !== "string" || !entry.userId) continue;
     if (typeof entry.entryId !== "string" || !entry.entryId) continue;
     entryByUser.set(entry.userId, entry.entryId);
+
+    // MPR tim: single memakai MPR pemain, ganda memakai rata-rata kedua pemain.
+    const rating = ratingOf(entry.rating) ?? ratingFromMap(entry.userId);
+    if (rating === null) continue;
+    const list = ratingsByEntry.get(entry.entryId) ?? [];
+    list.push(rating);
+    ratingsByEntry.set(entry.entryId, list);
   }
+
+  const ratingForEntry = (entryId) => {
+    const list = ratingsByEntry.get(entryId);
+    if (!list || list.length === 0) return null;
+    return list.reduce((total, value) => total + value, 0) / list.length;
+  };
 
   const totals = new Map();
   const teamSize = doubles ? 2 : 1;
@@ -157,14 +194,23 @@ export function buildQualificationStandings({ category, doubles, entries, matche
   }
 
   return Array.from(totals.values())
-    .map((row) => ({ ...row, gameDiff: row.gamesFor - row.gamesAgainst }))
-    .sort(
-      (a, b) =>
+    .map((row) => ({
+      ...row,
+      gameDiff: row.gamesFor - row.gamesAgainst,
+      rating: ratingForEntry(row.entryId),
+    }))
+    .sort((a, b) => {
+      // Rating menentukan peringkat. Nilai kosong ditaruh paling bawah.
+      const ratingA = a.rating === null ? Number.NEGATIVE_INFINITY : a.rating;
+      const ratingB = b.rating === null ? Number.NEGATIVE_INFINITY : b.rating;
+      return (
+        ratingB - ratingA ||
         b.wins - a.wins ||
         b.gameDiff - a.gameDiff ||
         b.gamesFor - a.gamesFor ||
         b.played - a.played ||
         a.entryId.localeCompare(b.entryId)
-    )
+      );
+    })
     .map((row, index) => ({ ...row, rank: index + 1 }));
 }

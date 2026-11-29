@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { buildAuthCallbackUrl } from "@/lib/auth/callback-url.mjs";
+import { normalizeReferralCode } from "@/lib/referral/referral-core.mjs";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 
@@ -13,6 +14,8 @@ type Provider = "google";
 interface OAuthButtonsProps {
   redirectTo?: string;
   mode?: "signin" | "signup";
+  /** Kode referral host yang dibawa dari `/register?ref=...`. */
+  referralCode?: string;
 }
 
 const PROVIDER_LABEL: Record<Provider, string> = {
@@ -88,7 +91,7 @@ function OAuthRedirectOverlay({ provider }: { provider: Provider }) {
   );
 }
 
-export function OAuthButtons({ redirectTo = "/dashboard", mode = "signin" }: OAuthButtonsProps) {
+export function OAuthButtons({ redirectTo = "/dashboard", mode = "signin", referralCode = "" }: OAuthButtonsProps) {
   const [enabled, setEnabled] = useState<Record<Provider, boolean | null>>({
     google: null,
   });
@@ -141,6 +144,12 @@ export function OAuthButtons({ redirectTo = "/dashboard", mode = "signin" }: OAu
     try {
       const supabase = createClient();
       const callbackUrl = buildAuthCallbackUrl(window.location.origin, redirectTo);
+      const normalizedRef = normalizeReferralCode(referralCode);
+      // Referral harus ikut melewati redirect OAuth: provider tidak mengirim
+      // metadata aplikasi, jadi callback yang mencatatnya setelah sesi aktif.
+      const oauthCallbackUrl = normalizedRef
+        ? `${callbackUrl}&ref=${encodeURIComponent(normalizedRef)}`
+        : callbackUrl;
 
       // skipBrowserRedirect + redirect manual: /auth/callback perlu membaca
       // hasil OAuth dari server. Bila dibiarkan default, supabase-js memproses
@@ -149,7 +158,7 @@ export function OAuthButtons({ redirectTo = "/dashboard", mode = "signin" }: OAu
       const { data: oauthData, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: callbackUrl,
+          redirectTo: oauthCallbackUrl,
           skipBrowserRedirect: true,
           ...(provider === "google" ? { queryParams: { prompt: "select_account" } } : {}),
         },

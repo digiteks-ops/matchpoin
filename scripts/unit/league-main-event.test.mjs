@@ -42,7 +42,7 @@ test("the league rules text is the corrected one", () => {
 });
 
 test("leaderboard kualifikasi hanya tampil di /leaderboard", async () => {
-  const leaderboardPage = await read("src/app/leaderboard/page.tsx");
+  const leaderboardPage = await read("src/app/leaderboard/leaderboard-client.tsx");
   assert.match(leaderboardPage, /LeagueQualificationLeaderboard/);
   // Halaman turnamen tidak lagi memuat leaderboard, peserta, atau pendaftaran.
   assert.doesNotMatch(tournamentsPage, /TournamentLeaderboard/);

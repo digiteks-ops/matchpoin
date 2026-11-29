@@ -5,6 +5,7 @@ import { getPlayerStats, type PlayerStats } from "@/lib/services/match-history-s
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PlayerName } from "@/components/players/player-name";
 import { ArrowLeft, Calendar, Trophy } from "lucide-react";
 import { formatIndonesianDate } from "@/lib/utils";
 import { ERROR_LOAD, logError } from "@/lib/errors";
@@ -126,6 +127,19 @@ export default async function ProfileHistoryPage() {
                           <span>{formatIndonesianDate(entry.matchDate, { day: "numeric", month: "short", year: "numeric" })}</span>
                           <span>·</span>
                           <span className="truncate">{entry.courtName}</span>
+                          {entry.opponentName && (
+                            <>
+                              <span>·</span>
+                              <span className="truncate">
+                                vs{" "}
+                                <PlayerName
+                                  name={entry.opponentName}
+                                  rating={entry.opponentRating}
+                                  ratingClassName="font-medium text-slate-500"
+                                />
+                              </span>
+                            </>
+                          )}
                         </p>
                       </div>
                       <div className="shrink-0 text-right">

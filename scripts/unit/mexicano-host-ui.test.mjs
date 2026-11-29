@@ -26,16 +26,24 @@ test("host melihat Buat Pertandingan, bukan Cari Lawan", () => {
   assert.doesNotMatch(hostDashboard, /Catat Hasil/);
 });
 
-test("halaman Buat Pertandingan menawarkan Mexicano dan Catat Hasil Presisi", () => {
+test("halaman Buat Pertandingan menawarkan Mexicano dan Catat Hasil", () => {
   assert.match(createHub, /Mexicano/);
   assert.match(createHub, /href="\/host\/matches\/mexicano"/);
   assert.match(createHub, /href="\/host\/matches\/record"/);
-  assert.match(createHub, /Catat Hasil Presisi/);
-  assert.match(recordPage, /Catat Hasil Presisi/);
+  assert.match(createHub, /Catat Hasil/);
+  assert.doesNotMatch(createHub, /Presisi/);
+  assert.doesNotMatch(createHub, /Ajukan Slot/);
+  assert.doesNotMatch(createHub, /href="\/matches\/new"/);
+  assert.match(recordPage, /Catat Hasil/);
+  assert.doesNotMatch(recordPage, /Presisi/);
+  // Tidak ada lagi label ranked/unranked: semua hasil host dihitung ke MPR.
+  assert.doesNotMatch(createHub, /MatchRankBadge/);
+  assert.doesNotMatch(recordPage, /MatchRankBadge/);
+  assert.doesNotMatch(createHub, /ranked match/i);
 });
 
 test("halaman Mexicano dijaga role host dan hanya memakai pemain terdaftar", () => {
-  assert.match(mexicanoPage, /requirePageRole\("host", "\/host\/matches\/mexicano"\)/);
+  assert.match(mexicanoPage, /requirePageHost\("\/host\/matches\/mexicano"\)/);
   assert.match(mexicanoPage, /getPublicPlayers/);
   assert.match(mexicanoPage, /candidates=\{candidates\}/);
   assert.match(mexicanoPage, /<MexicanoScheduler/);
@@ -51,6 +59,16 @@ test("scheduler memakai pemain terdaftar, total match, dan submit skor langsung"
   assert.match(scheduler, /Jumlah Match/);
   assert.match(scheduler, /Tambah Match/);
   assert.match(scheduler, /Buat Ulang Jadwal/);
+  assert.match(scheduler, /generateSchedule/);
+  assert.match(scheduler, /Catat Hasil/);
+  assert.doesNotMatch(scheduler, /Presisi/);
+  assert.match(scheduler, /Simpan Semua Skor/);
+  assert.equal(
+    scheduler.indexOf("Catat Hasil") < scheduler.indexOf("Tambah Match"),
+    true,
+    "tombol Tambah Match harus berada di dalam bagian Catat Hasil"
+  );
+  assert.doesNotMatch(scheduler, /MatchRankBadge/);
   assert.match(scheduler, /form\.set\("source", "mexicano"\)/);
   assert.match(scheduler, /api\/host\/matches/);
   assert.doesNotMatch(scheduler, /Jumlah Ronde/);

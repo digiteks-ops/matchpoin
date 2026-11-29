@@ -1,5 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { LEAGUE_CATEGORIES } from "@/lib/tournaments/league";
 
 export interface ManagedRegistration {
@@ -7,9 +9,11 @@ export interface ManagedRegistration {
   entryId: string;
   userId: string;
   playerName: string;
+  playerRating: number | null;
   gender: string | null;
   partnerUserId: string | null;
   partnerName: string | null;
+  partnerRating: number | null;
   partnerGender: string | null;
   status: string;
   joinedAt: string | null;
@@ -201,6 +205,7 @@ export async function getManagedLeague(tournamentId: string): Promise<ManagedLea
     ])
   );
   const genderById = new Map((users ?? []).map((row) => [row.id, row.gender ?? null]));
+  const ratingById = await getPlayerRatings(userIds);
 
   const registrationsByTournament = new Map<string, Map<string, ManagedRegistration>>();
   for (const row of participants) {
@@ -219,9 +224,11 @@ export async function getManagedLeague(tournamentId: string): Promise<ManagedLea
         entryId: entryKey,
         userId: row.user_id,
         playerName: nameById.get(row.user_id) ?? "Pemain MATCHPOIN",
+        playerRating: ratingById.get(row.user_id) ?? null,
         gender: genderById.get(row.user_id) ?? null,
         partnerUserId: row.partner_user_id,
         partnerName: row.partner_user_id ? nameById.get(row.partner_user_id) ?? "Pemain MATCHPOIN" : null,
+        partnerRating: row.partner_user_id ? ratingById.get(row.partner_user_id) ?? null : null,
         partnerGender: row.partner_user_id ? genderById.get(row.partner_user_id) ?? null : null,
         status: existing && existing.status === "pending" ? existing.status : row.status,
         joinedAt: row.joined_at,
@@ -274,7 +281,12 @@ export async function getManagedLeague(tournamentId: string): Promise<ManagedLea
   for (const row of matchParticipants ?? []) {
     const teams = teamsByMatch.get(row.match_id) ?? { 1: [], 2: [] };
     const team = row.team === 2 ? 2 : 1;
-    teams[team].push(nameById.get(row.user_id) ?? "Pemain MATCHPOIN");
+    teams[team].push(
+      formatPlayerName(
+        nameById.get(row.user_id) ?? "Pemain MATCHPOIN",
+        ratingById.get(row.user_id) ?? null
+      )
+    );
     teamsByMatch.set(row.match_id, teams);
   }
 
