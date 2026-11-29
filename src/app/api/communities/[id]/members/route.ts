@@ -44,8 +44,15 @@ export async function POST(
   }
 
   try {
-    await addCommunityMember(guard.session.user.id, params.id, playerId);
-    return NextResponse.json({ success: true });
+    const result = await addCommunityMember(
+      guard.session.user.id,
+      params.id,
+      playerId
+    );
+    return NextResponse.json({
+      success: true,
+      invited: result === "invited",
+    });
   } catch (error) {
     logError("communities.members.add", error, {
       userId: guard.session.user.id,

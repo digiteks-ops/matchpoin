@@ -18,6 +18,8 @@ export type NotificationType =
   | "tournament_update"
   | "community_join_request"
   | "community_join_decision"
+  | "community_invite"
+  | "community_invite_decision"
   | "admin_announcement";
 
 export interface NotificationPayload {
@@ -407,6 +409,39 @@ export async function notifyCommunityJoinDecision(
       ? `Anda sekarang menjadi anggota "${communityName}".`
       : `Permintaan bergabung Anda ke "${communityName}" ditolak. Anda dapat mengajukan lagi.`,
     data: { communityId, communityName, approved },
+    referenceId: communityId,
+  });
+}
+
+export async function notifyCommunityInvite(
+  playerId: string,
+  communityId: string,
+  communityName: string,
+  hostName: string
+): Promise<void> {
+  await createNotification(playerId, {
+    type: "community_invite",
+    title: "Undangan Bergabung Komunitas",
+    message: `${hostName} mengundang Anda bergabung dengan "${communityName}".`,
+    data: { communityId, communityName, hostName },
+    referenceId: communityId,
+  });
+}
+
+export async function notifyCommunityInviteDecision(
+  hostId: string,
+  communityId: string,
+  communityName: string,
+  playerName: string,
+  accepted: boolean
+): Promise<void> {
+  await createNotification(hostId, {
+    type: "community_invite_decision",
+    title: accepted ? "Undangan Komunitas Diterima" : "Undangan Komunitas Ditolak",
+    message: accepted
+      ? `${playerName} menerima undangan bergabung dengan "${communityName}".`
+      : `${playerName} menolak undangan bergabung dengan "${communityName}".`,
+    data: { communityId, communityName, playerName, accepted },
     referenceId: communityId,
   });
 }

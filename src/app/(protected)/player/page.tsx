@@ -416,7 +416,7 @@ export default async function PlayerDashboardPage() {
                   Komunitas Saya
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Status permintaan dan keanggotaan komunitas Anda.
+                  Status permintaan, undangan, dan keanggotaan komunitas Anda.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -458,7 +458,9 @@ export default async function PlayerDashboardPage() {
                             {community.status === "approved"
                               ? "Anggota"
                               : community.status === "pending"
-                              ? "Menunggu"
+                              ? community.invited
+                                ? "Undangan"
+                                : "Menunggu"
                               : "Ditolak"}
                           </Badge>
                         </Link>

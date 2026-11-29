@@ -130,9 +130,13 @@ export default function NotificationsPage() {
                         ? "/tournament"
                         : notification.type === "community_join_request"
                           ? "/host"
-                          : notification.type === "community_join_decision" && notification.referenceId
-                            ? `/communities/${notification.referenceId}`
-                            : null;
+                          : notification.type === "community_invite_decision"
+                            ? "/host"
+                            : notification.type === "community_invite" && notification.referenceId
+                              ? `/communities/${notification.referenceId}`
+                              : notification.type === "community_join_decision" && notification.referenceId
+                                ? `/communities/${notification.referenceId}`
+                                : null;
                   return (
                     <li key={notification.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 space-y-1">

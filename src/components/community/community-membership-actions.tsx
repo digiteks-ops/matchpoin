@@ -28,6 +28,7 @@ interface CommunityMembershipActionsProps {
   communityName: string;
   membership: MembershipStatus;
   isLoggedIn: boolean;
+  invited?: boolean;
 }
 
 export function CommunityMembershipActions({
@@ -35,6 +36,7 @@ export function CommunityMembershipActions({
   communityName,
   membership: initialMembership,
   isLoggedIn,
+  invited = false,
 }: CommunityMembershipActionsProps) {
   const router = useRouter();
   const [membership, setMembership] = useState<MembershipStatus>(initialMembership);
@@ -94,6 +96,32 @@ export function CommunityMembershipActions({
         fallbackError: ERROR_GENERIC,
       }
     );
+
+  const respondInvite = (accept: boolean) => {
+    if (
+      !accept &&
+      !window.confirm(`Tolak undangan bergabung ke ${communityName}?`)
+    ) {
+      return;
+    }
+    return runAction(
+      () =>
+        fetch(`/api/communities/${communityId}/membership`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: accept ? "accept" : "decline" }),
+        }),
+      {
+        successMessage: accept
+          ? `Undangan diterima. Anda sekarang anggota ${communityName}.`
+          : `Undangan bergabung ke ${communityName} ditolak.`,
+        nextStatus: accept ? "approved" : "none",
+        fallbackError: accept
+          ? "Gagal menerima undangan. Coba lagi."
+          : "Gagal menolak undangan. Coba lagi.",
+      }
+    );
+  };
 
   const cancelRequest = () => {
     if (!window.confirm("Batalkan permintaan bergabung ini?")) return;
@@ -169,27 +197,66 @@ export function CommunityMembershipActions({
           </Button>
         </div>
       ) : membership === "pending" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="secondary" className="gap-1">
-            <Clock className="h-3.5 w-3.5" />
-            Menunggu Persetujuan
-          </Badge>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={isBusy}
-            onClick={() => void cancelRequest()}
-            className="gap-1 text-xs text-slate-600"
-          >
-            {isBusy ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <XCircle className="h-3.5 w-3.5" />
-            )}
-            Batalkan
-          </Button>
-        </div>
+        invited ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="tennis" className="gap-1">
+              <Clock className="h-3.5 w-3.5" />
+              Undangan Bergabung
+            </Badge>
+            <Button
+              type="button"
+              variant="tennis"
+              size="sm"
+              disabled={isBusy}
+              onClick={() => void respondInvite(true)}
+              className="gap-1 text-xs font-bold text-matchpoin-navy"
+            >
+              {isBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
+              Terima
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isBusy}
+              onClick={() => void respondInvite(false)}
+              className="gap-1 text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            >
+              {isBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <XCircle className="h-3.5 w-3.5" />
+              )}
+              Tolak
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary" className="gap-1">
+              <Clock className="h-3.5 w-3.5" />
+              Menunggu Persetujuan
+            </Badge>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isBusy}
+              onClick={() => void cancelRequest()}
+              className="gap-1 text-xs text-slate-600"
+            >
+              {isBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <XCircle className="h-3.5 w-3.5" />
+              )}
+              Batalkan
+            </Button>
+          </div>
+        )
       ) : (
         <div className="space-y-1.5">
           {membership === "rejected" && (

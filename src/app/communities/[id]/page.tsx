@@ -14,7 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/errors";
 import {
   getCommunity,
-  getCommunityMembership,
+  getCommunityMembershipDetail,
   listCommunityMembers,
   whatsappChatUrl,
   type CommunityMembershipStatus,
@@ -59,12 +59,15 @@ export default async function CommunityPage({
   } = await supabase.auth.getUser();
 
   let membership: CommunityMembershipStatus | "host" = "none";
+  let invited = false;
   if (user) {
     if (community.admin_id === user.id) {
       membership = "host";
     } else {
       try {
-        membership = await getCommunityMembership(user.id, community.id);
+        const detail = await getCommunityMembershipDetail(user.id, community.id);
+        membership = detail.status;
+        invited = detail.invited;
       } catch (error) {
         logError("community.page.membership", error, {
           communityId: community.id,
@@ -142,6 +145,7 @@ export default async function CommunityPage({
               communityName={community.name}
               membership={membership}
               isLoggedIn={Boolean(user)}
+              invited={invited}
             />
           </CardHeader>
         </Card>

@@ -221,7 +221,12 @@ export function NotificationBell() {
                               router.push("/tournament");
                             } else if (notification.type === "community_join_request") {
                               router.push("/host");
-                            } else if (notification.type === "community_join_decision") {
+                            } else if (notification.type === "community_invite_decision") {
+                              router.push("/host");
+                            } else if (
+                              notification.type === "community_invite" ||
+                              notification.type === "community_join_decision"
+                            ) {
                               router.push(`/communities/${notification.referenceId}`);
                             }
                           }

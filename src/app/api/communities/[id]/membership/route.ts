@@ -6,7 +6,12 @@ import {
   cancelCommunityJoinRequest,
   leaveCommunity,
   requestJoinCommunity,
+  respondToCommunityInvite,
 } from "@/lib/supabase/community-service";
+
+interface InviteDecisionPayload {
+  action?: unknown;
+}
 
 function errorResponse(error: unknown, fallback: string) {
   return NextResponse.json(
@@ -39,6 +44,57 @@ export async function POST(
       communityId: params.id,
     });
     return errorResponse(error, "Gagal mengirim permintaan bergabung. Coba lagi.");
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: { id: string } }
+) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json(
+      { success: false, message: "Anda harus masuk terlebih dahulu." },
+      { status: 401 }
+    );
+  }
+
+  let payload: InviteDecisionPayload;
+  try {
+    payload = (await request.json()) as InviteDecisionPayload;
+  } catch {
+    return NextResponse.json(
+      { success: false, message: "Permintaan tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const action = payload.action;
+  if (action !== "accept" && action !== "decline") {
+    return NextResponse.json(
+      { success: false, message: "Aksi undangan tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    await respondToCommunityInvite(user.id, params.id, action === "accept");
+    return NextResponse.json({
+      success: true,
+      status: action === "accept" ? "approved" : "none",
+    });
+  } catch (error) {
+    logError("communities.membership.invite", error, {
+      userId: user.id,
+      communityId: params.id,
+      action,
+    });
+    return errorResponse(
+      error,
+      action === "accept"
+        ? "Gagal menerima undangan komunitas. Coba lagi."
+        : "Gagal menolak undangan komunitas. Coba lagi."
+    );
   }
 }
 

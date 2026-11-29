@@ -10,6 +10,8 @@ import {
   InvalidSupabaseImageError,
 } from "@/lib/storage/supabase";
 import {
+  notifyCommunityInvite,
+  notifyCommunityInviteDecision,
   notifyCommunityJoinDecision,
   notifyCommunityJoinRequest,
 } from "@/lib/notifications/notification-service";
@@ -74,7 +76,16 @@ export interface MyCommunity {
   logo_url: string | null;
   joined_at: string | null;
   requested_at: string | null;
+  invited: boolean;
 }
+
+export interface CommunityMembershipDetail {
+  status: CommunityMembershipStatus;
+  invited: boolean;
+  invitedBy: string | null;
+}
+
+export type AddCommunityMemberResult = "invited" | "approved";
 
 export interface PublicCommunity {
   id: string;
@@ -158,6 +169,47 @@ async function playerDisplayName(userId: string): Promise<string> {
     .maybeSingle();
 
   return data?.full_name || data?.email || "Seorang pemain";
+}
+
+async function hydratePendingMembers(
+  rows: { id: string; user_id: string; requested_at: string }[],
+  supabase: ReturnType<typeof createClient>
+): Promise<CommunityJoinRequest[]> {
+  if (rows.length === 0) return [];
+
+  const userIds = rows.map((row) => row.user_id);
+  const [ratings, admin] = await Promise.all([
+    getPlayerRatings(userIds),
+    createAdminClient(),
+  ]);
+
+  const userQuery = admin ?? supabase;
+  const { data: users } = await userQuery
+    .from("users")
+    .select("id, full_name, email, avatar_url")
+    .in("id", userIds);
+
+  const byId = new Map(
+    ((users ?? []) as {
+      id: string;
+      full_name: string | null;
+      email: string | null;
+      avatar_url: string | null;
+    }[]).map((user) => [user.id, user])
+  );
+
+  return rows.map((row) => {
+    const user = byId.get(row.user_id);
+    return {
+      id: row.id,
+      user_id: row.user_id,
+      requested_at: row.requested_at,
+      full_name: user?.full_name ?? null,
+      email: user?.email ?? null,
+      avatar_url: user?.avatar_url ?? null,
+      rating: ratings.get(row.user_id) ?? null,
+    };
+  });
 }
 
 export async function listHostCommunities(
@@ -372,7 +424,7 @@ export async function addCommunityMember(
   hostId: string,
   communityId: string,
   playerId: string
-): Promise<void> {
+): Promise<AddCommunityMemberResult> {
   if (!isCommunityId(communityId) || !isUuid(playerId)) {
     throw new CommunityError("Pemain atau komunitas tidak valid.");
   }
@@ -398,54 +450,138 @@ export async function addCommunityMember(
 
   const { data: existing, error: existingError } = await supabase
     .from("community_members")
-    .select("id, status, requested_at")
+    .select("id, status, requested_at, invited_by")
     .eq("community_id", communityId)
     .eq("user_id", playerId)
     .maybeSingle();
 
   if (existingError) throw new CommunityError("Gagal memeriksa anggota komunitas.");
 
+  const { data: community, error: communityError } = await supabase
+    .from("communities")
+    .select("name")
+    .eq("id", communityId)
+    .maybeSingle();
+
+  if (communityError) throw new CommunityError("Gagal memuat komunitas.");
+  const communityName = community?.name ?? "Komunitas";
+
   const now = new Date().toISOString();
+  const notifyJoinApproved = async () => {
+    try {
+      await notifyCommunityJoinDecision(playerId, communityId, communityName, true);
+    } catch (notifyError) {
+      logError("community.member.add.notify.approved", notifyError, {
+        playerId,
+        communityId,
+      });
+    }
+
+    try {
+      const playerName = await playerDisplayName(playerId);
+      await notifyCommunityJoinDecisionViaWhatsapp({
+        playerId,
+        playerName,
+        communityId,
+        communityName,
+        approved: true,
+      });
+    } catch (notifyError) {
+      logError("community.member.add.notify.approved.whatsapp", notifyError, {
+        playerId,
+        communityId,
+      });
+    }
+  };
+
   if (existing) {
     if (existing.status === "approved") {
       throw new CommunityError("Pemain sudah menjadi anggota komunitas ini.");
     }
 
+    // The player asked to join before this host action: their request already
+    // carries consent, so adding them approves the existing request.
+    if (existing.status === "pending" && !existing.invited_by) {
+      const { error } = await supabase
+        .from("community_members")
+        .update({
+          status: "approved",
+          joined_at: now,
+          requested_at: existing.requested_at ?? now,
+          decided_at: now,
+          decided_by: hostId,
+        })
+        .eq("id", existing.id)
+        .eq("status", "pending");
+
+      if (error) throw new CommunityError("Gagal menambahkan pemain ke komunitas.");
+      await notifyJoinApproved();
+      return "approved";
+    }
+
+    // A pending invitation is refreshed; a rejection from a previous request
+    // becomes a fresh invitation. The player still has to confirm it.
     const { error } = await supabase
       .from("community_members")
       .update({
-        status: "approved",
-        joined_at: now,
-        requested_at: existing.requested_at ?? now,
-        decided_at: now,
-        decided_by: hostId,
+        status: "pending",
+        invited_by: hostId,
+        requested_at: now,
+        decided_at: null,
+        decided_by: null,
       })
       .eq("id", existing.id);
 
-    if (error) throw new CommunityError("Gagal menambahkan pemain ke komunitas.");
-    return;
+    if (error) throw new CommunityError("Gagal mengirim undangan komunitas.");
+
+    try {
+      const hostName = await playerDisplayName(hostId);
+      await notifyCommunityInvite(
+        playerId,
+        communityId,
+        communityName,
+        hostName
+      );
+    } catch (notifyError) {
+      logError("community.invite.notify.player", notifyError, {
+        playerId,
+        communityId,
+      });
+    }
+
+    return "invited";
   }
 
   const { error } = await supabase.from("community_members").insert({
     community_id: communityId,
     user_id: playerId,
     role: "player",
-    status: "approved",
+    status: "pending",
+    invited_by: hostId,
     requested_at: now,
-    joined_at: now,
-    decided_at: now,
-    decided_by: hostId,
   });
 
   if (error) {
     if (error.code === "23505") {
-      throw new CommunityError("Pemain sudah menjadi anggota komunitas ini.");
+      throw new CommunityError("Pemain sudah diundang ke komunitas ini.");
     }
     if (error.code === "23503") {
       throw new CommunityError("Pemain tidak ditemukan.");
     }
-    throw new CommunityError("Gagal menambahkan pemain ke komunitas.");
+    throw new CommunityError("Gagal mengirim undangan komunitas.");
   }
+
+  try {
+    const hostName = await playerDisplayName(hostId);
+    await notifyCommunityInvite(playerId, communityId, communityName, hostName);
+  } catch (notifyError) {
+    logError("community.invite.notify.player", notifyError, {
+      playerId,
+      communityId,
+    });
+  }
+
+  return "invited";
 }
 
 export async function removeCommunityMember(
@@ -471,22 +607,126 @@ export async function getCommunityMembership(
   userId: string,
   communityId: string
 ): Promise<CommunityMembershipStatus> {
-  if (!isCommunityId(communityId) || !isUuid(userId)) return "none";
+  const detail = await getCommunityMembershipDetail(userId, communityId);
+  return detail.status;
+}
+
+export async function getCommunityMembershipDetail(
+  userId: string,
+  communityId: string
+): Promise<CommunityMembershipDetail> {
+  if (!isCommunityId(communityId) || !isUuid(userId)) {
+    return { status: "none", invited: false, invitedBy: null };
+  }
 
   const supabase = createClient();
   const { data, error } = await supabase
     .from("community_members")
-    .select("status")
+    .select("status, invited_by")
     .eq("community_id", communityId)
     .eq("user_id", userId)
     .maybeSingle();
 
   if (error) throw new CommunityError("Gagal memuat status keanggotaan.");
 
-  const status = (data?.status ?? "none") as CommunityMembershipStatus;
-  return status === "pending" || status === "approved" || status === "rejected"
-    ? status
-    : "none";
+  const rawStatus = (data?.status ?? "none") as string;
+  const status: CommunityMembershipStatus =
+    rawStatus === "pending" || rawStatus === "approved" || rawStatus === "rejected"
+      ? rawStatus
+      : "none";
+  const invitedBy = (data?.invited_by as string | null | undefined) ?? null;
+
+  return {
+    status,
+    invited: status === "pending" && invitedBy !== null,
+    invitedBy,
+  };
+}
+
+export async function respondToCommunityInvite(
+  userId: string,
+  communityId: string,
+  accept: boolean
+): Promise<void> {
+  if (!isCommunityId(communityId) || !isUuid(userId)) {
+    throw new CommunityError("Undangan komunitas tidak valid.");
+  }
+
+  const supabase = createClient();
+  const { data: community, error: communityError } = await supabase
+    .from("communities")
+    .select("id, name, admin_id")
+    .eq("id", communityId)
+    .maybeSingle();
+
+  if (communityError) throw new CommunityError("Gagal memuat komunitas.");
+  if (!community) throw new CommunityError("Komunitas tidak ditemukan.");
+
+  const { data: existing, error } = await supabase
+    .from("community_members")
+    .select("id, status, invited_by")
+    .eq("community_id", communityId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw new CommunityError("Gagal memuat undangan komunitas.");
+  if (!existing || existing.status !== "pending" || !existing.invited_by) {
+    throw new CommunityError("Undangan tidak ditemukan atau sudah diproses.");
+  }
+
+  // Updating through the session client is not allowed for players, so the
+  // invitation answer uses the service role after the checks above. The row is
+  // addressed by id and never moves between communities.
+  const writer = createAdminClient() ?? supabase;
+  const now = new Date().toISOString();
+
+  if (accept) {
+    const { data: updated, error: updateError } = await writer
+      .from("community_members")
+      .update({
+        status: "approved",
+        joined_at: now,
+        decided_at: now,
+        decided_by: userId,
+      })
+      .eq("id", existing.id)
+      .eq("user_id", userId)
+      .eq("status", "pending")
+      .eq("invited_by", existing.invited_by)
+      .select("id")
+      .maybeSingle();
+
+    if (updateError) throw new CommunityError("Gagal menerima undangan komunitas.");
+    if (!updated) throw new CommunityError("Undangan sudah diproses.");
+  } else {
+    const { error: deleteError } = await writer
+      .from("community_members")
+      .delete()
+      .eq("id", existing.id)
+      .eq("user_id", userId)
+      .eq("status", "pending")
+      .eq("invited_by", existing.invited_by);
+
+    if (deleteError) throw new CommunityError("Gagal menolak undangan komunitas.");
+  }
+
+  if (community.admin_id) {
+    try {
+      const playerName = await playerDisplayName(userId);
+      await notifyCommunityInviteDecision(
+        community.admin_id,
+        community.id,
+        community.name,
+        playerName,
+        accept
+      );
+    } catch (notifyError) {
+      logError("community.invite.notify.host", notifyError, {
+        userId,
+        communityId,
+      });
+    }
+  }
 }
 
 export async function requestJoinCommunity(
@@ -512,7 +752,7 @@ export async function requestJoinCommunity(
 
   const { data: existing, error: existingError } = await supabase
     .from("community_members")
-    .select("id, status")
+    .select("id, status, invited_by")
     .eq("community_id", communityId)
     .eq("user_id", userId)
     .maybeSingle();
@@ -522,7 +762,11 @@ export async function requestJoinCommunity(
     throw new CommunityError("Anda sudah menjadi anggota komunitas ini.");
   }
   if (existing?.status === "pending") {
-    throw new CommunityError("Permintaan bergabung Anda masih menunggu persetujuan.");
+    throw new CommunityError(
+      existing.invited_by
+        ? "Anda memiliki undangan bergabung yang menunggu konfirmasi."
+        : "Permintaan bergabung Anda masih menunggu persetujuan."
+    );
   }
 
   if (existing) {
@@ -584,7 +828,7 @@ export async function cancelCommunityJoinRequest(
   const supabase = createClient();
   const { data: existing, error } = await supabase
     .from("community_members")
-    .select("id, status")
+    .select("id, status, invited_by")
     .eq("community_id", communityId)
     .eq("user_id", userId)
     .maybeSingle();
@@ -594,6 +838,11 @@ export async function cancelCommunityJoinRequest(
   if (existing.status !== "pending") {
     throw new CommunityError(
       "Hanya permintaan yang menunggu persetujuan yang dapat dibatalkan."
+    );
+  }
+  if (existing.invited_by) {
+    throw new CommunityError(
+      "Gunakan tombol terima atau tolak untuk menjawab undangan komunitas."
     );
   }
 
@@ -660,6 +909,7 @@ export async function listPendingJoinRequests(
     .select("id, user_id, requested_at")
     .eq("community_id", communityId)
     .eq("status", "pending")
+    .is("invited_by", null)
     .order("requested_at", { ascending: true });
 
   if (error) throw new CommunityError("Gagal memuat permintaan bergabung.");
@@ -669,41 +919,34 @@ export async function listPendingJoinRequests(
     user_id: string;
     requested_at: string;
   }[];
-  if (rows.length === 0) return [];
 
-  const userIds = rows.map((row) => row.user_id);
-  const [ratings, admin] = await Promise.all([
-    getPlayerRatings(userIds),
-    createAdminClient(),
-  ]);
+  return hydratePendingMembers(rows, supabase);
+}
 
-  const userQuery = admin ?? supabase;
-  const { data: users } = await userQuery
-    .from("users")
-    .select("id, full_name, email, avatar_url")
-    .in("id", userIds);
+export async function listPendingInvites(
+  hostId: string,
+  communityId: string
+): Promise<CommunityJoinRequest[]> {
+  if (!isCommunityId(communityId)) return [];
 
-  const byId = new Map(
-    ((users ?? []) as {
-      id: string;
-      full_name: string | null;
-      email: string | null;
-      avatar_url: string | null;
-    }[]).map((user) => [user.id, user])
-  );
+  const supabase = await ownedCommunity(hostId, communityId);
+  const { data, error } = await supabase
+    .from("community_members")
+    .select("id, user_id, requested_at")
+    .eq("community_id", communityId)
+    .eq("status", "pending")
+    .not("invited_by", "is", null)
+    .order("requested_at", { ascending: true });
 
-  return rows.map((row) => {
-    const user = byId.get(row.user_id);
-    return {
-      id: row.id,
-      user_id: row.user_id,
-      requested_at: row.requested_at,
-      full_name: user?.full_name ?? null,
-      email: user?.email ?? null,
-      avatar_url: user?.avatar_url ?? null,
-      rating: ratings.get(row.user_id) ?? null,
-    };
-  });
+  if (error) throw new CommunityError("Gagal memuat undangan komunitas.");
+
+  const rows = (data ?? []) as {
+    id: string;
+    user_id: string;
+    requested_at: string;
+  }[];
+
+  return hydratePendingMembers(rows, supabase);
 }
 
 export async function countPendingJoinRequests(
@@ -717,7 +960,8 @@ export async function countPendingJoinRequests(
     .from("community_members")
     .select("id", { count: "exact", head: true })
     .eq("community_id", communityId)
-    .eq("status", "pending");
+    .eq("status", "pending")
+    .is("invited_by", null);
 
   if (error) throw new CommunityError("Gagal menghitung permintaan bergabung.");
   return count ?? 0;
@@ -744,13 +988,16 @@ export async function decideCommunityJoinRequest(
 
   const { data: existing, error } = await supabase
     .from("community_members")
-    .select("id, user_id, status, joined_at")
+    .select("id, user_id, status, joined_at, invited_by")
     .eq("id", memberId)
     .eq("community_id", communityId)
     .maybeSingle();
 
   if (error) throw new CommunityError("Gagal memuat permintaan bergabung.");
   if (!existing) throw new CommunityError("Permintaan bergabung tidak ditemukan.");
+  if (existing.invited_by) {
+    throw new CommunityError("Undangan komunitas harus dijawab oleh pemain.");
+  }
   if (existing.status !== "pending") {
     throw new CommunityError("Permintaan bergabung sudah diproses.");
   }
@@ -766,6 +1013,7 @@ export async function decideCommunityJoinRequest(
     })
     .eq("id", memberId)
     .eq("status", "pending")
+    .is("invited_by", null)
     .select("id, user_id")
     .maybeSingle();
 
@@ -811,7 +1059,7 @@ export async function listMyCommunities(userId: string): Promise<MyCommunity[]> 
   const supabase = createClient();
   const { data, error } = await supabase
     .from("community_members")
-    .select("id, community_id, status, role, joined_at, requested_at")
+    .select("id, community_id, status, role, joined_at, requested_at, invited_by")
     .eq("user_id", userId)
     .order("requested_at", { ascending: false });
 
@@ -824,6 +1072,7 @@ export async function listMyCommunities(userId: string): Promise<MyCommunity[]> 
     role: string;
     joined_at: string | null;
     requested_at: string | null;
+    invited_by: string | null;
   }[];
   if (rows.length === 0) return [];
 
@@ -860,6 +1109,7 @@ export async function listMyCommunities(userId: string): Promise<MyCommunity[]> 
         logo_url: resolveCommunityLogoUrl(community),
         joined_at: row.joined_at,
         requested_at: row.requested_at,
+        invited: status === "pending" && Boolean(row.invited_by),
       } satisfies MyCommunity;
     })
     .filter((entry): entry is MyCommunity => entry !== null);

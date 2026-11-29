@@ -21,6 +21,7 @@ import { logError } from "@/lib/errors";
 import {
   getHostCommunity,
   listCommunityMembers,
+  listPendingInvites,
   listPendingJoinRequests,
   type CommunityJoinRequest,
   type CommunityMember,
@@ -59,6 +60,7 @@ export default async function HostDashboardPage() {
   let referral = { code: null as string | null, count: 0 };
   let members: CommunityMember[] = [];
   let pendingRequests: CommunityJoinRequest[] = [];
+  let pendingInvites: CommunityJoinRequest[] = [];
   let candidates: {
     userId: string;
     displayName: string;
@@ -67,13 +69,19 @@ export default async function HostDashboardPage() {
   }[] = [];
 
   if (community) {
-    const [memberResult, pendingResult, playerResult, referralResult] = await Promise.all([
+    const [memberResult, pendingResult, inviteResult, playerResult, referralResult] = await Promise.all([
       listCommunityMembers(community.id).catch((error) => {
         logError("host.dashboard.members", error, { communityId: community?.id });
         return [] as CommunityMember[];
       }),
       listPendingJoinRequests(hostId, community.id).catch((error) => {
         logError("host.dashboard.join_requests", error, {
+          communityId: community?.id,
+        });
+        return [] as CommunityJoinRequest[];
+      }),
+      listPendingInvites(hostId, community.id).catch((error) => {
+        logError("host.dashboard.invites", error, {
           communityId: community?.id,
         });
         return [] as CommunityJoinRequest[];
@@ -89,6 +97,7 @@ export default async function HostDashboardPage() {
     ]);
     members = memberResult;
     pendingRequests = pendingResult;
+    pendingInvites = inviteResult;
     referral = referralResult;
     candidates = playerResult.map((player) => ({
       userId: player.userId,
@@ -252,7 +261,7 @@ export default async function HostDashboardPage() {
                   <div>
                     <CardTitle className="text-base">Anggota & Pendaftaran</CardTitle>
                     <CardDescription className="text-xs">
-                      Setujui permintaan bergabung lalu kelola anggota komunitas.
+                      Setujui permintaan bergabung, kirim undangan, lalu kelola anggota komunitas.
                     </CardDescription>
                   </div>
                   <Badge
@@ -276,6 +285,7 @@ export default async function HostDashboardPage() {
                 <CommunityMemberManager
                   communityId={community.id}
                   members={members}
+                  pendingInvites={pendingInvites}
                   candidates={candidates}
                 />
               </CardContent>
