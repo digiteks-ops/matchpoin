@@ -38,19 +38,21 @@ test("avatars compress to 512 px and delete the previous file", () => {
   assert.match(playerService, /avatarKeyFromUrl/);
 });
 
-test("match results upload to the match-results bucket with a participant path", () => {
-  assert.match(photoUpload, /NEXT_PUBLIC_SUPABASE_STORAGE_RESULTS_BUCKET \|\| "match-results"/);
-  assert.match(photoUpload, /matches\/\$\{matchId\}\/\$\{userId\}/);
+test("match results upload through the private proof route, not a public bucket URL", () => {
+  assert.match(photoUpload, /\/api\/matches\/\$\{matchId\}\/proof/);
+  assert.match(photoUpload, /PHOTO_PROOF_MAX_BYTES/);
   assert.match(photoUpload, /maxDimension: 1280/);
-  assert.match(photoUpload, /maxBytes: 300 \* 1024/);
+  assert.match(photoUpload, /mimeType: "image\/webp"/);
   assert.match(photoUpload, /Mengompres foto/);
   assert.match(photoUpload, /Mengunggah foto/);
+  assert.doesNotMatch(photoUpload, /getPublicUrl/);
 });
 
 test("removing a match photo also deletes the stored object", () => {
   assert.match(photoUpload, /const removePhoto = async/);
-  assert.match(photoUpload, /\.remove\(\[objectPath\]\)/);
-  assert.match(photoUpload, /onClick=\{\(\) => removePhoto\(url\)\}/);
+  assert.match(photoUpload, /method: "DELETE"/);
+  assert.match(photoUpload, /JSON\.stringify\(\{ path \}\)/);
+  assert.match(photoUpload, /onClick=\{\(\) => removePhoto\(path\)\}/);
 });
 
 test("storage migration creates buckets and owner/participant policies", () => {

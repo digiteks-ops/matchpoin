@@ -65,7 +65,7 @@ const adminResultPage = await read("src/app/admin/matches/[id]/result/page.tsx")
 
 test("admin result path skips photos and confirms immediately", () => {
   assert.match(ratingService, /options: \{ asAdmin\?: boolean \}/);
-  assert.match(ratingService, /if \(!asAdmin && proofs\.length === 0\)/);
+  assert.match(ratingService, /if \(!asAdmin\) \{/);
   assert.match(ratingService, /status: asAdmin \? "confirmed" : "pending"/);
   assert.match(adminResultRoute, /requireApiRole\("admin"\)/);
   assert.match(adminResultPage, /requirePageRole\("admin"/);
@@ -82,4 +82,15 @@ test("foto bukti wajib bagi pemain dan disimpan di bucket privat", async () => {
   const submitRoute = await read("src/app/api/matches/[id]/submit-result/route.ts");
   assert.match(submitRoute, /photoProofPaths/);
   assert.match(submitRoute, /payload\.photoConfirmed !== true/);
+  // Path buatan tidak cukup: server memeriksa objeknya benar-benar ada.
+  assert.match(ratingService, /matchProofObjectExists/);
+});
+
+test("host-record photos also use the private proof bucket and strip metadata", async () => {
+  const hostRecord = await read("src/lib/services/host-record-service.ts");
+  assert.match(hostRecord, /validatePhotoProof/);
+  assert.match(hostRecord, /uploadMatchProofObject/);
+  assert.match(hostRecord, /photo_proofs: photoProofs/);
+  assert.doesNotMatch(hostRecord, /getPublicUrl/);
+  assert.doesNotMatch(hostRecord, /RESULTS_BUCKET/);
 });

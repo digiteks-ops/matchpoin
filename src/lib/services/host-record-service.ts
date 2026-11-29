@@ -4,7 +4,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getHostCommunity, listCommunityMembers } from "@/lib/supabase/community-service";
 import { createNotificationsForUsers } from "@/lib/notifications/notification-service";
 import { logError } from "@/lib/errors";
-import { normalizeImageUrl } from "@/lib/utils/image-url-core.mjs";
 import { todayInPlatformTimeZone } from "@/lib/utils";
 import {
   MATCH_CATEGORY_LABELS,
@@ -12,9 +11,15 @@ import {
   logicalMaxPlayers,
   type MatchCategory,
 } from "@/lib/matches/constants";
+import {
+  extensionForImageType,
+  validatePhotoProof,
+} from "@/lib/matches/photo-proof-core.mjs";
+import {
+  MATCH_PROOF_BUCKET,
+  uploadMatchProofObject,
+} from "@/lib/storage/supabase";
 
-const RESULTS_BUCKET =
-  process.env.NEXT_PUBLIC_SUPABASE_STORAGE_RESULTS_BUCKET || "match-results";
 const RACE_TO = 8;
 const CONFIRM_WINDOW_HOURS = 24;
 
@@ -71,44 +76,45 @@ function addHours(date: Date, hours: number): Date {
 }
 
 async function uploadPhotos(
-  admin: NonNullable<ReturnType<typeof createAdminClient>>,
   matchId: string,
   userId: string,
   photos: File[],
   uploadedPaths: string[]
 ): Promise<string[]> {
-  const urls: string[] = [];
+  const proofs: string[] = [];
 
-  for (let index = 0; index < photos.length; index += 1) {
-    const photo = photos[index];
+  for (const photo of photos) {
     if (photo.size <= 0) continue;
     if (photo.size > 1024 * 1024) {
       throw new HostRecordError("Foto bukti maksimal 1 MB setelah dikompres.");
     }
 
-    const extension =
-      photo.type === "image/webp" ? "webp" : photo.type === "image/png" ? "png" : "jpg";
-    const path = `matches/${matchId}/${userId}/${Date.now()}-${index}.${extension}`;
-    const { error } = await admin.storage
-      .from(RESULTS_BUCKET)
-      .upload(path, Buffer.from(await photo.arrayBuffer()), {
-        cacheControl: "3600",
-        upsert: false,
-        contentType: photo.type || "image/webp",
-      });
-
-    if (error) {
-      throw new HostRecordError(`Gagal mengunggah foto bukti: ${error.message}`, 500);
+    const bytes = new Uint8Array(await photo.arrayBuffer());
+    // Foto dari host diperlakukan sama seperti foto dari pemain: format
+    // diverifikasi dari isi berkas dan EXIF/GPS dibuang sebelum disimpan.
+    const validation = validatePhotoProof(bytes);
+    if (!validation.ok || !validation.type || !validation.bytes) {
+      throw new HostRecordError(validation.error ?? "Foto bukti tidak valid.");
     }
 
+    const extension = extensionForImageType(validation.type);
+    if (!extension) {
+      throw new HostRecordError("Format foto bukti tidak didukung.");
+    }
+
+    const path = await uploadMatchProofObject({
+      matchId,
+      userId,
+      bytes: validation.bytes,
+      contentType: validation.type,
+      extension,
+    });
+
+    proofs.push(path);
     uploadedPaths.push(path);
-    const {
-      data: { publicUrl },
-    } = admin.storage.from(RESULTS_BUCKET).getPublicUrl(path);
-    urls.push(normalizeImageUrl(publicUrl));
   }
 
-  return urls;
+  return proofs;
 }
 
 export async function recordHostMatch(
@@ -405,7 +411,7 @@ export async function recordHostMatch(
       );
     }
 
-    const photoUrls = await uploadPhotos(admin, matchId, hostId, input.photos ?? [], uploadedPaths);
+    const photoProofs = await uploadPhotos(matchId, hostId, input.photos ?? [], uploadedPaths);
 
     const { error: resultError } = await admin.from("match_results").insert({
       match_id: matchId,
@@ -416,7 +422,8 @@ export async function recordHostMatch(
       status: "pending",
       submitted_at: now.toISOString(),
       metadata: {
-        photo_urls: photoUrls,
+        photo_urls: [],
+        photo_proofs: photoProofs,
         dispute_deadline: confirmDeadline,
         submitted_via: isMexicano ? "host_mexicano" : "host_record",
         status_actor: hostId,
@@ -430,7 +437,7 @@ export async function recordHostMatch(
     await admin.from("matches").delete().eq("id", matchId);
     if (uploadedPaths.length > 0) {
       try {
-        await admin.storage.from(RESULTS_BUCKET).remove(uploadedPaths);
+        await admin.storage.from(MATCH_PROOF_BUCKET).remove(uploadedPaths);
       } catch {
         // Best effort cleanup; the failed submission must still surface.
       }

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { signMatchProofUrls } from "@/lib/storage/supabase";
+import { matchProofObjectExists, signMatchProofUrls } from "@/lib/storage/supabase";
 import {
   notifyResultConfirmed,
   notifyResultDisputed,
@@ -337,8 +337,17 @@ export async function submitMatchResult(
     .map((url) => (typeof url === "string" ? url.trim() : ""))
     .filter((url) => url.length > 0);
 
-  if (!asAdmin && proofs.length === 0) {
-    throw new Error("Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil.");
+  if (!asAdmin) {
+    if (proofs.length === 0) {
+      throw new Error("Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil.");
+    }
+    // Object key harus menunjuk ke berkas yang benar-benar pernah diunggah ke
+    // bucket privat. Tanpa pemeriksaan ini, permintaan API langsung bisa
+    // mengirim path buatan tanpa foto.
+    const proofsExist = await Promise.all(proofs.map((path) => matchProofObjectExists(path)));
+    if (!proofsExist.every(Boolean)) {
+      throw new Error("Foto bukti tidak ditemukan. Unggah ulang foto lalu kirim hasil.");
+    }
   }
 
   const existing = await getResult(input.matchId);

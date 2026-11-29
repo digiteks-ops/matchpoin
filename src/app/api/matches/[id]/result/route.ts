@@ -5,9 +5,27 @@ import { getMatchResult, hydrateMatchResultPhotos } from "@/lib/services/rating-
 import { getMatchResultContext } from "@/lib/supabase/competition-service";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { hasRole } from "@/lib/auth/roles";
-import { signAssetReadUrls } from "@/lib/storage/supabase";
+import { signAssetReadUrl } from "@/lib/storage/supabase";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Foto lama (sebelum bucket privat) tersimpan sebagai URL publik absolut.
+ * Biarkan apa adanya agar hasil lama tetap tampil; object key baru ditandatangani.
+ */
+async function signResultPhotoUrls(urls: string[]): Promise<string[]> {
+  const signed = await Promise.all(
+    urls.map(async (url) => {
+      if (/^https?:\/\//i.test(url)) return url;
+      try {
+        return await signAssetReadUrl(url);
+      } catch {
+        return null;
+      }
+    })
+  );
+  return signed.filter((url): url is string => Boolean(url));
+}
 
 export async function GET(
   _request: Request,
@@ -40,7 +58,7 @@ export async function GET(
       result: hydrated
         ? {
             ...hydrated,
-            photoUrls: await signAssetReadUrls(hydrated.photoUrls),
+            photoUrls: await signResultPhotoUrls(hydrated.photoUrls),
           }
         : null,
     });

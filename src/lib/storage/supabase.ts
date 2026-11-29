@@ -216,6 +216,17 @@ export async function uploadMatchProofObject(input: {
   return key;
 }
 
+/** Memastikan foto bukti benar-benar ada di bucket privat sebelum hasil diterima. */
+export async function matchProofObjectExists(key: string): Promise<boolean> {
+  if (!key || key.includes("..") || !key.startsWith("matches/")) return false;
+  const client = getAdminClient();
+  const { data, error } = await client.storage.from(MATCH_PROOF_BUCKET).exists(key);
+  if (error) {
+    throw new Error(`Gagal memverifikasi foto bukti: ${error.message}`);
+  }
+  return Boolean(data);
+}
+
 export async function signMatchProofUrl(key: string): Promise<string> {
   if (!key || key.includes("..") || !key.startsWith("matches/")) {
     throw new Error("Invalid match proof key.");
