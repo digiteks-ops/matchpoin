@@ -64,10 +64,19 @@ test("internal navigation uses the router, not full page reloads", () => {
   assert.doesNotMatch(notificationBell, /window\.location\.href = /);
 });
 
-test("no raw <img> tags in the app", async () => {
+test("no raw <img> tags in the app except local previews", async () => {
+  // QR data URLs and blob: previews cannot use next/image.
+  const allowed = new Set([
+    "src/components/community/referral-link-card.tsx",
+    "src/components/matches/host-record-match-form.tsx",
+  ]);
   const offenders = [];
   for (const file of srcFiles.filter((name) => /\.(tsx|ts)$/.test(name))) {
     const contents = await read(file);
+    if (allowed.has(file)) {
+      assert.match(contents, /eslint-disable-next-line @next\/next\/no-img-element/);
+      continue;
+    }
     if (/<img\s/.test(contents)) offenders.push(file);
   }
   assert.deepEqual(offenders, []);

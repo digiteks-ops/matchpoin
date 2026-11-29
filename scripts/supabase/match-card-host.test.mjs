@@ -38,5 +38,6 @@ test("match detail exposes the organizer avatar", () => {
 test("match card renders the host avatar with a name fallback", () => {
   assert.match(page, /match\.organizerAvatarUrl/);
   assert.match(page, /match\.organizerName/);
-  assert.match(page, /organizerName\.charAt\(0\)\.toUpperCase\(\)/);
+  // Fallback memakai CommunityLogo yang menampilkan inisial dari `name`.
+  assert.match(page, /<CommunityLogo[\s\S]*?name=\{match\.organizerName\}/);
 });
