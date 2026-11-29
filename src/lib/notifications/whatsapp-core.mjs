@@ -2,8 +2,15 @@
 // jaringan (`npm run test:unit`). Pengiriman sebenarnya ada di
 // `whatsapp-service.ts`.
 
-/** Kontak admin MATCHPOIN untuk tombol floating "Chat Admin". */
-export const ADMIN_WHATSAPP_NUMBER = "6285128066022";
+/**
+ * Kontak admin MATCHPOIN untuk tombol floating "Chat Admin".
+ *
+ * Dapat diganti lewat `NEXT_PUBLIC_ADMIN_WHATSAPP_NUMBER` (nomor publik, aman
+ * untuk klien); nilai bawaan adalah nomor resmi yang sudah dipakai.
+ */
+export const ADMIN_WHATSAPP_NUMBER =
+  normalizeWhatsappContact(process.env.NEXT_PUBLIC_ADMIN_WHATSAPP_NUMBER ?? "") ||
+  "6285128066022";
 
 /** Jeda acak antar pesan outbox (ms) agar nomor tidak diblokir WhatsApp. */
 export const OUTBOX_DELAY_MIN_MS = 3000;

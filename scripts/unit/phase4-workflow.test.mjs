@@ -50,9 +50,13 @@ test("migrasi Phase 4: RPC sanggah/konfirmasi/resolve + auto-confirm idempoten",
 
 test("job terjadwal memakai service-role dan endpoint cron terdaftar", async () => {
   const route = await read("src/app/api/cron/auto-confirm/route.ts");
+  const guard = await read("src/lib/auth/cron.ts");
   const vercel = JSON.parse(await read("vercel.json"));
   assert.match(route, /autoConfirmDueMatches/);
-  assert.match(route, /CRON_SECRET/);
+  assert.match(route, /isCronRequestAuthorized/);
+  assert.match(guard, /CRON_SECRET/);
+  // Secret wajib di produksi: tanpa env, endpoint cron menolak permintaan.
+  assert.match(guard, /NODE_ENV !== "production"/);
   assert.ok(vercel.crons.some((c) => c.path === "/api/cron/auto-confirm"));
 });
 

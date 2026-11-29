@@ -206,6 +206,12 @@ export function WhatsappStatusClient() {
                 </div>
               ))}
             </div>
+            {data?.provider === "wame" && (outbox?.queued ?? 0) > 0 && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
+                Gateway nonaktif. Pesan baru tidak masuk antrean; sisa antrean lama
+                akan diproses setelah gateway diaktifkan kembali.
+              </p>
+            )}
             <Button
               size="sm"
               className="w-full gap-1.5 text-xs"

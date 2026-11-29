@@ -34,8 +34,7 @@ yarn-error.log*
 coverage/
 
 # editor
-.vscode/*
-!.vscode/extensions.json
+.vscode/
 .idea/
 
 # stray scaffolding from earlier rebuilds (not part of the app)

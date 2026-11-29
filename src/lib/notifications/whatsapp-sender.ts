@@ -18,6 +18,11 @@ export interface SendWhatsappResult {
   sent: boolean;
   /** Alasan saat `sent` false — untuk log internal, bukan teks pengguna. */
   reason?: string;
+  /**
+   * True bila kegagalan bersifat sementara (gateway mati, timeout, HTTP 5xx/429).
+   * Baris outbox tetap `queued` dan tidak dihitung sebagai kegagalan nomor.
+   */
+  retryable?: boolean;
 }
 
 function hasLegacyConfig(): boolean {
@@ -64,10 +69,17 @@ async function sendViaLegacy(to: string, message: string): Promise<SendWhatsappR
           })();
 
     const response = await fetch(url, { ...init, signal: AbortSignal.timeout(8_000) });
-    if (!response.ok) return { sent: false, reason: `http-${response.status}` };
+    if (!response.ok) {
+      const retryable = response.status >= 500 || response.status === 429;
+      return { sent: false, reason: `http-${response.status}`, retryable };
+    }
     return { sent: true };
   } catch (error) {
-    return { sent: false, reason: error instanceof Error ? error.message : "gagal-kirim" };
+    return {
+      sent: false,
+      reason: error instanceof Error ? error.message : "gagal-kirim",
+      retryable: true,
+    };
   }
 }
 
@@ -83,5 +95,6 @@ export async function sendWhatsappViaProvider(
   const provider = getWhatsappProviderKind();
   if (provider === "gowa") return gowaSendMessage(to, message);
   if (provider === "legacy") return sendViaLegacy(to, message);
-  return { sent: false, reason: "gateway-belum-dikonfigurasi" };
+  // Tanpa gateway: bukan salah nomor, jadi boleh dicoba lagi nanti.
+  return { sent: false, reason: "gateway-belum-dikonfigurasi", retryable: true };
 }

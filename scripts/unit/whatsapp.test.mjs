@@ -228,7 +228,7 @@ test("notifikasi WhatsApp dikirim ke lawan saat host menantang", async () => {
   // Notifikasi otomatis masuk outbox; tanpa gateway, pengiriman dilewati.
   assert.match(whatsapp, /enqueueWhatsappMessage/);
   assert.match(whatsapp, /isWhatsappConfigured/);
-  assert.match(sender, /return \{ sent: false, reason: "gateway-belum-dikonfigurasi" \}/);
+  assert.match(sender, /reason: "gateway-belum-dikonfigurasi", retryable: true/);
 });
 
 test("pesan komunitas memuat nama pemain, komunitas, dan tautan yang benar", () => {

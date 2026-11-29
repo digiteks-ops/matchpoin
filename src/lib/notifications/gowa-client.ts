@@ -21,6 +21,8 @@ export interface GowaConfig {
 export interface GowaSendResult {
   sent: boolean;
   reason?: string;
+  /** Kegagalan sementara (instance mati/timeout/5xx) — boleh dicoba lagi. */
+  retryable?: boolean;
 }
 
 export interface GowaStatus {
@@ -62,7 +64,7 @@ export async function gowaSendMessage(
   message: string
 ): Promise<GowaSendResult> {
   const config = getGowaConfig();
-  if (!config) return { sent: false, reason: "gowa-nonaktif" };
+  if (!config) return { sent: false, reason: "gowa-nonaktif", retryable: true };
 
   const jid = toWhatsappJid(phone ?? "");
   if (!jid) return { sent: false, reason: "nomor-tidak-sah" };
@@ -81,18 +83,20 @@ export async function gowaSendMessage(
 
     if (!response.ok) {
       // Status saja; body bisa memuat nomor tujuan sehingga tidak disimpan.
-      return { sent: false, reason: `http-${response.status}` };
+      const retryable = response.status >= 500 || response.status === 429;
+      return { sent: false, reason: `http-${response.status}`, retryable };
     }
 
     const payload = (await response.json().catch(() => null)) as
       | { code?: string; message?: string }
       | null;
     if (payload?.code && payload.code.toUpperCase() !== "SUCCESS") {
+      // Kode non-SUCCESS (mis. nomor tidak terdaftar) bukan gangguan gateway.
       return { sent: false, reason: `gowa-${payload.code.toLowerCase()}` };
     }
     return { sent: true };
   } catch {
-    return { sent: false, reason: "gowa-tidak-terjangkau" };
+    return { sent: false, reason: "gowa-tidak-terjangkau", retryable: true };
   }
 }
 

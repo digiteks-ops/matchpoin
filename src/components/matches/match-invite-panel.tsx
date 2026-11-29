@@ -453,17 +453,17 @@ export function MatchInvitePanel({
                         Coba lagi
                       </Button>
                     )}
-                    {gatewayActive === false &&
-                      (invitation.status === "queued" || invitation.status === "failed") && (
-                        <a
-                          href={`/api/matches/${matchId}/invitations/${invitation.id}/wa`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex h-7 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-[10px] font-semibold text-emerald-700"
-                        >
-                          WhatsApp
-                        </a>
-                      )}
+                    {invitation.status === "failed" ||
+                    (gatewayActive === false && invitation.status === "queued") ? (
+                      <a
+                        href={`/api/matches/${matchId}/invitations/${invitation.id}/wa`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-7 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-[10px] font-semibold text-emerald-700"
+                      >
+                        WhatsApp
+                      </a>
+                    ) : null}
                   </div>
                 </div>
               ))}

@@ -14,14 +14,15 @@ export const runtime = "nodejs";
  * menandai `users.wa_opt_out = true` untuk nomor pengirim.
  *
  * Bentuk payload GOWA dapat berbeda antar versi, jadi teks dan pengirim dibaca
- * dari beberapa kemungkinan lokasi. Bila GOWA_WEBHOOK_SECRET diatur, permintaan
- * harus membawa secret yang sama (query `?secret=`, header `x-webhook-secret`,
- * atau `Authorization: Bearer`).
+ * dari beberapa kemungkinan lokasi. `GOWA_WEBHOOK_SECRET` wajib di produksi:
+ * permintaan harus membawa secret yang sama (query `?secret=`, header
+ * `x-webhook-secret`, atau `Authorization: Bearer`). Bila secret belum diatur
+ * saat produksi, semua permintaan ditolak.
  */
 
 function verifySecret(request: Request): boolean {
   const secret = process.env.GOWA_WEBHOOK_SECRET?.trim();
-  if (!secret) return true;
+  if (!secret) return process.env.NODE_ENV !== "production";
   const url = new URL(request.url);
   if (url.searchParams.get("secret") === secret) return true;
   if (request.headers.get("x-webhook-secret") === secret) return true;

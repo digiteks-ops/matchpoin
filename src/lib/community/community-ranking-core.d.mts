@@ -23,7 +23,6 @@ export interface CommunityRanking {
   logoUrl: string | null;
   memberCount: number;
   totalWins: number;
-  averageRating: number;
 }
 
 export function buildCommunityRankings(

@@ -30,7 +30,7 @@ This guide covers deploying MATCHPOIN to production on Vercel with Supabase, MyS
 - **Build Command**: `npm run build` (default)
 - **Output Directory**: `.next` (default)
 - **Install Command**: `npm install` (default)
-- **Node.js Version**: 20.x (specify in `.nvmrc` or Vercel settings)
+- **Node.js Version**: 22.x (lihat `.nvmrc`; Vercel membaca berkas itu)
 
 ### 2.3 Environment Variables
 Add all variables from `.env.example` to Vercel Project Settings → Environment Variables.
@@ -48,6 +48,9 @@ Add all variables from `.env.example` to Vercel Project Settings → Environment
 | `NEXT_PUBLIC_SITE_URL` | Production app URL | No |
 | `NEXT_PUBLIC_APP_ENV` | `production` | No |
 | `NEXT_PUBLIC_DEFAULT_TIMEZONE` | `Asia/Makassar` | No |
+| `NEXT_PUBLIC_ADMIN_WHATSAPP_NUMBER` | Kontak WhatsApp tombol "Chat Admin" | No |
+| `CRON_SECRET` | Secret untuk `/api/cron/*` (wajib; tanpa ini cron menolak jalan) | **Yes** |
+| `GOWA_WEBHOOK_SECRET` | Secret webhook opt-out `/api/webhooks/gowa` (wajib bila webhook dipakai) | **Yes** |
 | `DATABASE_URL` | MySQL connection string with TLS | **Yes** |
 | `SMTP_HOST` | SMTP server host | No |
 | `SMTP_PORT` | SMTP port (587/465) | No |

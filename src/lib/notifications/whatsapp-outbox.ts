@@ -149,6 +149,13 @@ export async function enqueueWhatsappMessage(input: EnqueueInput): Promise<Enque
   if (!isUuid(input.userId)) return { queued: false, reason: "penerima-tidak-valid" };
   if (!input.body.trim()) return { queued: false, reason: "pesan-kosong" };
 
+  // Tanpa gateway aktif, antrean tidak akan pernah diproses. Jangan membuat
+  // baris `queued` yang menggantung; undangan tetap tersedia di inbox aplikasi
+  // dan host memakai tautan wa.me manual.
+  if (getWhatsappProviderKind() === "wame") {
+    return { queued: false, reason: "gateway-nonaktif" };
+  }
+
   const recipient = await getWhatsappRecipient(input.userId);
   if (!recipient.phone) return { queued: false, reason: "nomor-tidak-ada" };
   if (recipient.optOut) return { queued: false, reason: "opt-out" };
@@ -274,8 +281,10 @@ export async function processOutbox(limit = OUTBOX_BATCH_LIMIT): Promise<Process
     const row = rows[index];
     base.processed += 1;
 
-    const fail = async (reason: string) => {
-      const permanent = row.attempts >= OUTBOX_MAX_ATTEMPTS;
+    const fail = async (reason: string, retryable = false) => {
+      // Kegagalan sementara (gateway mati/timeout) tidak boleh membuat baris
+      // gagal permanen atau memicu blokir 24 jam untuk nomor penerima.
+      const permanent = !retryable && row.attempts >= OUTBOX_MAX_ATTEMPTS;
       const { error: updateError } = await client
         .from("whatsapp_outbox")
         .update({
@@ -315,7 +324,7 @@ export async function processOutbox(limit = OUTBOX_BATCH_LIMIT): Promise<Process
           base.sent += 1;
           await markInvitation(row, "sent");
         } else {
-          await fail(result.reason ?? "gagal-kirim");
+          await fail(result.reason ?? "gagal-kirim", result.retryable === true);
         }
       }
     }

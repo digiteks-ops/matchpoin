@@ -116,7 +116,9 @@ test("leaderboard tables align on desktop and mobile", async () => {
   const page = await read("src/app/leaderboard/leaderboard-client.tsx");
   assert.match(page, /className="overflow-x-auto"/);
   assert.match(page, /min-w-\[640px\] table-fixed/);
-  assert.equal((page.match(/<col className="w-\[/g) ?? []).length, 10);
+  // Tabel pemain 5 kolom + tabel komunitas 4 kolom (tanpa "Rata-rata MPR").
+  assert.equal((page.match(/<col className="w-\[/g) ?? []).length, 9);
   const headers = (page.match(/<th scope="col"/g) ?? []).length;
-  assert.equal(headers, 10);
+  assert.equal(headers, 9);
+  assert.doesNotMatch(page, /Rata-rata MPR/);
 });

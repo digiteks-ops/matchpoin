@@ -150,43 +150,56 @@ export default async function CommunityPage({
           <CardHeader>
             <CardTitle className="text-base">Anggota Komunitas</CardTitle>
             <CardDescription className="text-xs">
-              Pemain yang terdaftar di komunitas ini.
+              {community.member_count} pemain disetujui. Admin komunitas tampil
+              terpisah dan tidak dihitung sebagai anggota.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {members.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
-                Belum ada anggota komunitas.
+            <ul className="grid gap-2 sm:grid-cols-2">
+              <li className="flex items-center gap-3 rounded-xl border border-matchpoin-navy/20 bg-matchpoin-navy/5 p-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-matchpoin-navy text-xs font-bold text-matchpoin-tennis">
+                  {initialOf(community.admin_name || "Admin")}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-semibold text-slate-800">
+                    {community.admin_name || "Admin komunitas"}
+                  </span>
+                  <span className="block text-[10px] text-slate-500">
+                    Admin komunitas
+                  </span>
+                </span>
+              </li>
+              {members.map((member) => {
+                const name = member.full_name || "Pemain";
+                return (
+                  <li
+                    key={member.id}
+                    className="flex items-center gap-3 rounded-xl border border-slate-100 p-3"
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-matchpoin-navy text-xs font-bold text-matchpoin-tennis">
+                      {initialOf(name)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-semibold text-slate-800">
+                        {name}
+                      </span>
+                      <span className="block text-[10px] text-slate-400">
+                        {member.role === "host" ? "Host" : "Pemain"} · Bergabung{" "}
+                        {formatIndonesianDate(member.joined_at, {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            {members.length === 0 && (
+              <p className="mt-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
+                Belum ada pemain yang bergabung.
               </p>
-            ) : (
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {members.map((member) => {
-                  const name = member.full_name || "Pemain";
-                  return (
-                    <li
-                      key={member.id}
-                      className="flex items-center gap-3 rounded-xl border border-slate-100 p-3"
-                    >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-matchpoin-navy text-xs font-bold text-matchpoin-tennis">
-                        {initialOf(name)}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-slate-800">
-                          {name}
-                        </span>
-                        <span className="block text-[10px] text-slate-400">
-                          {member.role === "host" ? "Host" : "Pemain"} · Bergabung{" "}
-                          {formatIndonesianDate(member.joined_at, {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })}
-                        </span>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
             )}
           </CardContent>
         </Card>

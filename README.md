@@ -252,8 +252,8 @@ It requires the production server to be running on `http://localhost:3000`.
 - `users` has no INSERT policy under RLS (confirmed: 403 for every column combination, while updating one's own row succeeds). The app works around this with the service role; applying migration 00004 adds the policy and the trigger.
 - A trigger on `match_participants` bumps `matches.current_players` on every insert and decrements it on delete, and a check constraint caps it at `matches.max_players`. The app stores `max_players` with +2 headroom and derives the displayed roster from confirmed rows.
 - `matchpoin-v2/` is a leftover scaffold containing only `package.json` and can be removed.
-- Node.js 20 triggers a Supabase deprecation warning; Node 22+ is recommended.
-- `npm run lint` is not configured (no ESLint config in the repo); `npm run typecheck` and `npm run build` are the available checks.
+- Node.js 20 memunculkan peringatan deprecation dari `supabase-js`. Proyek dipatok ke Node 22 lewat `.nvmrc`; jalankan `nvm use` sebelum `npm install` bila memungkinkan.
+- `npm run lint` (next lint) berjalan; `npm run typecheck` dan `npm run build` melengkapinya.
 
 ---
 

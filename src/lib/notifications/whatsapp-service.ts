@@ -71,6 +71,8 @@ async function enqueueForUser(input: {
 }): Promise<void> {
   const result = await enqueueWhatsappMessage(input);
   if (!result.queued) {
+    // Gateway nonaktif bukan kesalahan: UI memakai tautan wa.me manual.
+    if (result.reason === "gateway-nonaktif") return;
     // Alasan tidak berisi nomor atau rahasia; aman untuk log.
     logError("whatsapp.outbox.skipped", new Error(result.reason ?? "tidak-diantre"), {
       userId: input.userId,

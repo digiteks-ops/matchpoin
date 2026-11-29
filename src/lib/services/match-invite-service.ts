@@ -77,6 +77,8 @@ export interface SendInvitationsResult {
   created: number;
   duplicates: number;
   queued: number;
+  /** Undangan yang menunggu dikirim manual lewat wa.me (gateway nonaktif). */
+  manual: number;
   failed: number;
   provider: "gowa" | "legacy" | "wame";
   invitations: InvitationView[];
@@ -422,15 +424,20 @@ export async function sendMatchInvitations(input: {
     throw new Error(`Maksimum ${MAX_INVITES_PER_SEND} undangan per pengiriman.`);
   }
 
-  // Hormati batas 30 pesan/pembuat/hari sebelum membuat baris undangan.
-  const remainingQuota = await getCreatorRemainingQuota(input.creatorId);
-  if (remainingQuota <= 0) {
-    throw new Error("Batas pengiriman WhatsApp harian Anda sudah tercapai.");
-  }
-  if (targets.length > remainingQuota) {
-    throw new Error(
-      `Sisa kuota WhatsApp hari ini ${remainingQuota} pesan. Kurangi pilihan pemain.`
-    );
+  const provider = getWhatsappProviderKind();
+
+  // Tanpa gateway, undangan dikirim manual (wa.me) sehingga kuota WhatsApp
+  // otomatis tidak berlaku. Bila gateway aktif, hormati batas 30/pembuat/hari.
+  if (provider !== "wame") {
+    const remainingQuota = await getCreatorRemainingQuota(input.creatorId);
+    if (remainingQuota <= 0) {
+      throw new Error("Batas pengiriman WhatsApp harian Anda sudah tercapai.");
+    }
+    if (targets.length > remainingQuota) {
+      throw new Error(
+        `Sisa kuota WhatsApp hari ini ${remainingQuota} pesan. Kurangi pilihan pemain.`
+      );
+    }
   }
 
   const creatorNames = await loadDisplayNames([input.creatorId]);
@@ -439,6 +446,7 @@ export async function sendMatchInvitations(input: {
   let created = 0;
   let duplicates = 0;
   let queued = 0;
+  let manual = 0;
   let failed = 0;
 
   for (const candidate of targets) {
@@ -484,23 +492,29 @@ export async function sendMatchInvitations(input: {
       invitationId,
     });
 
-    const enqueued = await enqueueWhatsappMessage({
-      userId: candidate.userId,
-      type: "match_invitation",
-      body: message,
-      createdBy: input.creatorId,
-      relatedType: "match_invitation",
-      relatedId: invitationId,
-    });
-
-    if (enqueued.queued) {
-      queued += 1;
+    // Tanpa gateway aktif tidak ada antrean: undangan tetap berstatus
+    // `queued` dan dikirim manual lewat tautan wa.me di UI.
+    if (provider === "wame") {
+      manual += 1;
     } else {
-      failed += 1;
-      await admin()
-        .from("match_invitations")
-        .update({ status: "failed" })
-        .eq("id", invitationId);
+      const enqueued = await enqueueWhatsappMessage({
+        userId: candidate.userId,
+        type: "match_invitation",
+        body: message,
+        createdBy: input.creatorId,
+        relatedType: "match_invitation",
+        relatedId: invitationId,
+      });
+
+      if (enqueued.queued) {
+        queued += 1;
+      } else {
+        failed += 1;
+        await admin()
+          .from("match_invitations")
+          .update({ status: "failed" })
+          .eq("id", invitationId);
+      }
     }
 
     // Inbox dalam aplikasi selalu dibuat, terlepas dari WhatsApp.
@@ -524,8 +538,9 @@ export async function sendMatchInvitations(input: {
     created,
     duplicates,
     queued,
+    manual,
     failed,
-    provider: getWhatsappProviderKind(),
+    provider,
     invitations: await listMatchInvitations(input.matchId, input.creatorId),
   };
 }
@@ -723,16 +738,19 @@ export async function retryMatchInvitation(input: {
     invitationId: row.id,
   });
 
-  const enqueued = await enqueueWhatsappMessage({
-    userId: row.invitee_id,
-    type: "match_invitation",
-    body: message,
-    createdBy: input.creatorId,
-    relatedType: "match_invitation",
-    relatedId: row.id,
-  });
-  if (!enqueued.queued) {
-    throw new Error("Undangan belum bisa diulang. Periksa nomor penerima atau batas pengiriman.");
+  const provider = getWhatsappProviderKind();
+  if (provider !== "wame") {
+    const enqueued = await enqueueWhatsappMessage({
+      userId: row.invitee_id,
+      type: "match_invitation",
+      body: message,
+      createdBy: input.creatorId,
+      relatedType: "match_invitation",
+      relatedId: row.id,
+    });
+    if (!enqueued.queued) {
+      throw new Error("Undangan belum bisa diulang. Periksa nomor penerima atau batas pengiriman.");
+    }
   }
 
   await admin()

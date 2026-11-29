@@ -21,7 +21,9 @@ const {
 
 const migration = await read("supabase/migrations/00062_phase5b_whatsapp_gowa.sql");
 const gowaClient = await read("src/lib/notifications/gowa-client.ts");
+const sender = await read("src/lib/notifications/whatsapp-sender.ts");
 const outbox = await read("src/lib/notifications/whatsapp-outbox.ts");
+const webhook = await read("src/app/api/webhooks/gowa/route.ts");
 const service = await read("src/lib/notifications/whatsapp-service.ts");
 const inviteService = await read("src/lib/services/match-invite-service.ts");
 const envExample = await read(".env.example");
@@ -195,4 +197,29 @@ test("env example mendokumentasikan GOWA tanpa prefix NEXT_PUBLIC", () => {
   assert.match(envExample, /GOWA_BASE_URL=https:\/\/gowa-359\.semutssh\.app/);
   assert.match(envExample, /GOWA_BASIC_AUTH=/);
   assert.doesNotMatch(envExample, /NEXT_PUBLIC_GOWA/);
+});
+
+test("gateway nonaktif tidak meninggalkan antrean menggantung", () => {
+  // Tanpa gateway, enqueue ditolak dengan alasan khusus (bukan kegagalan nomor).
+  assert.match(outbox, /getWhatsappProviderKind\(\) === "wame"/);
+  assert.match(outbox, /gateway-nonaktif/);
+  // Undangan tetap dibuat dan dihitung sebagai "manual" untuk tautan wa.me.
+  assert.match(inviteService, /manual \+= 1/);
+  assert.match(inviteService, /manual: number/);
+  assert.match(inviteService, /provider === "wame"/);
+});
+
+test("kegagalan gateway bersifat sementara dan tidak memblokir nomor", () => {
+  // Penyedia menandai kegagalan sementara (timeout/5xx/gateway mati).
+  assert.match(sender, /retryable\?: boolean/);
+  assert.match(sender, /retryable: true/);
+  assert.match(gowaClient, /retryable: true/);
+  // Outbox tidak menjadikannya gagal permanen sehingga blokir 24 jam tidak aktif.
+  assert.match(outbox, /!retryable && row\.attempts >= OUTBOX_MAX_ATTEMPTS/);
+  assert.match(outbox, /result\.retryable === true/);
+});
+
+test("webhook GOWA mewajibkan secret di produksi", () => {
+  assert.match(webhook, /GOWA_WEBHOOK_SECRET/);
+  assert.match(webhook, /NODE_ENV !== "production"/);
 });

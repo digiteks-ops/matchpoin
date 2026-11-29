@@ -94,7 +94,10 @@ export async function POST(
     });
     return NextResponse.json({
       success: true,
-      message: `${result.created} undangan dibuat, ${result.queued} masuk antrean WhatsApp.`,
+      message:
+        result.provider === "wame"
+          ? `${result.created} undangan dibuat. Gateway WhatsApp nonaktif, kirim manual lewat tombol WhatsApp.`
+          : `${result.created} undangan dibuat, ${result.queued} masuk antrean WhatsApp.`,
       ...result,
     });
   } catch (error) {

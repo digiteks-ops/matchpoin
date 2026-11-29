@@ -1,18 +1,13 @@
 import { NextResponse } from "next/server";
 import { syncExpiredChallenges } from "@/lib/services/match-service";
+import { isCronRequestAuthorized } from "@/lib/auth/cron";
 import { logError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function isAuthorized(request: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  return request.headers.get("authorization") === `Bearer ${secret}`;
-}
-
 async function run(request: Request) {
-  if (!isAuthorized(request)) {
+  if (!isCronRequestAuthorized(request)) {
     return NextResponse.json({ success: false, message: "Tidak diizinkan." }, { status: 401 });
   }
 

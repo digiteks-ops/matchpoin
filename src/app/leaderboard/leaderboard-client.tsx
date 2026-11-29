@@ -55,7 +55,6 @@ interface CommunityRanking {
   city: string | null;
   logoUrl: string | null;
   memberCount: number;
-  averageRating: number;
   totalWins: number;
 }
 
@@ -611,10 +610,9 @@ export default function LeaderboardClient() {
               <table className="w-full min-w-[640px] table-fixed text-sm">
                 <colgroup>
                   <col className="w-[10%]" />
-                  <col className="w-[42%]" />
+                  <col className="w-[52%]" />
+                  <col className="w-[20%]" />
                   <col className="w-[18%]" />
-                  <col className="w-[15%]" />
-                  <col className="w-[15%]" />
                 </colgroup>
                 <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
                   <tr>
@@ -622,7 +620,6 @@ export default function LeaderboardClient() {
                     <th scope="col" className="px-5 py-3 text-left">Komunitas</th>
                     <th scope="col" className="px-5 py-3 text-left">Kota</th>
                     <th scope="col" className="px-5 py-3 text-left">Anggota</th>
-                    <th scope="col" className="px-5 py-3 text-left">Rata-rata MPR</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -644,9 +641,6 @@ export default function LeaderboardClient() {
                         <span className="block truncate">{c.city || "-"}</span>
                       </td>
                       <td className="px-5 py-2 align-middle text-xs text-slate-600">{c.memberCount}</td>
-                      <td className="px-5 py-2 align-middle">
-                        <span className="font-extrabold font-heading text-matchpoin-navy">{c.averageRating}</span>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
