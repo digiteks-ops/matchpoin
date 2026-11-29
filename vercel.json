@@ -3,15 +3,15 @@
   "crons": [
     {
       "path": "/api/cron/auto-confirm",
-      "schedule": "0 * * * *"
+      "schedule": "0 1 * * *"
     },
     {
       "path": "/api/cron/expire-challenges",
-      "schedule": "*/15 * * * *"
+      "schedule": "0 2 * * *"
     },
     {
       "path": "/api/cron/whatsapp-outbox",
-      "schedule": "*/10 * * * *"
+      "schedule": "0 3 * * *"
     }
   ],
   "regions": ["sin1"]

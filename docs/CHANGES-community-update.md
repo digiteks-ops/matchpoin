@@ -117,7 +117,8 @@ Apply local migrations with your existing Supabase SQL Editor flow, then verify 
 
 - Link the WhatsApp number by opening the GOWA instance dashboard, scanning the QR from WhatsApp → Linked Devices, and confirming `GET /app/status` reports connected/logged in.
 - Keep `GOWA_ENABLED=false` until the number is linked and "Kirim pesan tes" succeeds from `/admin/whatsapp`.
-- The app queues messages in `whatsapp_outbox`; Vercel Cron processes small batches every 10 minutes with retries and random delays.
+- The app queues messages in `whatsapp_outbox`; Vercel Cron processes small batches with retries and random delays.
+- On the Vercel Hobby plan cron jobs may run only once per day, so `vercel.json` schedules each job daily. Upgrade to Pro (or use an external scheduler) if hourly/10-minute processing is required. In-app reads also trigger auto-confirm and challenge expiry.
 - Ban risk: unofficial WhatsApp Web gateways can be rate-limited or banned. Send only transactional messages, keep volume low, and never bulk-blast.
 - Opt-out: inbound `BERHENTI` / `STOP` is written by the webhook to the opt-out table and blocks future sends. The webhook requires `GOWA_WEBHOOK_SECRET` in production.
 - If the gateway is down, the app keeps working; messages stay queued or are skipped when `GOWA_ENABLED=false`.
