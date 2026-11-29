@@ -11,7 +11,7 @@ import { AlertCircle, CalendarPlus, Check, Loader2, MapPin, Trophy, UserPlus } f
 import { MATCH_CATEGORY_LABELS, type MatchCategory, type MatchType, type UmpirePreference } from "@/lib/matches/constants";
 import { ERROR_CREATE_MATCH, ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
-import { toPlatformIsoString } from "@/lib/utils";
+import { addMinutesToTime, timeToMinutes, toPlatformIsoString } from "@/lib/utils";
 import { RATING_TIER_OPTIONS } from "@/lib/rating/rating-tier-core.mjs";
 import { DEFAULT_CITY_NAME, DEFAULT_PROVINCE } from "@/lib/constants/location";
 import { createClient } from "@/lib/supabase/client";
@@ -58,7 +58,8 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
   const [courtName, setCourtName] = useState<string>("");
   const [matchDate, setMatchDate] = useState("");
   const [startTime, setStartTime] = useState("16:00");
-  const [durationMinutes, setDurationMinutes] = useState(60);
+  const [endTime, setEndTime] = useState("17:00");
+  const [openSlots, setOpenSlots] = useState(initialCategory?.includes("doubles") ? 3 : 1);
   const [level, setLevel] = useState("all");
   const [umpireOption, setUmpireOption] = useState<UmpirePreference>("tanpa_wasit");
   const [description, setDescription] = useState("");
@@ -83,10 +84,12 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const RACE_TO_SCORE = 8;
+  const RACE_TO_SCORE = 6;
   const COURT_SWITCH_AT = 4;
 
   const isDoubles = category.includes("doubles");
+  const isOpenMatch = isDoubles ? matchType === "open" : singlesMode === "open";
+  const maxOpenSlots = isDoubles ? 3 : 1;
   const categoryName = MATCH_CATEGORY_LABELS[category].split(" (")[0];
   const requiredDoublesPlayers = [partnerUserId, opponentUserId, opponentPartnerUserId].filter(Boolean).length;
   const adminTeamSlots = isDoubles
@@ -150,6 +153,19 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
       return;
     }
   }, [isDoubles]);
+
+  useEffect(() => {
+    setOpenSlots(isDoubles ? 3 : 1);
+  }, [isDoubles]);
+
+  useEffect(() => {
+    if (!startTime) return;
+    const start = timeToMinutes(startTime);
+    const end = timeToMinutes(endTime);
+    if (start !== null && (end === null || end <= start)) {
+      setEndTime(addMinutesToTime(startTime, 60));
+    }
+  }, [startTime, endTime]);
 
   useEffect(() => {
     if (isAdmin) {
@@ -351,8 +367,31 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
       setError("Nama lapangan wajib diisi.");
       return;
     }
-    if (!matchDate || !startTime) {
-      setError("Tanggal dan jam mulai wajib diisi.");
+    if (!matchDate || !startTime || !endTime) {
+      setError("Tanggal, jam mulai, dan jam selesai wajib diisi.");
+      return;
+    }
+    const startMinutes = timeToMinutes(startTime);
+    const endMinutes = timeToMinutes(endTime);
+    if (startMinutes === null || endMinutes === null) {
+      setError("Jam pertandingan tidak valid.");
+      return;
+    }
+    if (endMinutes <= startMinutes) {
+      setError("Jam selesai harus setelah jam mulai.");
+      return;
+    }
+    if (endMinutes - startMinutes > 12 * 60) {
+      setError("Durasi pertandingan maksimal 12 jam.");
+      return;
+    }
+    if (
+      isOpenMatch &&
+      (!Number.isInteger(Number(openSlots)) ||
+        Number(openSlots) < 1 ||
+        Number(openSlots) > maxOpenSlots)
+    ) {
+      setError(`Jumlah slot terbuka harus antara 1 dan ${maxOpenSlots}.`);
       return;
     }
     const adminTeam1 = isDoubles ? [teamACaptainUserId, partnerUserId] : [teamACaptainUserId];
@@ -462,7 +501,9 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
           courtName: courtName.trim(),
           matchDate,
           startTime,
-          durationMinutes,
+          endTime,
+          durationMinutes: endMinutes - startMinutes,
+          openSlots: isOpenMatch ? Number(openSlots) : undefined,
           category,
           umpireOption,
           level,
@@ -796,6 +837,22 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
               )}
 
               {singlesMode === "open" && (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="openSlots">Jumlah slot terbuka</Label>
+                    <Input
+                      id="openSlots"
+                      type="number"
+                      min={1}
+                      max={maxOpenSlots}
+                      value={openSlots}
+                      onChange={(event) => setOpenSlots(Number(event.target.value))}
+                      disabled={isSubmitting}
+                    />
+                    <p className="text-[11px] leading-relaxed text-slate-500">
+                      Slot lawan yang dibuka untuk pemain lain. Maksimal {maxOpenSlots} slot.
+                    </p>
+                  </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="minRating">MPR Minimal (opsional)</Label>
@@ -825,6 +882,7 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                     Kosongkan untuk menerima semua level MPR. Server menolak permohonan pemain
                     yang berada di luar rentang ini.
                   </p>
+                </div>
                 </div>
               )}
 
@@ -989,45 +1047,94 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 )}
               </div>
               ) : (
-                <div className="rounded-xl border border-slate-200 bg-white p-4">
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-bold text-slate-900">4 slot · 2 vs 2</p>
-                      <p className="text-[11px] text-slate-500">
-                        Slot 1 sudah Anda tempati. Tiga slot lain dibuka untuk pemain lain.
-                      </p>
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-slate-200 bg-white p-4">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-bold text-slate-900">4 slot · 2 vs 2</p>
+                        <p className="text-[11px] text-slate-500">
+                          Slot 1 sudah Anda tempati. {openSlots} dari 3 slot lain dibuka untuk pemain lain.
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-semibold text-matchpoin-navy">1/4 terisi</span>
                     </div>
-                    <span className="text-[11px] font-semibold text-matchpoin-navy">1/4 terisi</span>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {[
-                      { slot: 1, team: "A", label: "Host / Organizer", value: "Anda", filled: true },
-                      { slot: 2, team: "A", label: "Partner Host", value: "Terbuka", filled: false },
-                      { slot: 3, team: "B", label: "Challenger", value: "Terbuka", filled: false },
-                      { slot: 4, team: "B", label: "Partner Challenger", value: "Terbuka", filled: false },
-                    ].map((s) => (
-                      <div
-                        key={s.slot}
-                        className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 ${
-                          s.filled ? "border-emerald-200 bg-emerald-50/70" : "border-dashed border-slate-300 bg-slate-50"
-                        }`}
-                      >
-                        <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
-                            s.filled ? "bg-matchpoin-navy text-white" : "bg-white text-slate-400 ring-1 ring-slate-200"
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {[
+                        { slot: 1, team: "A", label: "Host / Organizer", value: "Anda", filled: true },
+                        { slot: 2, team: "A", label: "Partner Host", value: "Terbuka", filled: false },
+                        { slot: 3, team: "B", label: "Challenger", value: "Terbuka", filled: false },
+                        { slot: 4, team: "B", label: "Partner Challenger", value: "Terbuka", filled: false },
+                      ].map((s) => (
+                        <div
+                          key={s.slot}
+                          className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 ${
+                            s.filled ? "border-emerald-200 bg-emerald-50/70" : "border-dashed border-slate-300 bg-slate-50"
                           }`}
                         >
-                          {s.slot}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-slate-800">
-                            {s.value}
-                            <span className="ml-1 font-normal text-slate-400">· Team {s.team}</span>
-                          </p>
-                          <p className="truncate text-[10px] text-slate-500">{s.label}</p>
+                          <span
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
+                              s.filled ? "bg-matchpoin-navy text-white" : "bg-white text-slate-400 ring-1 ring-slate-200"
+                            }`}
+                          >
+                            {s.slot}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-slate-800">
+                              {s.value}
+                              <span className="ml-1 font-normal text-slate-400">· Team {s.team}</span>
+                            </p>
+                            <p className="truncate text-[10px] text-slate-500">{s.label}</p>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="openSlots">Jumlah slot terbuka</Label>
+                    <Input
+                      id="openSlots"
+                      type="number"
+                      min={1}
+                      max={maxOpenSlots}
+                      value={openSlots}
+                      onChange={(event) => setOpenSlots(Number(event.target.value))}
+                      disabled={isSubmitting}
+                    />
+                    <p className="text-[11px] leading-relaxed text-slate-500">
+                      Slot yang dibuka untuk pemain lain. Maksimal {maxOpenSlots} slot.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="minRating">MPR Minimal (opsional)</Label>
+                      <Input
+                        id="minRating"
+                        type="number"
+                        min={0}
+                        value={minRating}
+                        onChange={(event) => setMinRating(event.target.value)}
+                        placeholder="Contoh: 1000"
+                        disabled={isSubmitting}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="maxRating">MPR Maksimal (opsional)</Label>
+                      <Input
+                        id="maxRating"
+                        type="number"
+                        min={0}
+                        value={maxRating}
+                        onChange={(event) => setMaxRating(event.target.value)}
+                        placeholder="Contoh: 1400"
+                        disabled={isSubmitting}
+                      />
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-slate-500 sm:col-span-2">
+                      Kosongkan untuk menerima semua level MPR. Server menolak pemohon yang
+                      berada di luar rentang ini.
+                    </p>
                   </div>
                 </div>
               )}
@@ -1337,35 +1444,20 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="duration">Durasi</Label>
-                <div className="relative">
-                  <Input
-                    id="duration"
-                    type="number"
-                    min={30}
-                    max={300}
-                    step={15}
-                    value={durationMinutes}
-                    onChange={(event) => setDurationMinutes(Number(event.target.value))}
-                    disabled={isSubmitting}
-                    className="pr-14"
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">menit</span>
-                </div>
-                {matchDate && startTime && (
+                <Label htmlFor="endTime">Jam selesai</Label>
+                <Input
+                  id="endTime"
+                  type="time"
+                  value={endTime}
+                  onChange={(event) => setEndTime(event.target.value)}
+                  required
+                  disabled={isSubmitting}
+                />
+                {startTime && endTime && timeToMinutes(endTime) !== null && timeToMinutes(startTime) !== null && (
                   <p className="text-xs text-slate-500">
-                    Perkiraan selesai:{" "}
+                    Durasi:{" "}
                     <span className="font-medium text-slate-700">
-                      {(() => {
-                        const start = toPlatformIsoString(matchDate, startTime);
-                        if (!start) return "—";
-                        const end = new Date(new Date(start).getTime() + durationMinutes * 60 * 1000);
-                        return end.toLocaleTimeString("id-ID", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          hour12: false,
-                        });
-                      })()}
+                      {Math.max(0, (timeToMinutes(endTime) ?? 0) - (timeToMinutes(startTime) ?? 0))} menit
                     </span>
                   </p>
                 )}
@@ -1455,9 +1547,9 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 : isDoubles && matchType === "private" && requiredDoublesPlayers < 3
                   ? `Lengkapi ${3 - requiredDoublesPlayers} pemain lagi untuk membuat match ganda dengan lawan pilihan.`
                   : isDoubles && matchType === "open"
-                    ? "Match ganda terbuka: 3 slot akan dibuka untuk pemain lain."
+                    ? `Match ganda terbuka: ${openSlots} slot akan dibuka untuk pemain lain.`
                     : !isDoubles && singlesMode === "open"
-                      ? "Match tunggal terbuka: slot lawan menunggu pemain lain bergabung."
+                      ? `Match tunggal terbuka: ${openSlots} slot lawan menunggu pemain lain bergabung.`
                       : !isDoubles && !opponentUserId
                         ? "Pilih lawan untuk membuat pertandingan tunggal 1 vs 1."
                         : "Semua data utama sudah siap. Periksa kembali sebelum menyimpan."}
@@ -1471,6 +1563,12 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                   !province ||
                   !cityName ||
                   !courtName.trim() ||
+                  !endTime ||
+                  timeToMinutes(startTime) === null ||
+                  timeToMinutes(endTime) === null ||
+                  (timeToMinutes(endTime) ?? 0) <= (timeToMinutes(startTime) ?? 0) ||
+                  (isOpenMatch &&
+                    (Number(openSlots) < 1 || Number(openSlots) > maxOpenSlots)) ||
                   (isAdmin
                     ? adminFilledSlots < (isDoubles ? 4 : 2) ||
                       (team1Score !== "") !== (team2Score !== "") ||

@@ -114,7 +114,7 @@ interface MatchScoreDraft {
 
 const STORAGE_KEY = "matchpoin.mexicano.v2";
 const STARTING_MATCHES = 6;
-const RACE_TO = 8;
+const RACE_TO = 6;
 
 const MODE_OPTIONS: { value: MexicanoMode; label: string; hint: string }[] = [
   { value: "doubles", label: "Ganda 2 vs 2", hint: "4 pemain per pertandingan" },

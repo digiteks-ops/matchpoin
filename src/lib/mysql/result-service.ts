@@ -174,7 +174,7 @@ export async function submitMySqlMatchResult(
   const category = typeof matchMetadata.category === "string" ? matchMetadata.category : "mens_singles";
   const isSingles = category.endsWith("singles");
   const playersPerTeam = isSingles ? 1 : 2;
-  const raceTo = Math.max(1, Number(matchMetadata.race_to) || 8);
+  const raceTo = Math.max(1, Number(matchMetadata.race_to) || 6);
   if (team1Score > raceTo || team2Score > raceTo || Math.max(team1Score, team2Score) !== raceTo) {
     throw new MatchWorkflowError(`Skor tidak valid. Format pertandingan Race to ${raceTo}.`);
   }

@@ -29,6 +29,33 @@ export function toPlatformIsoString(date: string, time: string): string | null {
 }
 
 /**
+ * Parses an HH:mm or HH:mm:ss time value into minutes since midnight.
+ * Returns null when the value is not a valid time.
+ */
+export function timeToMinutes(time: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(time.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3] ?? 0);
+  if (hours > 23 || minutes > 59 || seconds > 59) return null;
+  return hours * 60 + minutes;
+}
+
+/**
+ * Adds minutes to an HH:mm or HH:mm:ss value and returns it as HH:mm.
+ * Returns an empty string for invalid input.
+ */
+export function addMinutesToTime(time: string, minutes: number): string {
+  const total = timeToMinutes(time);
+  if (total === null || !Number.isFinite(minutes)) return "";
+  const end = (total + minutes + 24 * 60) % (24 * 60);
+  const hours = Math.floor(end / 60);
+  const mins = end % 60;
+  return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+}
+
+/**
  * Format currency in Indonesian Rupiah (IDR)
  */
 export function formatRupiah(amount: number): string {

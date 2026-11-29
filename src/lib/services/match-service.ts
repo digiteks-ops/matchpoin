@@ -5,7 +5,12 @@ import { SITE_URL } from "@/lib/site-config";
 import { logError, toUserMessage } from "@/lib/errors";
 import { syncMatchChatMembers } from "@/lib/services/chat-service";
 import { ensurePlayerRecords } from "@/lib/services/player-sync";
-import { toPlatformIsoString, todayInPlatformTimeZone } from "@/lib/utils";
+import {
+  addMinutesToTime,
+  timeToMinutes,
+  toPlatformIsoString,
+  todayInPlatformTimeZone,
+} from "@/lib/utils";
 import {
   buildExplicitTeamRoster,
   buildMatchRoster,
@@ -181,6 +186,8 @@ type MatchMetadata = {
   court_city?: string | null;
   court_address?: string | null;
   manual_court?: boolean;
+  end_time?: string | null;
+  open_slots?: number | null;
   [key: string]: unknown;
 };
 
@@ -471,17 +478,43 @@ export async function createOpenMatch(
     throw new Error("Kategori pertandingan tidak valid.");
   }
 
-  const duration = Number(input.durationMinutes ?? 90);
-  if (!Number.isFinite(duration) || duration < 30 || duration > 300) {
-    throw new Error("Durasi pertandingan harus antara 30 sampai 300 menit.");
-  }
-
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.matchDate ?? "")) {
     throw new Error("Tanggal pertandingan tidak valid.");
   }
   const startTime = (input.startTime ?? "").length === 5 ? `${input.startTime}:00` : input.startTime ?? "";
   if (!/^\d{2}:\d{2}:\d{2}$/.test(startTime)) {
     throw new Error("Jam mulai tidak valid.");
+  }
+
+  // The host form now submits an end time. Older clients may still send only a
+  // duration, so derive the missing side and always persist both values.
+  const endTimeInput =
+    (input.endTime ?? "").length === 5 ? `${input.endTime}:00` : (input.endTime ?? "").trim();
+  let duration: number;
+  let endTime: string;
+  if (endTimeInput) {
+    if (!/^\d{2}:\d{2}:\d{2}$/.test(endTimeInput)) {
+      throw new Error("Jam selesai tidak valid.");
+    }
+    const startMinutes = timeToMinutes(startTime);
+    const endMinutes = timeToMinutes(endTimeInput);
+    if (startMinutes === null || endMinutes === null) {
+      throw new Error("Jam pertandingan tidak valid.");
+    }
+    if (endMinutes <= startMinutes) {
+      throw new Error("Jam selesai harus setelah jam mulai.");
+    }
+    duration = endMinutes - startMinutes;
+    if (duration > 12 * 60) {
+      throw new Error("Durasi pertandingan maksimal 12 jam.");
+    }
+    endTime = endTimeInput;
+  } else {
+    duration = Number(input.durationMinutes ?? 60);
+    if (!Number.isFinite(duration) || duration < 30 || duration > 300) {
+      throw new Error("Durasi pertandingan harus antara 30 sampai 300 menit.");
+    }
+    endTime = `${addMinutesToTime(startTime, duration)}:00`;
   }
 
   const startsAt = toPlatformIsoString(input.matchDate, startTime);
@@ -563,6 +596,15 @@ export async function createOpenMatch(
   }
 
   const matchType = roster.matchType;
+  const remainingSlots = Math.max(0, roster.maxPlayers - roster.currentPlayers);
+  let openSlots: number | null = null;
+  if (matchType === "open" && remainingSlots > 0) {
+    const requestedSlots = Number(input.openSlots);
+    openSlots =
+      Number.isFinite(requestedSlots) && requestedSlots >= 1
+        ? Math.min(Math.floor(requestedSlots), remainingSlots)
+        : remainingSlots;
+  }
   const playerIds = Array.from(new Set(roster.participants.map((participant) => participant.userId)));
   const referencedPlayers = playerIds.filter((id) => id !== userId);
 
@@ -658,7 +700,9 @@ export async function createOpenMatch(
     max_rating: ratingRange.max || input.maxRating || 9999,
     level: input.level ?? "all",
     reclub_link: input.reclubLink || null,
-    race_to: input.raceToScore ?? 8,
+    end_time: endTime,
+    open_slots: openSlots,
+    race_to: input.raceToScore ?? 6,
     court_switch_at: input.courtSwitchAt ?? 4,
     court_swapped: false,
     manual_court: !resolvedCourtId,
@@ -1740,7 +1784,18 @@ function buildMatchDetail(
     communityLogoUrl: resolveCommunityLogoUrl(community),
     matchDate: match.match_date,
     startTime: match.start_time,
+    endTime:
+      typeof meta.end_time === "string" && meta.end_time.trim()
+        ? meta.end_time
+        : (() => {
+            const computed = addMinutesToTime(match.start_time, match.duration_minutes ?? 90);
+            return computed ? `${computed}:00` : null;
+          })(),
     durationMinutes: match.duration_minutes ?? 90,
+    openSlots:
+      meta.open_slots !== null && meta.open_slots !== undefined && Number.isFinite(Number(meta.open_slots))
+        ? Number(meta.open_slots)
+        : null,
     category,
     categoryLabel: MATCH_CATEGORY_LABELS[category],
     umpireOption: meta.umpire_option === "dengan_wasit" ? "dengan_wasit" : "tanpa_wasit",
@@ -1753,7 +1808,7 @@ function buildMatchDetail(
     status,
     isRanked: Boolean(match.is_ranked),
     isChallenge: Boolean(match.is_challenge),
-    raceToScore: Number(meta.race_to ?? 8),
+    raceToScore: Number(meta.race_to ?? 6),
     courtSwitchAt: Number(meta.court_switch_at ?? 4),
     courtSwapped: Boolean(meta.court_swapped),
     participants: sideSorted,

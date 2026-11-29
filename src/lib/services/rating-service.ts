@@ -304,7 +304,7 @@ export async function submitMatchResult(
   const requiredPlayers = playersPerTeam * 2;
   const confirmedPlayers = team1.length + team2.length;
 
-  const raceTo = Math.max(1, Number((meta as any).race_to ?? 8) || 8);
+  const raceTo = Math.max(1, Number((meta as any).race_to ?? 6) || 6);
   if (input.team1Score > raceTo || input.team2Score > raceTo) {
     throw new Error(`Skor tidak valid. Format pertandingan Race to ${raceTo}.`);
   }

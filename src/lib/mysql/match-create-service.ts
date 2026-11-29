@@ -136,7 +136,7 @@ export async function createMySqlMatch(
     max_rating: maxRating,
     level: input.level ?? "all",
     reclub_link: input.reclubLink?.trim() || null,
-    race_to: input.raceToScore ?? 8,
+    race_to: input.raceToScore ?? 6,
     court_switch_at: input.courtSwitchAt ?? 4,
     court_swapped: false,
     manual_court: !courtId,

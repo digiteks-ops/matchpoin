@@ -51,6 +51,7 @@ export interface CreateOpenMatchInput {
   cityName?: string;
   matchDate: string; // YYYY-MM-DD
   startTime: string; // HH:mm:ss
+  endTime?: string; // HH:mm:ss
   durationMinutes?: number;
   category: MatchCategory;
   matchType?: MatchType;
@@ -68,6 +69,8 @@ export interface CreateOpenMatchInput {
   tournamentId?: string | null;
   team1UserIds?: string[];
   team2UserIds?: string[];
+  /** Number of open slots advertised for an open match. */
+  openSlots?: number;
   /**
    * Tantangan pribadi: lawan yang dipilih tidak otomatis terkonfirmasi, tetapi
    * menunggu terima/tolak lewat alur undangan yang sudah ada. Default false
@@ -110,7 +113,9 @@ export interface OpenMatchDetail {
   communityLogoUrl?: string | null;
   matchDate: string;
   startTime: string;
+  endTime?: string | null;
   durationMinutes: number;
+  openSlots?: number | null;
   category: MatchCategory;
   categoryLabel: string;
   umpireOption: UmpirePreference;

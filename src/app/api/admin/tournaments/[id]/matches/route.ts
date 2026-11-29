@@ -113,7 +113,7 @@ export async function POST(
       province: tournament.province ?? "Sulawesi Selatan",
       cityName: tournament.cityName ?? "Makassar",
       umpireOption: "tanpa_wasit",
-      raceToScore: 8,
+      raceToScore: 6,
       courtSwitchAt: 4,
     });
 

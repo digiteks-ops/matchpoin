@@ -87,7 +87,7 @@ export default async function CreateHostMatchPage() {
             </CardHeader>
             <CardContent className="mt-auto flex flex-col gap-3">
               <ul className="space-y-1.5 text-[11px] text-slate-500">
-                <li>• Susun tim dan isi skor race to 8</li>
+                <li>• Susun tim dan isi skor race to 6</li>
                 <li>• Lampirkan foto bukti wajib</li>
                 <li>• Hasil pertandingan memengaruhi MPR pemain</li>
               </ul>

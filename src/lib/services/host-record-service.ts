@@ -20,7 +20,7 @@ import {
   uploadMatchProofObject,
 } from "@/lib/storage/supabase";
 
-const RACE_TO = 8;
+const RACE_TO = 6;
 const CONFIRM_WINDOW_HOURS = 24;
 
 export interface HostRecordInput {

@@ -32,7 +32,7 @@ interface HostRecordMatchFormProps {
 }
 
 const MAX_PHOTOS = 4;
-const RACE_TO = 8;
+const RACE_TO = 6;
 
 function resizeSlots(slots: string[], size: number): string[] {
   return Array.from({ length: size }, (_, index) => slots[index] ?? "");

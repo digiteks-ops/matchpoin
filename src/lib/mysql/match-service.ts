@@ -179,7 +179,7 @@ async function mapMatchRows(
       pendingRequests: activeParticipants.filter((participant) => participant.status === "pending"),
       invitedPlayers: activeParticipants.filter((participant) => participant.status === "invited"),
       createdAt: match.created_at,
-      raceToScore: Number(meta.race_to ?? 8),
+      raceToScore: Number(meta.race_to ?? 6),
       courtSwitchAt: Number(meta.court_switch_at ?? 4),
       courtSwapped: Boolean(meta.court_swapped),
     };

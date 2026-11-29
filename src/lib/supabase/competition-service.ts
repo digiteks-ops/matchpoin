@@ -444,7 +444,7 @@ export async function getMatchResultContext(userId: string, matchId: string) {
     status: match.status,
     matchDate: match.match_date,
     startTime: startTime.length === 5 ? `${startTime}:00` : startTime,
-    raceToScore: Number(metadata.race_to ?? 8),
+    raceToScore: Number(metadata.race_to ?? 6),
     isOrganizer: match.organizer_id === userId,
     viewerTeam: participant.team === 2 ? 2 : 1,
   };

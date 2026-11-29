@@ -18,7 +18,7 @@ import { PlayerName } from "@/components/players/player-name";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import type { OpenMatchDetail } from "@/lib/services/match-service";
 import type { MatchRatingChangeRow, MatchResultView } from "@/lib/services/rating-service";
-import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
+import { addMinutesToTime, formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { normalizeImageUrl } from "@/lib/utils/image";
 import { ERROR_GENERIC, ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
 import {
@@ -178,8 +178,10 @@ export function MatchDetailClient({
   const hostSideWon = result ? result.winnerTeam === hostStoredTeam : false;
   const oppSideWon = result ? !hostSideWon : false;
   const winnerLabel = result ? (hostSideWon ? team1Label : team2Label) : "";
-  const raceTo = match.raceToScore || 8;
+  const raceTo = match.raceToScore || 6;
   const switchAt = match.courtSwitchAt || 4;
+  const computedEnd = addMinutesToTime(match.startTime, match.durationMinutes);
+  const endTime = match.endTime || (computedEnd ? `${computedEnd}:00` : match.startTime);
   const liveHostScore = showResultForm && team1Score !== "" ? Math.max(0, Number(team1Score) || 0) : hostSideScore;
   const liveOppScore = showResultForm && team2Score !== "" ? Math.max(0, Number(team2Score) || 0) : oppSideScore;
   const courtChangeReached = Math.max(liveHostScore, liveOppScore) >= switchAt && Math.min(liveHostScore, liveOppScore) < switchAt;
@@ -530,12 +532,8 @@ export function MatchDetailClient({
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-slate-400" />
                 <span>
-                  {formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} WIB · {match.durationMinutes} menit
-                  {(() => {
-                    const start = `1970-01-01T${match.startTime}+08:00`;
-                    const end = new Date(new Date(start).getTime() + match.durationMinutes * 60 * 1000);
-                    return ` · Selesai ~${end.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false })} WIB`;
-                  })()}
+                  {formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} –{" "}
+                  {formatIndonesianTime(`1970-01-01T${endTime}+08:00`)} WIB
                 </span>
               </div>
               <div className="flex items-start gap-2 sm:col-span-2">
