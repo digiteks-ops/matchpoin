@@ -128,6 +128,21 @@ test("label enum invitation_status di-COMMIT sebelum tabel undangan memakainya",
   assert.match(between, /^COMMIT;/m, "harus ada COMMIT di antara blok enum dan blok tabel");
 });
 
+test("migrasi aman ditempel di SQL Editor (tanpa dollar-quote tanpa nama)", () => {
+  // Editor SQL Supabase memotong query panjang; dollar-quote tanpa nama
+  // membuat seluruh berkas gagal dengan "unterminated dollar-quoted string".
+  assert.doesNotMatch(migration, /\$\$/, "jangan memakai dollar-quote tanpa nama");
+  const tags = [...migration.matchAll(/\$([a-z_]+)\$/g)].map((match) => match[1]);
+  assert.ok(tags.length > 0, "blok PL/pgSQL harus memakai tag bernama");
+  const counts = new Map();
+  for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  for (const [tag, count] of counts) {
+    assert.equal(count % 2, 0, `tag $${tag}$ harus berpasangan (buka + tutup)`);
+  }
+  // Setiap blok harus bisa dijalankan sendiri-sendiri.
+  assert.equal((migration.match(/^BEGIN;$/gm) ?? []).length, (migration.match(/^COMMIT;$/gm) ?? []).length);
+});
+
 test("klien GOWA hanya memakai endpoint resmi dan tidak membocorkan kredensial", () => {
   assert.match(gowaClient, /\/send\/message/);
   assert.match(gowaClient, /\/app\/status/);

@@ -3,9 +3,14 @@
 -- Run in: Supabase Dashboard -> SQL Editor (after 00061).
 -- Additive and safe for existing data (no row is deleted or rewritten).
 --
--- CARA JALAN: salin SELURUH berkas ini (dari baris pertama sampai terakhir)
--- lalu Run sekali. Jangan menjalankan sebagian. Bila editor masih menampilkan
--- versi lama, tutup lalu buka ulang berkas ini sebelum menyalin.
+-- CARA JALAN (penting):
+--   1. Buka berkas ini, tekan Ctrl+A (pilih SEMUA teks), lalu Run sekali.
+--   2. Jika editor menolak, jalankan per blok: BLOK 1, lalu BLOK 2, lalu BLOK 3.
+--      Setiap blok sudah lengkap (punya BEGIN/COMMIT sendiri) dan aman diulang.
+--
+-- CATATAN: berkas ini sengaja TIDAK memakai dollar-quote tanpa nama. Blok
+-- PL/pgSQL memakai tag bernama (claim / do_type / do_unique) supaya tidak
+-- terpotong bila teks ditempel sebagian / editor memotong query panjang.
 --
 -- Isi:
 --   1. users.wa_opt_out (pemain boleh berhenti menerima undangan WhatsApp).
@@ -35,7 +40,7 @@
 
 
 -- ============================================================================
--- BLOK 1 — Opt-out, outbox WhatsApp, fungsi klaim, tipe notifikasi
+-- BLOK 1 — Opt-out, outbox WhatsApp, fungsi klaim
 -- ============================================================================
 BEGIN;
 
@@ -82,7 +87,7 @@ RETURNS SETOF public.whatsapp_outbox
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $$
+AS $claim$
 BEGIN
   RETURN QUERY
   WITH picked AS (
@@ -101,31 +106,32 @@ BEGIN
    WHERE o.id = picked.id
   RETURNING o.*;
 END;
-$$;
+$claim$;
 
 REVOKE ALL ON FUNCTION public.claim_whatsapp_outbox(INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.claim_whatsapp_outbox(INTEGER) TO service_role;
-
--- Nilai enum baru untuk inbox undangan. Tidak dipakai di DDL blok ini.
-ALTER TYPE public.notification_type ADD VALUE IF NOT EXISTS 'match_invitation';
 
 COMMIT;
 
 
 -- ============================================================================
--- BLOK 2 — Tipe enum invitation_status (di-COMMIT sebelum dipakai)
+-- BLOK 2 — Tipe notifikasi + enum invitation_status
+-- (label enum di-COMMIT di akhir blok ini sebelum dipakai di BLOK 3)
 -- ============================================================================
+ALTER TYPE public.notification_type ADD VALUE IF NOT EXISTS 'match_invitation';
+
 BEGIN;
 
 -- Fresh install: buat tipe. Legacy: sudah ada, lewati.
-DO $$
+DO $do_type$
 BEGIN
   CREATE TYPE public.invitation_status AS ENUM (
     'pending', 'accepted', 'declined', 'expired', 'queued', 'sent', 'failed'
   );
 EXCEPTION
   WHEN duplicate_object THEN NULL;
-END $$;
+END;
+$do_type$;
 
 -- Legacy: tambah label baru (di-COMMIT di akhir blok ini).
 ALTER TYPE public.invitation_status ADD VALUE IF NOT EXISTS 'queued';
@@ -163,12 +169,16 @@ ALTER TABLE public.match_invitations
 
 -- Kolom baru untuk tabel legacy (no-op bila sudah ada).
 ALTER TABLE public.match_invitations
+  ADD COLUMN IF NOT EXISTS match_id UUID,
+  ADD COLUMN IF NOT EXISTS inviter_id UUID,
   ADD COLUMN IF NOT EXISTS invitee_id UUID,
   ADD COLUMN IF NOT EXISTS target_rating INTEGER,
   ADD COLUMN IF NOT EXISTS queued_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS responded_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS message TEXT,
-  ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+  ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
 
 -- Legacy: expires_at NOT NULL tanpa default membuat insert baru gagal.
 ALTER TABLE public.match_invitations
@@ -192,9 +202,11 @@ ALTER TABLE public.match_invitations
   ALTER COLUMN queued_at SET NOT NULL;
 
 -- Unique (match_id, invitee_id) untuk database yang belum memilikinya.
-DO $$
+-- Dicek untuk constraint DAN unique index, agar tidak gagal bila index sudah
+-- ada tanpa constraint bernama.
+DO $do_unique$
 BEGIN
-  IF NOT EXISTS (
+  IF EXISTS (
     SELECT 1
       FROM pg_constraint con
       JOIN pg_class c ON c.oid = con.conrelid
@@ -208,12 +220,29 @@ BEGIN
            JOIN pg_attribute a
              ON a.attrelid = con.conrelid AND a.attnum = k.attnum
        ) = ARRAY['invitee_id', 'match_id']::text[]
+  ) OR EXISTS (
+    SELECT 1
+      FROM pg_index i
+      JOIN pg_class c ON c.oid = i.indrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relname = 'match_invitations'
+       AND i.indisunique
+       AND (
+         SELECT array_agg(a.attname::text ORDER BY a.attname::text)
+           FROM unnest(i.indkey) AS k(attnum)
+           JOIN pg_attribute a
+             ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+       ) = ARRAY['invitee_id', 'match_id']::text[]
   ) THEN
-    ALTER TABLE public.match_invitations
-      ADD CONSTRAINT match_invitations_match_invitee_key
-      UNIQUE (match_id, invitee_id);
+    RETURN;
   END IF;
-END $$;
+
+  ALTER TABLE public.match_invitations
+    ADD CONSTRAINT match_invitations_match_invitee_key
+    UNIQUE (match_id, invitee_id);
+END;
+$do_unique$;
 
 CREATE INDEX IF NOT EXISTS idx_match_invitations_match
   ON public.match_invitations (match_id, queued_at DESC);
