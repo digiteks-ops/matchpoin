@@ -4,14 +4,20 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export type NotificationType =
   | "match_challenge"
+  | "match_invitation"
   | "challenge_accepted"
   | "challenge_rejected"
+  | "challenge_expired"
   | "player_joined"
   | "match_cancelled"
+  | "result_submitted"
   | "result_confirmed"
   | "result_disputed"
+  | "result_resolved"
   | "tournament_registration"
   | "tournament_update"
+  | "community_join_request"
+  | "community_join_decision"
   | "admin_announcement";
 
 export interface NotificationPayload {
@@ -230,6 +236,24 @@ export async function notifyMatchChallenge(
   });
 }
 
+/**
+ * Tantangan kedaluwarsa karena jadwalnya lewat tanpa jawaban lawan.
+ * Dikirim ke pembuat tantangan saat job pembersihan berjalan.
+ */
+export async function notifyChallengeExpired(
+  organizerId: string,
+  matchId: string,
+  matchTitle: string
+): Promise<void> {
+  await createNotification(organizerId, {
+    type: "challenge_expired",
+    title: "Tantangan Kedaluwarsa",
+    message: `Tantangan "${matchTitle}" kedaluwarsa karena jadwalnya lewat tanpa jawaban lawan.`,
+    data: { matchId, matchTitle },
+    referenceId: matchId,
+  });
+}
+
 export async function notifyChallengeResponse(
   opponentId: string,
   matchId: string,
@@ -291,6 +315,41 @@ export async function notifyMatchCancelled(
   });
 }
 
+export async function notifyResultSubmitted(
+  participantIds: string[],
+  matchId: string,
+  matchTitle: string
+): Promise<void> {
+  await createNotificationsForUsers(participantIds, {
+    type: "result_submitted",
+    title: "Hasil Pertandingan Dikirim",
+    message: `Hasil "${matchTitle}" dikirim. Konfirmasi atau sanggah dalam 24 jam.`,
+    data: { matchId, matchTitle },
+    referenceId: matchId,
+  });
+}
+
+export async function notifyResultResolved(
+  participantIds: string[],
+  matchId: string,
+  matchTitle: string,
+  action: "confirm" | "void" | "change_winner"
+): Promise<void> {
+  const message =
+    action === "void"
+      ? `Hasil "${matchTitle}" dibatalkan Admin dan rating dikembalikan.`
+      : action === "change_winner"
+      ? `Pemenang "${matchTitle}" diubah oleh Admin dan rating diperbarui.`
+      : `Hasil "${matchTitle}" dikonfirmasi oleh Admin.`;
+  await createNotificationsForUsers(participantIds, {
+    type: "result_resolved",
+    title: "Keputusan Admin",
+    message,
+    data: { matchId, matchTitle, action },
+    referenceId: matchId,
+  });
+}
+
 export async function notifyResultConfirmed(
   participantIds: string[],
   matchId: string,
@@ -317,6 +376,38 @@ export async function notifyResultDisputed(
     message: `Hasil pertandingan "${matchTitle}" disengketakan: ${reason}`,
     data: { matchId, matchTitle, reason },
     referenceId: matchId,
+  });
+}
+
+export async function notifyCommunityJoinRequest(
+  hostId: string,
+  communityId: string,
+  communityName: string,
+  playerName: string
+): Promise<void> {
+  await createNotification(hostId, {
+    type: "community_join_request",
+    title: "Permintaan Bergabung Komunitas",
+    message: `${playerName} ingin bergabung dengan "${communityName}".`,
+    data: { communityId, communityName, playerName },
+    referenceId: communityId,
+  });
+}
+
+export async function notifyCommunityJoinDecision(
+  playerId: string,
+  communityId: string,
+  communityName: string,
+  approved: boolean
+): Promise<void> {
+  await createNotification(playerId, {
+    type: "community_join_decision",
+    title: approved ? "Permintaan Bergabung Diterima" : "Permintaan Bergabung Ditolak",
+    message: approved
+      ? `Anda sekarang menjadi anggota "${communityName}".`
+      : `Permintaan bergabung Anda ke "${communityName}" ditolak. Anda dapat mengajukan lagi.`,
+    data: { communityId, communityName, approved },
+    referenceId: communityId,
   });
 }
 

@@ -65,6 +65,7 @@ export interface Database {
           timezone: string;
           locale: string;
           is_verified: boolean;
+          wa_opt_out: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -80,6 +81,7 @@ export interface Database {
           timezone?: string;
           locale?: string;
           is_verified?: boolean;
+          wa_opt_out?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -95,6 +97,7 @@ export interface Database {
           timezone?: string;
           locale?: string;
           is_verified?: boolean;
+          wa_opt_out?: boolean;
           created_at?: string;
           updated_at?: string;
         };

@@ -11,9 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PhotoUpload } from "@/components/matches/photo-upload";
+import { MatchInvitePanel } from "@/components/matches/match-invite-panel";
+import { CommunityLogo } from "@/components/community/community-logo";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
+import { PlayerName } from "@/components/players/player-name";
+import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import type { OpenMatchDetail } from "@/lib/services/match-service";
-import type { MatchResultView } from "@/lib/services/rating-service";
+import type { MatchRatingChangeRow, MatchResultView } from "@/lib/services/rating-service";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { normalizeImageUrl } from "@/lib/utils/image";
 import { ERROR_GENERIC, ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
@@ -34,6 +38,7 @@ import {
   Camera,
   Swords,
   MessageSquare,
+  TrendingUp,
 } from "lucide-react";
 
 export interface ViewerInfo {
@@ -46,12 +51,18 @@ export interface ViewerInfo {
   team: 1 | 2 | null;
   isAdmin?: boolean;
   isHost?: boolean;
+  /**
+   * Tautan wa.me ke host, hanya diisi bila penonton adalah pemohon yang masih
+   * menunggu atau pemain yang sudah diterima. Null untuk pengunjung biasa.
+   */
+  hostWhatsappUrl: string | null;
 }
 
 interface MatchDetailClientProps {
   match: OpenMatchDetail;
   result: MatchResultView | null;
   viewer: ViewerInfo;
+  ratingChanges?: MatchRatingChangeRow[];
 }
 
 const RESULT_STATUS_LABEL: Record<MatchResultView["status"], string> = {
@@ -72,7 +83,12 @@ function remainingTime(deadline: string | null): string {
   return `${minutes} menit lagi`;
 }
 
-export function MatchDetailClient({ match, result: initialResult, viewer }: MatchDetailClientProps) {
+export function MatchDetailClient({
+  match,
+  result: initialResult,
+  viewer,
+  ratingChanges = [],
+}: MatchDetailClientProps) {
   const router = useRouter();
   const busyRef = useRef(false);
   const [result, setResult] = useState<MatchResultView | null>(initialResult);
@@ -85,7 +101,8 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
   const [resolutionReason, setResolutionReason] = useState("");
   const [team1Score, setTeam1Score] = useState("");
   const [team2Score, setTeam2Score] = useState("");
-  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  const [photoProofPaths, setPhotoProofPaths] = useState<string[]>([]);
+  const [photoConfirmed, setPhotoConfirmed] = useState(false);
 
   useEffect(() => {
     setResult(initialResult);
@@ -148,8 +165,14 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
   const team2Players = finalTeam2.length;
   const hostFallback = "Host";
   const oppFallback = match.status === "open" ? "Terbuka" : "Lawan";
-  const team1Label = finalTeam1.map((participant) => participant.fullName).join(" & ") || hostFallback;
-  const team2Label = finalTeam2.map((participant) => participant.fullName).join(" & ") || oppFallback;
+  const team1Label =
+    finalTeam1
+      .map((participant) => formatPlayerName(participant.fullName, participant.rating))
+      .join(" & ") || hostFallback;
+  const team2Label =
+    finalTeam2
+      .map((participant) => formatPlayerName(participant.fullName, participant.rating))
+      .join(" & ") || oppFallback;
   const hostSideScore = result ? (hostStoredTeam === 1 ? result.team1Score : result.team2Score) : 0;
   const oppSideScore = result ? (hostStoredTeam === 1 ? result.team2Score : result.team1Score) : 0;
   const hostSideWon = result ? result.winnerTeam === hostStoredTeam : false;
@@ -164,13 +187,15 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
 
   const submitterName = useMemo(() => {
     if (!result?.submittedBy) return "Pemain";
-    return (
-      match.participants.find((p) => p.userId === result.submittedBy)?.fullName ||
-      match.pendingRequests.find((p) => p.userId === result.submittedBy)?.fullName ||
-      (result.submittedBy === match.organizerId ? match.organizerName : null) ||
-      "Pemain"
-    );
-  }, [match.participants, match.pendingRequests, match.organizerId, match.organizerName, result?.submittedBy]);
+    const submitter =
+      match.participants.find((p) => p.userId === result.submittedBy) ??
+      match.pendingRequests.find((p) => p.userId === result.submittedBy);
+    if (submitter) return formatPlayerName(submitter.fullName, submitter.rating);
+    if (result.submittedBy === match.organizerId) {
+      return formatPlayerName(match.organizerName, match.organizerRating ?? null);
+    }
+    return "Pemain";
+  }, [match.participants, match.pendingRequests, match.organizerId, match.organizerName, match.organizerRating, result?.submittedBy]);
 
   // Kedua belah pihak boleh mengirim skor: host maupun lawan yang sudah
   // terkonfirmasi. Pengirim pertama menjadi hasil "pending", pihak lain lalu
@@ -193,6 +218,11 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
     Boolean(result) &&
     result?.status === "under_review" &&
     (viewer.isAdmin || viewer.isHost || viewer.isOrganizer);
+
+  // Foto bukti hanya tersedia bagi peserta/penyelenggara/admin; server mengisi
+  // signedPhotoUrls setelah hak akses diverifikasi.
+  const resultPhotos = result?.signedPhotoUrls ?? result?.photoUrls ?? [];
+  const activeRatingChanges = ratingChanges.filter((change) => !change.reversed);
 
   const callApi = async (
     url: string,
@@ -322,8 +352,12 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
       setError(`Pertandingan berakhir saat salah satu pihak mencapai ${raceTo} poin.`);
       return;
     }
-    if (photoUrls.length === 0) {
+    if (photoProofPaths.length === 0) {
       setError("Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil.");
+      return;
+    }
+    if (!photoConfirmed) {
+      setError("Centang konfirmasi foto sesuai ketentuan sebelum mengirim hasil.");
       return;
     }
     if (match.participants.length < requiredPlayers) {
@@ -350,7 +384,8 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
       team1Score: payloadTeam1Score,
       team2Score: payloadTeam2Score,
       winnerTeam: winnerSide,
-      photoUrls,
+      photoProofPaths,
+      photoConfirmed: true,
     });
 
     if (json) {
@@ -438,37 +473,46 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
         <Card className="border-slate-200">
           <CardHeader className="space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900">{match.title}</h1>
-                <p className="text-sm text-slate-500 mt-1">{match.categoryLabel}</p>
-                {viewer.isAdmin && (
-                  <a
-                    href={`/admin/matches/${match.id}/result`}
-                    className="mt-2 inline-flex text-xs font-semibold text-matchpoin-navy underline"
-                  >
-                    Input Hasil (Admin)
-                  </a>
-                )}
+              <div className="flex items-start gap-3">
+                <CommunityLogo
+                  src={match.communityLogoUrl}
+                  name={match.communityName ?? match.organizerName}
+                  size="md"
+                />
+                <div>
+                  <h1 className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900">{match.title}</h1>
+                  <p className="text-sm text-slate-500 mt-1">{match.categoryLabel}</p>
+                  {viewer.isAdmin && (
+                    <a
+                      href={`/admin/matches/${match.id}/result`}
+                      className="mt-2 inline-flex text-xs font-semibold text-matchpoin-navy underline"
+                    >
+                      Input Hasil (Admin)
+                    </a>
+                  )}
+                </div>
               </div>
-              <Badge variant={match.status === "open" ? "tennis" : "secondary"} className={match.status === "open" ? "text-matchpoin-navy" : ""}>
-                {match.status === "open"
-                  ? "Terbuka"
-                  : match.status === "full"
-                  ? "Penuh"
-                  : match.status === "cancelled"
-                  ? "Dibatalkan"
-                  : match.status === "pending"
-                  ? "Menunggu Konfirmasi"
-                  : match.status === "confirmed"
-                  ? "Terkonfirmasi"
-                  : match.status === "disputed"
-                  ? "Disanggah"
-                  : match.status === "rejected"
-                  ? "Ditolak"
-                  : match.status === "completed"
-                  ? "Selesai"
-                  : match.status}
-              </Badge>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <Badge variant={match.status === "open" ? "tennis" : "secondary"} className={match.status === "open" ? "text-matchpoin-navy" : ""}>
+                  {match.status === "open"
+                    ? "Terbuka"
+                    : match.status === "full"
+                    ? "Penuh"
+                    : match.status === "cancelled"
+                    ? "Dibatalkan"
+                    : match.status === "pending"
+                    ? "Menunggu Konfirmasi"
+                    : match.status === "confirmed"
+                    ? "Terkonfirmasi"
+                    : match.status === "disputed"
+                    ? "Disanggah"
+                    : match.status === "rejected"
+                    ? "Ditolak"
+                    : match.status === "completed"
+                    ? "Selesai"
+                    : match.status}
+                </Badge>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600">
@@ -509,7 +553,12 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
               </div>
               <div className="flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-slate-400" />
-                <span>Penyelenggara (Host): <strong className="text-slate-800">{match.organizerName}</strong></span>
+                <span>
+                  Penyelenggara (Host): <strong className="text-slate-800"><PlayerName name={match.organizerName} rating={match.organizerRating} /></strong>
+                  {match.communityName ? (
+                    <span className="text-slate-500"> · {match.communityName}</span>
+                  ) : null}
+                </span>
               </div>
             </div>
 
@@ -583,9 +632,11 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                                 {participant.fullName.charAt(0).toUpperCase()}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <p className="truncate text-xs font-semibold text-slate-800">{participant.fullName}</p>
+                                <p className="truncate text-xs font-semibold text-slate-800">
+                                  <PlayerName name={participant.fullName} rating={participant.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                                </p>
                                 <p className="mt-0.5 text-[10px] text-slate-400">
-                                  {participant.userId === hostId || participant.isOrganizer ? "Host / Organizer" : team === 1 ? "Host's Partner" : isSinglesMatch ? "Lawan" : "Opponent Side"} · Rating {Math.round(participant.rating)}
+                                  {participant.userId === hostId || participant.isOrganizer ? "Host / Organizer" : team === 1 ? "Host's Partner" : isSinglesMatch ? "Lawan" : "Opponent Side"}
                                 </p>
                               </div>
                             </div>
@@ -608,9 +659,11 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                   {match.pendingRequests.map((p) => (
                     <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-slate-800 truncate">{p.fullName}</p>
+                        <p className="text-xs font-semibold text-slate-800 truncate">
+                          <PlayerName name={p.fullName} rating={p.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                        </p>
                         <p className="text-[10px] text-slate-400">
-                          Rating {Math.round(p.rating)} · {p.team === 2 ? "Tim Lawan" : "Tim Host"}
+                          {p.team === 2 ? "Tim Lawan" : "Tim Host"}
                         </p>
                       </div>
                       <Button
@@ -657,8 +710,9 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                   {match.invitedPlayers.map((p) => (
                     <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-slate-800 truncate">{p.fullName}</p>
-                        <p className="text-[10px] text-slate-400">Rating {Math.round(p.rating)}</p>
+                        <p className="text-xs font-semibold text-slate-800 truncate">
+                          <PlayerName name={p.fullName} rating={p.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                        </p>
                       </div>
                       <Button
                         size="sm"
@@ -678,6 +732,10 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                   ))}
                 </CardContent>
               </Card>
+            )}
+
+            {viewer.isOrganizer && match.status === "open" && (
+              <MatchInvitePanel matchId={match.id} communityId={match.communityId ?? null} />
             )}
 
             <Card className="border-slate-200">
@@ -776,7 +834,9 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                         <p className="text-amber-700">Alasan sanggahan: {result.disputeReason}</p>
                       )}
                       {result.status === "confirmed" && (
-                        <p className="text-emerald-700">Hasil terkonfirmasi. MPR telah diperbarui.</p>
+                        <p className="text-emerald-700">
+                          Hasil terkonfirmasi. MPR telah diperbarui.
+                        </p>
                       )}
                       {result.status === "rejected" && (
                         <p className="text-rose-700">
@@ -786,14 +846,53 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                       )}
                     </div>
 
-                    {result.photoUrls.length > 0 && (
+                    {activeRatingChanges.length > 0 && (
+                      <div>
+                        <p className="text-[10px] font-bold uppercase text-slate-400 mb-2 flex items-center gap-1">
+                          <TrendingUp className="w-3.5 h-3.5" />
+                          Perubahan MPR
+                        </p>
+                        <ul className="space-y-1 text-xs">
+                          {activeRatingChanges.map((change) => {
+                            const participant = match.participants.find(
+                              (player) => player.userId === change.userId
+                            );
+                            return (
+                              <li
+                                key={change.userId}
+                                className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5"
+                              >
+                                <span className="truncate font-semibold text-slate-800">
+                                  {participant?.fullName ?? "Pemain"}
+                                </span>
+                                <span
+                                  className={`font-heading font-extrabold ${
+                                    change.delta > 0
+                                      ? "text-emerald-700"
+                                      : change.delta < 0
+                                      ? "text-rose-700"
+                                      : "text-slate-500"
+                                  }`}
+                                  title={`${Math.round(change.oldRating)} → ${Math.round(change.newRating)}`}
+                                >
+                                  {change.delta > 0 ? "+" : ""}
+                                  {change.delta}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+
+                    {resultPhotos.length > 0 && (
                       <div>
                         <p className="text-[10px] font-bold uppercase text-slate-400 mb-2 flex items-center gap-1">
                           <Camera className="w-3.5 h-3.5" />
                           Foto Pertandingan
                         </p>
                         <div className="flex flex-wrap gap-2">
-                          {result.photoUrls.map((url) => (
+                          {resultPhotos.map((url) => (
                             // normalizeImageUrl: URL lama tersimpan dengan garis
                             // miring ganda dan ditolak optimizer Next.js.
                             <a key={url} href={normalizeImageUrl(url)} target="_blank" rel="noreferrer" className="block relative w-20 h-20 rounded-lg overflow-hidden">
@@ -929,8 +1028,8 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                           </div>
                         )}
                       </div>
-                      <p className={photoUrls.length > 0 ? "text-emerald-700" : "text-red-600"}>
-                        Foto bukti hasil: {photoUrls.length > 0 ? `${photoUrls.length} foto diunggah` : "Wajib diunggah"}
+                      <p className={photoProofPaths.length > 0 ? "text-emerald-700" : "text-red-600"}>
+                        Foto bukti hasil: {photoProofPaths.length > 0 ? `${photoProofPaths.length} foto diunggah` : "Wajib diunggah"}
                       </p>
                     </div>
 
@@ -940,7 +1039,12 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                         <p className="text-xs font-semibold text-slate-800">{team1Label}</p>
                         {!isSinglesMatch && finalTeam1.length > 0 && (
                           <ul className="text-[11px] text-slate-600 list-disc list-inside">
-                            {finalTeam1.map((m) => <li key={m.userId}>{m.fullName}{m.userId === hostId || m.isOrganizer ? " (Host)" : ""}</li>)}
+                            {finalTeam1.map((m) => (
+                              <li key={m.userId}>
+                                <PlayerName name={m.fullName} rating={m.rating} ratingClassName="font-medium text-slate-500" />
+                                {m.userId === hostId || m.isOrganizer ? " (Host)" : ""}
+                              </li>
+                            ))}
                           </ul>
                         )}
                         <Label htmlFor="team1Score">Skor Host</Label>
@@ -960,7 +1064,11 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                         <p className="text-xs font-semibold text-slate-800">{team2Label}</p>
                         {!isSinglesMatch && finalTeam2.length > 0 && (
                           <ul className="text-[11px] text-slate-600 list-disc list-inside">
-                            {finalTeam2.map((m) => <li key={m.userId}>{m.fullName}</li>)}
+                            {finalTeam2.map((m) => (
+                              <li key={m.userId}>
+                                <PlayerName name={m.fullName} rating={m.rating} ratingClassName="font-medium text-slate-500" />
+                              </li>
+                            ))}
                           </ul>
                         )}
                         <Label htmlFor="team2Score">Skor Lawan</Label>
@@ -981,8 +1089,13 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                       <PhotoUpload
                         matchId={match.id}
                         userId={viewer.id}
-                        value={photoUrls}
-                        onChange={setPhotoUrls}
+                        value={photoProofPaths}
+                        onChange={(paths) => {
+                          setPhotoProofPaths(paths);
+                          if (paths.length === 0) setPhotoConfirmed(false);
+                        }}
+                        confirmed={photoConfirmed}
+                        onConfirmedChange={setPhotoConfirmed}
                         disabled={isBusy}
                       />
                     )}
@@ -1002,7 +1115,7 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                         variant="tennis"
                         size="sm"
                         className="text-matchpoin-navy font-bold"
-                        disabled={isBusy || photoUrls.length === 0}
+                        disabled={isBusy || photoProofPaths.length === 0 || !photoConfirmed}
                       >
                         {isBusy ? (
                           <>
@@ -1017,9 +1130,15 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                         )}
                       </Button>
                     </div>
-                    {photoUrls.length === 0 && (
+                    {photoProofPaths.length === 0 && (
                       <p className="text-[11px] text-red-600 text-right">
                         Unggah foto bukti hasil terlebih dahulu untuk mengaktifkan tombol kirim.
+                      </p>
+                    )}
+                    {photoProofPaths.length > 0 && !photoConfirmed && (
+                      <p className="text-[11px] text-amber-700 text-right">
+                        Centang &quot;Saya konfirmasi foto sesuai ketentuan&quot; untuk mengaktifkan
+                        tombol kirim.
                       </p>
                     )}
                   </form>
@@ -1100,6 +1219,27 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                 {viewer.id && viewer.isPending && (
                   <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
                     <p>Permohonan Anda sedang menunggu persetujuan Host.</p>
+                    {viewer.hostWhatsappUrl && (
+                      <>
+                        <p className="text-[11px] leading-relaxed text-amber-700">
+                          Konfirmasi langsung ke host lewat WhatsApp agar slot Anda cepat diproses.
+                        </p>
+                        <Button
+                          asChild
+                          variant="tennis"
+                          className="w-full font-bold text-matchpoin-navy"
+                        >
+                          <a
+                            href={viewer.hostWhatsappUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <MessageSquare className="mr-2 h-4 w-4" />
+                            Chat WhatsApp Host
+                          </a>
+                        </Button>
+                      </>
+                    )}
                     <Button
                       variant="outline"
                       className="w-full border-amber-300 bg-white text-red-600"
@@ -1198,18 +1338,42 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                   </Button>
                 )}
 
-                {viewer.id && viewer.isOrganizer && match.status !== "cancelled" && (
-                  <Button variant="outline" className="w-full text-red-600" disabled={isBusy} onClick={handleCancel}>
-                    {isBusy ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                        Membatalkan...
-                      </>
-                    ) : (
-                      "Batalkan Pertandingan"
-                    )}
+                {viewer.id && viewer.hostWhatsappUrl && !viewer.isPending && !viewer.isOrganizer && (
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="w-full border-emerald-300 text-emerald-700"
+                  >
+                    <a
+                      href={viewer.hostWhatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <MessageSquare className="mr-2 h-4 w-4" />
+                      Chat WhatsApp Host
+                    </a>
                   </Button>
                 )}
+
+                {viewer.id &&
+                  (viewer.isOrganizer || viewer.isParticipant) &&
+                  ["open", "full"].includes(match.status) && (
+                    <Button
+                      variant="outline"
+                      className="w-full text-red-600"
+                      disabled={isBusy}
+                      onClick={handleCancel}
+                    >
+                      {isBusy ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                          Membatalkan...
+                        </>
+                      ) : (
+                        "Batalkan Pertandingan"
+                      )}
+                    </Button>
+                  )}
 
                 {viewer.id && !viewer.isOrganizer && !viewer.isParticipant && match.status !== "open" && (
                   <p className="text-slate-500">Pendaftaran sudah ditutup.</p>
@@ -1228,7 +1392,9 @@ export function MatchDetailClient({ match, result: initialResult, viewer }: Matc
                 <li>Upload foto bukti wajib.</li>
                 <li>Pastikan skor sesuai, lalu submit untuk verifikasi.</li>
                 <li>Lawan punya 24 jam untuk konfirmasi/sanggah.</li>
-                <li>Hasil tercatat & rating diperbarui setelah terverifikasi/otomatis.</li>
+                <li>
+                  Hasil tercatat & rating diperbarui setelah terverifikasi/otomatis.
+                </li>
               </ol>
             </div>
           </div>

@@ -217,16 +217,18 @@ test("tombol floating chat admin terpasang di layout", async () => {
 test("notifikasi WhatsApp dikirim ke lawan saat host menantang", async () => {
   const service = await read("src/lib/services/match-service.ts");
   const whatsapp = await read("src/lib/notifications/whatsapp-service.ts");
+  const sender = await read("src/lib/notifications/whatsapp-sender.ts");
 
   assert.match(service, /notifyChallengedOpponents\(/);
   assert.match(service, /notifyChallengeViaWhatsapp\(/);
   assert.match(service, /buildChallengeMessage\(/);
   // Gateway memakai env, bukan token yang ditulis di kode.
-  assert.match(whatsapp, /WHATSAPP_API_URL/);
-  assert.match(whatsapp, /WHATSAPP_API_TOKEN/);
-  // Tanpa konfigurasi, pengiriman dilewati tanpa menggagalkan aksi utama.
+  assert.match(sender, /WHATSAPP_API_URL/);
+  assert.match(sender, /WHATSAPP_API_TOKEN/);
+  // Notifikasi otomatis masuk outbox; tanpa gateway, pengiriman dilewati.
+  assert.match(whatsapp, /enqueueWhatsappMessage/);
   assert.match(whatsapp, /isWhatsappConfigured/);
-  assert.match(whatsapp, /return \{ sent: false, reason: "gateway-belum-dikonfigurasi" \}/);
+  assert.match(sender, /return \{ sent: false, reason: "gateway-belum-dikonfigurasi" \}/);
 });
 
 test("pesan komunitas memuat nama pemain, komunitas, dan tautan yang benar", () => {

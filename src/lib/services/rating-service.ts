@@ -1,6 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { signMatchProofUrls } from "@/lib/storage/supabase";
+import {
+  notifyResultConfirmed,
+  notifyResultDisputed,
+  notifyResultResolved,
+  notifyResultSubmitted,
+} from "@/lib/notifications/notification-service";
+import { notifyResultSubmittedViaWhatsapp } from "@/lib/notifications/whatsapp-service";
 import { logError } from "@/lib/errors";
 import {
   disputeDeadlineFrom,
@@ -22,6 +30,9 @@ export interface SubmitMatchResultInput {
   team1Score: number;
   team2Score: number;
   winnerTeam: 1 | 2;
+  /** Object key foto bukti di bucket privat `match-proofs`. */
+  photoProofPaths?: string[];
+  /** Tautan lama (bucket publik) — dipertahankan untuk kompatibilitas data. */
   photoUrls?: string[];
 }
 
@@ -57,6 +68,13 @@ export interface MatchResultView {
   disputeReason: string | null;
   resolutionReason: string | null;
   photoUrls: string[];
+  /** Object key foto bukti di bucket privat; ditandatangani saat dibaca. */
+  photoProofPaths: string[];
+  /**
+   * URL siap tampil untuk peserta/admin. Diisi oleh `hydrateMatchResultPhotos`
+   * setelah server memverifikasi bahwa penonton berhak melihat foto.
+   */
+  signedPhotoUrls?: string[];
 }
 
 export interface RatingChangeSummary {
@@ -104,6 +122,10 @@ export function toMatchResultView(row: MatchResultRow): MatchResultView {
     ? (meta.photo_urls as unknown[]).filter((u): u is string => typeof u === "string")
     : [];
 
+  const photoProofPaths = Array.isArray(meta.photo_proofs)
+    ? (meta.photo_proofs as unknown[]).filter((u): u is string => typeof u === "string")
+    : [];
+
   return {
     id: row.id,
     matchId: row.match_id,
@@ -120,6 +142,7 @@ export function toMatchResultView(row: MatchResultRow): MatchResultView {
     resolutionReason:
       typeof meta.resolution_reason === "string" ? meta.resolution_reason : null,
     photoUrls,
+    photoProofPaths,
   };
 }
 
@@ -128,7 +151,7 @@ async function getMatchContext(matchId: string, client?: SupabaseClient) {
 
   const { data: match, error: matchError } = await supabase
     .from("matches")
-    .select("id, organizer_id, metadata, status")
+    .select("id, organizer_id, metadata, status, title")
     .eq("id", matchId)
     .maybeSingle();
 
@@ -174,6 +197,34 @@ async function getResult(matchId: string, client?: SupabaseClient): Promise<Matc
 export async function getMatchResult(matchId: string): Promise<MatchResultView | null> {
   const result = await getResult(matchId);
   return result ? toMatchResultView(result) : null;
+}
+
+/**
+ * Mengubah object key foto bukti menjadi signed URL berumur pendek.
+ *
+ * Hanya dipanggil setelah server memastikan penonton adalah peserta,
+ * penyelenggara, host, atau admin. Pengunjung biasa tidak pernah menerima
+ * tautan foto.
+ */
+export async function hydrateMatchResultPhotos(
+  result: MatchResultView | null
+): Promise<MatchResultView | null> {
+  if (!result) return null;
+
+  const signed: string[] = [];
+  if (result.photoProofPaths.length > 0) {
+    try {
+      const urls = await signMatchProofUrls(result.photoProofPaths);
+      signed.push(...urls.filter((url): url is string => Boolean(url)));
+    } catch (error) {
+      logError("match.result.sign_photos", error, { matchId: result.matchId });
+    }
+  }
+
+  return {
+    ...result,
+    signedPhotoUrls: [...signed, ...(result.photoUrls ?? [])],
+  };
 }
 
 async function assertParticipant(matchId: string, userId: string) {
@@ -247,7 +298,7 @@ export async function submitMatchResult(
     throw new Error("Pemenang tidak sesuai dengan skor yang dimasukkan.");
   }
 
-  const { category, team1, team2, meta } = await getMatchContext(input.matchId);
+  const { match, category, team1, team2, meta } = await getMatchContext(input.matchId);
   const format = formatCategory(category);
   const playersPerTeam = format === "singles" ? 1 : 2;
   const requiredPlayers = playersPerTeam * 2;
@@ -273,11 +324,20 @@ export async function submitMatchResult(
     );
   }
 
+  const proofs = (input.photoProofPaths ?? [])
+    .map((path) => (typeof path === "string" ? path.trim() : ""))
+    .filter((path) => path.length > 0)
+    .filter(
+      (path) =>
+        path.startsWith(`matches/${input.matchId}/proof/${userId}/`) && !path.includes("..")
+    )
+    .slice(0, 3);
+
   const photos = (input.photoUrls ?? [])
     .map((url) => (typeof url === "string" ? url.trim() : ""))
     .filter((url) => url.length > 0);
 
-  if (!asAdmin && photos.length === 0) {
+  if (!asAdmin && proofs.length === 0) {
     throw new Error("Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil.");
   }
 
@@ -299,6 +359,7 @@ export async function submitMatchResult(
       ...metadataObject(existing.metadata),
       dispute_deadline: deadline.toISOString(),
       photo_urls: photos,
+      photo_proofs: proofs,
     };
 
     const { data, error } = await supabase
@@ -338,6 +399,13 @@ export async function submitMatchResult(
 
   if (asAdmin) {
     await applyVerifiedMatchRatings(input.matchId, supabase);
+  } else {
+    await notifyOpponentsResultSubmitted(
+      input.matchId,
+      match.title,
+      userId,
+      [...team1, ...team2].map((participant) => participant.user_id)
+    );
   }
 
   return toMatchResultView(data as MatchResultRow);
@@ -360,6 +428,7 @@ export async function submitMatchResult(
       metadata: {
         dispute_deadline: deadline.toISOString(),
         photo_urls: photos,
+        photo_proofs: proofs,
       },
     })
     .select("*")
@@ -386,9 +455,46 @@ export async function submitMatchResult(
 
   if (asAdmin) {
     await applyVerifiedMatchRatings(input.matchId, supabase);
+  } else {
+    await notifyOpponentsResultSubmitted(
+      input.matchId,
+      match.title,
+      userId,
+      [...team1, ...team2].map((participant) => participant.user_id)
+    );
   }
 
   return toMatchResultView(data as MatchResultRow);
+}
+
+/**
+ * Notifikasi best-effort ke pihak yang tidak mengirim hasil. Kegagalan
+ * notifikasi tidak boleh menggagalkan pengiriman hasil.
+ */
+async function notifyOpponentsResultSubmitted(
+  matchId: string,
+  title: string | null,
+  submitterId: string,
+  participantIds: string[]
+): Promise<void> {
+  const others = Array.from(new Set(participantIds.filter((id) => id && id !== submitterId)));
+  if (others.length === 0) return;
+  try {
+    await notifyResultSubmitted(others, matchId, title ?? "Pertandingan");
+  } catch (error) {
+    logError("result.submit.notify", error, { matchId });
+  }
+
+  // WhatsApp memakai outbox yang sama (opt-out + batas harian dihormati).
+  try {
+    await notifyResultSubmittedViaWhatsapp({
+      recipientIds: others,
+      matchId,
+      matchTitle: title ?? "Pertandingan",
+    });
+  } catch (error) {
+    logError("result.submit.notify.whatsapp", error, { matchId });
+  }
 }
 
 /**
@@ -406,7 +512,18 @@ export async function confirmMatchResult(
   });
   if (error) throw new Error(error.message);
 
-  return applyVerifiedMatchRatings(matchId);
+  const applied = await applyVerifiedMatchRatings(matchId);
+
+  // Beri tahu seluruh peserta bahwa hasil sudah final.
+  try {
+    const { team1, team2, match } = await getMatchContext(matchId);
+    const participantIds = [...team1, ...team2].map((p) => p.user_id);
+    await notifyResultConfirmed(participantIds, matchId, match.title ?? "Pertandingan");
+  } catch (notifyError) {
+    logError("result.confirm.notify", notifyError, { matchId });
+  }
+
+  return applied;
 }
 
 /**
@@ -428,6 +545,20 @@ export async function disputeMatchResult(
     p_reason: trimmed,
   });
   if (error) throw new Error(error.message);
+
+  try {
+    const { match } = await getMatchContext(matchId);
+    if (match.organizer_id && match.organizer_id !== userId) {
+      await notifyResultDisputed(
+        match.organizer_id,
+        matchId,
+        match.title ?? "Pertandingan",
+        trimmed
+      );
+    }
+  } catch (notifyError) {
+    logError("result.dispute.notify", notifyError, { matchId });
+  }
 
   const updated = await getResult(matchId);
   if (!updated) throw new Error("Belum ada hasil pertandingan yang dikirim.");
@@ -495,7 +626,9 @@ export async function autoConfirmDueMatches(limit = 100): Promise<AutoConfirmSum
       (confirmedResults ?? [])
         .filter((row) => {
           if (row.is_walkover === true) return false;
-          return metadataObject(row.metadata).is_walkover !== true;
+          if (metadataObject(row.metadata).is_walkover === true) return false;
+          // Setiap pertandingan yang terkonfirmasi dihitung ke MPR.
+          return true;
         })
         .map((row) => row.match_id as string)
         .filter((id): id is string => typeof id === "string" && !matchIds.includes(id))
@@ -506,7 +639,8 @@ export async function autoConfirmDueMatches(limit = 100): Promise<AutoConfirmSum
     const { data: historyRows } = await admin
       .from("rating_history")
       .select("match_id")
-      .in("match_id", repairIds);
+      .in("match_id", repairIds)
+      .is("reversed_at", null);
     const rated = new Set((historyRows ?? []).map((row) => row.match_id as string));
     for (const id of repairIds.filter((matchId) => !rated.has(matchId))) {
       try {
@@ -549,6 +683,141 @@ export async function resolveMatchDispute(
   return getMatchResult(matchId);
 }
 
+export interface MatchRatingChangeRow {
+  userId: string;
+  oldRating: number;
+  newRating: number;
+  delta: number;
+  matchResult: "win" | "loss" | "draw";
+  reversed: boolean;
+}
+
+/**
+ * Perubahan MPR per pemain untuk satu pertandingan.
+ *
+ * Memakai service role karena RLS rating_history hanya membuka baris milik
+ * sendiri; detail pertandingan perlu menampilkan delta semua pemain.
+ */
+export async function getMatchRatingChanges(matchId: string): Promise<MatchRatingChangeRow[]> {
+  const reader = createAdminClient() ?? createClient();
+  const { data, error } = await reader
+    .from("rating_history")
+    .select("user_id, old_rating, new_rating, match_result, reversed_at, created_at")
+    .eq("match_id", matchId)
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    logError("match.rating_changes", error, { matchId });
+    return [];
+  }
+
+  return ((data ?? []) as {
+    user_id: string;
+    old_rating: number | null;
+    new_rating: number | null;
+    match_result: string | null;
+    reversed_at: string | null;
+  }[]).map((row) => {
+    const oldRating = Number(row.old_rating ?? 0);
+    const newRating = Number(row.new_rating ?? 0);
+    return {
+      userId: row.user_id,
+      oldRating,
+      newRating,
+      delta: Math.round(newRating - oldRating),
+      matchResult:
+        row.match_result === "win" || row.match_result === "loss" ? row.match_result : "draw",
+      reversed: Boolean(row.reversed_at),
+    };
+  });
+}
+
+export type AdminMatchAction = "confirm" | "void" | "change_winner";
+
+export interface AdminResolveInput {
+  action: AdminMatchAction;
+  winnerTeam?: 1 | 2 | null;
+  team1Score?: number | null;
+  team2Score?: number | null;
+  reason?: string | null;
+}
+
+/**
+ * Keputusan admin atas hasil pertandingan: konfirmasi, void (batalkan +
+ * kembalikan rating), atau ganti pemenang (rating lama dibalik lalu dihitung
+ * ulang). Semua transisi status dan pembalikan rating terjadi di database.
+ */
+export async function adminResolveMatch(
+  matchId: string,
+  adminUserId: string,
+  input: AdminResolveInput
+): Promise<{ success: boolean; message: string; rating: ApplyRatingResponse | null }> {
+  const supabase = createClient();
+
+  if (input.action === "change_winner") {
+    if (input.winnerTeam !== 1 && input.winnerTeam !== 2) {
+      throw new Error("Pilih pemenang baru (Tim 1 atau Tim 2).");
+    }
+    if (
+      !Number.isInteger(input.team1Score) ||
+      !Number.isInteger(input.team2Score) ||
+      Number(input.team1Score) < 0 ||
+      Number(input.team2Score) < 0
+    ) {
+      throw new Error("Skor baru wajib diisi untuk mengganti pemenang.");
+    }
+    if (input.team1Score === input.team2Score) {
+      throw new Error("Skor pertandingan tenis tidak boleh seri.");
+    }
+    const expectedWinner = Number(input.team1Score) > Number(input.team2Score) ? 1 : 2;
+    if (expectedWinner !== input.winnerTeam) {
+      throw new Error("Pemenang baru tidak sesuai dengan skor yang diisi.");
+    }
+  }
+
+  const { error } = await supabase.rpc("admin_resolve_match", {
+    p_match_id: matchId,
+    p_action: input.action,
+    p_winner_team: input.action === "change_winner" ? input.winnerTeam : null,
+    p_team1_score: input.action === "change_winner" ? input.team1Score : null,
+    p_team2_score: input.action === "change_winner" ? input.team2Score : null,
+    p_reason: input.reason ?? null,
+  });
+
+  if (error) throw new Error(error.message);
+
+  const adminClient = createAdminClient();
+  let rating: ApplyRatingResponse | null = null;
+  if (input.action === "confirm" || input.action === "change_winner") {
+    rating = await applyVerifiedMatchRatings(matchId, adminClient ?? undefined);
+  }
+
+  try {
+    // Admin bukan peserta/penyelenggara, sedangkan tantangan bersifat privat
+    // (RLS `matches are publicly readable` tidak mencakup admin). Notifikasi
+    // best-effort ini butuh baris pertandingan, jadi baca lewat service role.
+    const { team1, team2, match } = await getMatchContext(matchId, adminClient ?? undefined);
+    const participantIds = [...team1, ...team2].map((participant) => participant.user_id);
+    await notifyResultResolved(
+      participantIds,
+      matchId,
+      match.title ?? "Pertandingan",
+      input.action
+    );
+  } catch (notifyError) {
+    logError("admin.resolve.notify", notifyError, { matchId, adminUserId });
+  }
+
+  const message =
+    input.action === "void"
+      ? "Pertandingan dibatalkan dan rating dikembalikan."
+      : input.action === "change_winner"
+      ? "Pemenang diubah dan rating dihitung ulang."
+      : "Hasil pertandingan dikonfirmasi.";
+
+  return { success: true, message, rating };
+}
+
 /**
  * Applies rating changes for a confirmed match. Must only be called after confirmation.
  */
@@ -571,6 +840,9 @@ export async function applyVerifiedMatchRatings(
     );
   }
 
+  // Setiap pertandingan yang sudah terkonfirmasi dihitung ke MPR, baik dibuat
+  // host maupun pemain biasa (tidak ada lagi ranked/unranked).
+
   // MPR only uses real win/loss results. Walkovers never change rating.
   if (result.is_walkover === true || metadataObject(result.metadata).is_walkover === true) {
     return {
@@ -585,6 +857,7 @@ export async function applyVerifiedMatchRatings(
     .from("rating_history")
     .select("id")
     .eq("match_id", matchId)
+    .is("reversed_at", null)
     .limit(1);
 
   if (existingHistory && existingHistory.length > 0) {
@@ -723,78 +996,106 @@ export async function applyVerifiedMatchRatings(
     });
   }
 
-  for (const item of resultsToPersist) {
+  const ratingChanges = resultsToPersist.map((item) => {
     const current = ratingMap.get(item.result.userId);
     const oldRating = current?.currentRating ?? item.result.oldRating;
     const newRating = item.result.newRating;
-    const delta = Math.round(newRating - oldRating);
     const matchesPlayed = (current?.matchesPlayed ?? 0) + 1;
     const wins = (current?.wins ?? 0) + (item.matchOutcome === "win" ? 1 : 0);
     const losses = (current?.losses ?? 0) + (item.matchOutcome === "loss" ? 1 : 0);
     const draws = (current?.draws ?? 0) + (item.matchOutcome === "draw" ? 1 : 0);
     const peakRating = Math.max(current?.peakRating ?? newRating, newRating);
 
-    const { error: rpcError } = await supabase.rpc("apply_match_rating_change", {
-      p_user_id: item.result.userId,
-      p_match_id: matchId,
-      p_old_rating: oldRating,
-      p_new_rating: newRating,
-      p_rating_change: delta,
-      p_change_reason: truncateReason(item.result.changeReason),
-      p_match_result: item.matchOutcome,
-      p_opponent_id: item.opponentId,
-      p_opponent_rating: item.opponentRating,
-      p_matches_played: matchesPlayed,
-      p_wins: wins,
-      p_losses: losses,
-      p_draws: draws,
-      p_peak_rating: peakRating,
-    });
+    return {
+      user_id: item.result.userId,
+      old_rating: oldRating,
+      new_rating: newRating,
+      change_reason: truncateReason(item.result.changeReason),
+      match_result: item.matchOutcome,
+      opponent_id: item.opponentId,
+      opponent_rating: item.opponentRating,
+      matches_played: matchesPlayed,
+      wins,
+      losses,
+      draws,
+      peak_rating: peakRating,
+    };
+  });
 
-    if (rpcError) {
-      // The RPC is created by the match workflow migration. Until it is applied,
-      // persist directly so the result is not lost; RLS may still block the update.
-      logError("rating.rpc", rpcError, {
-        matchId,
-        userId: item.result.userId,
-        code: rpcError.code,
+  // Terapkan SEMUA perubahan rating satu pertandingan dalam satu transaksi
+  // database. Bila migrasi batch belum diterapkan, jatuh kembali ke RPC
+  // per-pemain agar hasil tidak hilang.
+  const { error: batchError } = await supabase.rpc("apply_match_rating_changes", {
+    p_match_id: matchId,
+    p_changes: ratingChanges,
+  });
+
+  if (batchError) {
+    logError("rating.batch_rpc", batchError, { matchId, code: batchError.code });
+
+    for (const change of ratingChanges) {
+      const { error: rpcError } = await supabase.rpc("apply_match_rating_change", {
+        p_user_id: change.user_id,
+        p_match_id: matchId,
+        p_old_rating: change.old_rating,
+        p_new_rating: change.new_rating,
+        p_rating_change: Math.round(change.new_rating - change.old_rating),
+        p_change_reason: change.change_reason,
+        p_match_result: change.match_result,
+        p_opponent_id: change.opponent_id,
+        p_opponent_rating: change.opponent_rating,
+        p_matches_played: change.matches_played,
+        p_wins: change.wins,
+        p_losses: change.losses,
+        p_draws: change.draws,
+        p_peak_rating: change.peak_rating,
       });
-      const { error: historyError } = await supabase.from("rating_history").insert({
-        user_id: item.result.userId,
-        match_id: matchId,
-        old_rating: oldRating,
-        new_rating: newRating,
-        change_reason: truncateReason(item.result.changeReason),
-        match_result: item.matchOutcome,
-        opponent_id: item.opponentId,
-        opponent_rating: item.opponentRating,
-        algorithm_version: 2,
-      });
 
-      if (historyError) {
-        throw new Error(
-          `Rating tidak dapat disimpan (${rpcError.message || rpcError.code}): ${historyError.message}. Terapkan migrasi match workflow terlebih dahulu.`
-        );
-      }
+      if (rpcError) {
+        // The RPC is created by the match workflow migration. Until it is applied,
+        // persist directly so the result is not lost; RLS may still block the update.
+        logError("rating.rpc", rpcError, {
+          matchId,
+          userId: change.user_id,
+          code: rpcError.code,
+        });
+        const { error: historyError } = await supabase.from("rating_history").insert({
+          user_id: change.user_id,
+          match_id: matchId,
+          old_rating: change.old_rating,
+          new_rating: change.new_rating,
+          change_reason: change.change_reason,
+          match_result: change.match_result,
+          opponent_id: change.opponent_id,
+          opponent_rating: change.opponent_rating,
+          algorithm_version: 2,
+        });
 
-      const { error: updateError } = await supabase
-        .from("player_ratings")
-        .update({
-          current_rating: newRating,
-          peak_rating: peakRating,
-          matches_played: matchesPlayed,
-          wins,
-          losses,
-          draws,
-          last_match_at: new Date().toISOString(),
-          last_rating_change_at: new Date().toISOString(),
-        })
-        .eq("user_id", item.result.userId);
+        if (historyError) {
+          throw new Error(
+            `Rating tidak dapat disimpan (${rpcError.message || rpcError.code}): ${historyError.message}. Terapkan migrasi match workflow terlebih dahulu.`
+          );
+        }
 
-      if (updateError) {
-        throw new Error(
-          `Rating tidak dapat diperbarui: ${updateError.message}. Terapkan migrasi match workflow terlebih dahulu.`
-        );
+        const { error: updateError } = await supabase
+          .from("player_ratings")
+          .update({
+            current_rating: change.new_rating,
+            peak_rating: change.peak_rating,
+            matches_played: change.matches_played,
+            wins: change.wins,
+            losses: change.losses,
+            draws: change.draws,
+            last_match_at: new Date().toISOString(),
+            last_rating_change_at: new Date().toISOString(),
+          })
+          .eq("user_id", change.user_id);
+
+        if (updateError) {
+          throw new Error(
+            `Rating tidak dapat diperbarui: ${updateError.message}. Terapkan migrasi match workflow terlebih dahulu.`
+          );
+        }
       }
     }
   }

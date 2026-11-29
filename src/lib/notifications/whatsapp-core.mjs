@@ -5,6 +5,27 @@
 /** Kontak admin MATCHPOIN untuk tombol floating "Chat Admin". */
 export const ADMIN_WHATSAPP_NUMBER = "6285128066022";
 
+/** Jeda acak antar pesan outbox (ms) agar nomor tidak diblokir WhatsApp. */
+export const OUTBOX_DELAY_MIN_MS = 3000;
+export const OUTBOX_DELAY_MAX_MS = 8000;
+/** Jumlah pesan maksimum per pemanggilan processOutbox (batas waktu serverless). */
+export const OUTBOX_BATCH_LIMIT = 5;
+/** Percobaan maksimum sebelum baris outbox ditandai gagal permanen. */
+export const OUTBOX_MAX_ATTEMPTS = 3;
+/** Batas pengiriman WhatsApp per pembuat per hari. */
+export const WA_MAX_PER_CREATOR_PER_DAY = 30;
+/** Batas pengiriman WhatsApp global per jam. */
+export const WA_MAX_GLOBAL_PER_HOUR = 60;
+/** Nomor berhenti dikirimi setelah sekian kegagalan berturut-turut. */
+export const WA_MAX_FAILURES_PER_NUMBER = 3;
+/** Rentang rating undangan: target +/- 100 (inklusif). */
+export const INVITE_RATING_RANGE = 100;
+/** Rentang MPR yang dianggap masuk akal untuk input target undangan. */
+export const MPR_MIN = 0;
+export const MPR_MAX = 3000;
+/** Jumlah undangan maksimum dalam satu klik kirim (menjaga batas waktu server). */
+export const MAX_INVITES_PER_SEND = 50;
+
 /** Grup WhatsApp resmi Liga Tennis Season 1 Makassar; pendaftar otomatis diarahkan ke sini. */
 export const LEAGUE_WHATSAPP_GROUP_URL = "https://chat.whatsapp.com/Lea6qDW5yuNAU5YruHALTV";
 
@@ -62,6 +83,31 @@ export function normalizeWhatsappContact(input) {
 /** True bila `input` adalah nomor WhatsApp Indonesia yang sah. */
 export function isValidWhatsappNumber(input) {
   return normalizeWhatsappNumber(input) !== "";
+}
+
+/** JID WhatsApp yang dipakai GOWA: `62812...@s.whatsapp.net`. */
+export function toWhatsappJid(input) {
+  const normalized = normalizeWhatsappNumber(input);
+  return normalized ? `${normalized}@s.whatsapp.net` : "";
+}
+
+/**
+ * Tampilan nomor yang disamarkan untuk UI/log, mis. `0812****345`.
+ * Tidak pernah mengembalikan nomor lengkap.
+ */
+export function maskWhatsappNumber(input) {
+  const normalized = normalizeWhatsappNumber(input);
+  if (!normalized) return "";
+  const local = `0${normalized.slice(2)}`;
+  if (local.length <= 7) return `${local.slice(0, 2)}****`;
+  return `${local.slice(0, 4)}****${local.slice(-3)}`;
+}
+
+/** True bila teks masuk adalah perintah berhenti (BERHENTI/STOP). */
+export function isWhatsappStopCommand(text) {
+  if (typeof text !== "string") return false;
+  const normalized = text.trim().toUpperCase();
+  return normalized === "BERHENTI" || normalized === "STOP";
 }
 
 /** Tautan chat langsung ke sebuah nomor (`https://wa.me/62812...`). */
@@ -131,6 +177,41 @@ export function buildChallengeMessage({
 }
 
 /**
+ * Pesan konfirmasi untuk host setelah pemain mengajukan slot pada pertandingan
+ * terbuka. Dipakai tombol "Chat WhatsApp Host" di halaman detail pertandingan.
+ */
+export function buildJoinRequestMessage({
+  playerName,
+  matchTitle,
+  matchDate,
+  startTime,
+  courtName,
+  appUrl,
+  matchId,
+}) {
+  const lines = [];
+  lines.push(`*MATCHPOIN* — Permohonan Bergabung`);
+  lines.push("");
+  lines.push(
+    `Halo Host, saya ${playerName || "seorang pemain"} sudah mengajukan bergabung pada pertandingan berikut.`
+  );
+  lines.push("");
+  if (matchTitle) lines.push(`Pertandingan: ${matchTitle}`);
+  if (matchDate) {
+    const date = String(matchDate).slice(0, 10);
+    lines.push(`Tanggal: ${date}${startTime ? ` pukul ${String(startTime).slice(0, 5)}` : ""}`);
+  }
+  if (courtName) lines.push(`Lapangan: ${courtName}`);
+  lines.push("");
+  lines.push("Mohon konfirmasi permohonan saya. Terima kasih.");
+  if (appUrl && matchId) {
+    lines.push("");
+    lines.push(`Detail pertandingan: ${appUrl.replace(/\/$/, "")}/matches/${matchId}`);
+  }
+  return lines.join("\n");
+}
+
+/**
  * Pesan penutup pendaftaran liga: mengingatkan nomor yang dipakai dan
  * memberikan tautan grup agar pemain langsung bergabung.
  */
@@ -147,5 +228,123 @@ export function buildLeagueWelcomeMessage({ playerName, categoryLabel, groupUrl 
     lines.push("Gabung grup WhatsApp Liga Tennis Season 1 Makassar untuk info jadwal dan lawan:");
     lines.push(groupUrl);
   }
+  return lines.join("\n");
+}
+
+/**
+ * Pesan ke host saat ada pemain mengajukan bergabung ke komunitas.
+ * Dipakai notifikasi WhatsApp otomatis (bila gateway dikonfigurasi).
+ */
+export function buildCommunityJoinRequestMessage({
+  playerName,
+  communityName,
+  appUrl,
+}) {
+  const lines = [];
+  lines.push(`*MATCHPOIN* — Permintaan Bergabung Komunitas`);
+  lines.push("");
+  lines.push(
+    `Halo Host, ${playerName || "seorang pemain"} ingin bergabung dengan komunitas *${communityName || "Anda"}*.`
+  );
+  lines.push("Buka dasbor host untuk menerima atau menolak permintaan ini.");
+  if (appUrl) {
+    lines.push("");
+    lines.push(`Dasbor host: ${appUrl.replace(/\/$/, "")}/host`);
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Pesan ke pemain setelah host menerima atau menolak permintaan bergabung.
+ */
+export function buildCommunityJoinDecisionMessage({
+  playerName,
+  communityName,
+  approved,
+  appUrl,
+  communityId,
+}) {
+  const name = communityName || "komunitas";
+  const lines = [];
+  lines.push(
+    approved
+      ? `*MATCHPOIN* — Permintaan Bergabung Diterima`
+      : `*MATCHPOIN* — Permintaan Bergabung Ditolak`
+  );
+  lines.push("");
+  lines.push(
+    approved
+      ? `Halo ${playerName || "Pemain"}, permintaan Anda bergabung dengan *${name}* telah diterima.`
+      : `Halo ${playerName || "Pemain"}, permintaan Anda bergabung dengan *${name}* ditolak. Anda dapat mengajukan lagi kapan saja.`
+  );
+  if (appUrl && communityId) {
+    lines.push("");
+    lines.push(
+      `Lihat komunitas: ${appUrl.replace(/\/$/, "")}/communities/${communityId}`
+    );
+  }
+  return lines.join("\n");
+}
+/**
+ * Pesan undangan bermain dari pembuat pertandingan (host atau pemain biasa).
+ * Dipakai untuk undangan berdasarkan rating. Tanpa emoji berlebihan dan
+ * selalu diakhiri petunjuk berhenti agar penerima bisa opt-out.
+ */
+export function buildMatchInvitationMessage({
+  inviterName,
+  matchTitle,
+  matchDate,
+  startTime,
+  courtName,
+  appUrl,
+  invitationId,
+}) {
+  const lines = [];
+  lines.push(`*MATCHPOIN* — Undangan Bermain`);
+  lines.push("");
+  lines.push(
+    `${inviterName || "Seorang pemain"} mengundang Anda bergabung ke pertandingan berikut.`
+  );
+  lines.push("");
+  if (matchTitle) lines.push(`Pertandingan: ${matchTitle}`);
+  if (matchDate) {
+    const date = String(matchDate).slice(0, 10);
+    lines.push(`Tanggal: ${date}${startTime ? ` pukul ${String(startTime).slice(0, 5)}` : ""}`);
+  }
+  if (courtName) lines.push(`Lapangan: ${courtName}`);
+  lines.push("");
+  if (appUrl && invitationId) {
+    lines.push(
+      `Terima atau tolak undangan di: ${appUrl.replace(/\/$/, "")}/undangan/${invitationId}`
+    );
+  } else if (appUrl) {
+    lines.push(`Buka MATCHPOIN: ${appUrl.replace(/\/$/, "")}`);
+  }
+  lines.push("");
+  lines.push("Balas BERHENTI untuk tidak menerima undangan lagi.");
+  return lines.join("\n");
+}
+
+/**
+ * Pesan ke lawan bahwa hasil pertandingan sudah dikirim dan menunggu
+ * konfirmasi/sanggahan dalam 24 jam.
+ */
+export function buildResultSubmittedWhatsappMessage({
+  matchTitle,
+  appUrl,
+  matchId,
+}) {
+  const lines = [];
+  lines.push(`*MATCHPOIN* — Hasil Pertandingan Dikirim`);
+  lines.push("");
+  lines.push(
+    `Hasil "${matchTitle || "Pertandingan"}" sudah dikirim. Konfirmasi atau sanggah dalam 24 jam.`
+  );
+  if (appUrl && matchId) {
+    lines.push("");
+    lines.push(`Lihat hasil: ${appUrl.replace(/\/$/, "")}/matches/${matchId}`);
+  }
+  lines.push("");
+  lines.push("Balas BERHENTI untuk tidak menerima notifikasi lagi.");
   return lines.join("\n");
 }

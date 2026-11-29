@@ -820,7 +820,12 @@ async function notifyChallengedOpponents(input: {
 
     await Promise.all(
       input.inviteeIds.map((inviteeId) =>
-        notifyChallengeViaWhatsapp({ inviteeId, message })
+        notifyChallengeViaWhatsapp({
+          inviteeId,
+          message,
+          inviterId: input.organizerId,
+          matchId: input.matchId,
+        })
       )
     );
   } catch (error) {

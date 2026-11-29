@@ -7,7 +7,10 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { CommunityLogo } from "@/components/community/community-logo";
+import { WhatsappOptOutToggle } from "@/components/profile/whatsapp-opt-out-toggle";
 import { createClient } from "@/lib/supabase/client";
+import { resolveCommunityLogoUrl } from "@/lib/community/logo";
 import { calculateProfileCompletion } from "@/lib/services/player-service";
 import type { PlayerStats } from "@/lib/services/match-history-service";
 import {
@@ -22,9 +25,28 @@ import {
   Loader2,
   AlertCircle,
   Sparkles,
+  Users,
 } from "lucide-react";
 import type { DbUser, PlayerProfile, PlayerRating, City } from "@/types/database.types";
 import { MPR_STARTING_RATING, mprCategoryLabel } from "@/lib/rating/mpr-core.mjs";
+
+type MyCommunityItem = {
+  id: string;
+  name: string;
+  city: string | null;
+  logoUrl: string | null;
+  status: string;
+  role: string;
+};
+
+const COMMUNITY_STATUS: Record<
+  string,
+  { label: string; variant: "success" | "secondary" | "destructive" }
+> = {
+  approved: { label: "Anggota", variant: "success" },
+  pending: { label: "Menunggu", variant: "secondary" },
+  rejected: { label: "Ditolak", variant: "destructive" },
+};
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -33,6 +55,7 @@ export default function ProfilePage() {
   const [rating, setRating] = useState<PlayerRating | null>(null);
   const [city, setCity] = useState<City | null>(null);
   const [stats, setStats] = useState<PlayerStats | null>(null);
+  const [myCommunities, setMyCommunities] = useState<MyCommunityItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -87,6 +110,48 @@ export default function ProfilePage() {
 
         if (ratingData) {
           setRating(ratingData as PlayerRating);
+        }
+
+        const { data: membershipRows } = await supabase
+          .from("community_members")
+          .select("community_id, status, role")
+          .eq("user_id", authUser.id);
+
+        if (membershipRows && membershipRows.length > 0) {
+          const communityIds = Array.from(
+            new Set(membershipRows.map((row) => row.community_id as string))
+          );
+          const { data: communityRows } = await supabase
+            .from("communities")
+            .select("id, name, city, logo_key, logo_updated_at")
+            .in("id", communityIds);
+
+          const communityById = new Map(
+            ((communityRows ?? []) as Array<{
+              id: string;
+              name: string;
+              city: string | null;
+              logo_key: string | null;
+              logo_updated_at: string | null;
+            }>).map((community) => [community.id, community])
+          );
+
+          setMyCommunities(
+            membershipRows
+              .map((row) => {
+                const community = communityById.get(row.community_id as string);
+                if (!community) return null;
+                return {
+                  id: community.id,
+                  name: community.name,
+                  city: community.city,
+                  logoUrl: resolveCommunityLogoUrl(community),
+                  status: row.status as string,
+                  role: row.role as string,
+                };
+              })
+              .filter((entry): entry is MyCommunityItem => entry !== null)
+          );
         }
 
         try {
@@ -263,6 +328,67 @@ export default function ProfilePage() {
                   <span className="text-slate-400">Nomor Telepon:</span>
                   <span className="font-medium text-slate-800">{user?.phone || "Belum diatur"}</span>
                 </div>
+                <WhatsappOptOutToggle />
+              </CardContent>
+            </Card>
+
+            <Card className="border-slate-200">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                  <Users className="h-4 w-4 text-matchpoin-tennis" />
+                  Komunitas Saya
+                </CardTitle>
+                <CardDescription className="text-[11px]">
+                  Status keanggotaan komunitas Anda.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {myCommunities.length === 0 ? (
+                  <div className="space-y-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-center">
+                    <p className="text-xs text-slate-500">
+                      Anda belum mengajukan atau bergabung ke komunitas mana pun.
+                    </p>
+                    <Link href="/communities">
+                      <Button variant="outline" size="sm" className="text-xs">
+                        Jelajahi Komunitas
+                      </Button>
+                    </Link>
+                  </div>
+                ) : (
+                  <ul className="space-y-2">
+                    {myCommunities.map((community) => {
+                      const status =
+                        COMMUNITY_STATUS[community.status] ?? COMMUNITY_STATUS.rejected;
+                      return (
+                        <li key={community.id}>
+                          <Link
+                            href={`/communities/${community.id}`}
+                            className="flex items-center gap-2.5 rounded-xl border border-slate-100 p-2.5 hover:bg-slate-50"
+                          >
+                            <CommunityLogo
+                              src={community.logoUrl}
+                              name={community.name}
+                              size="sm"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-xs font-semibold text-slate-800">
+                                {community.name}
+                              </span>
+                              <span className="block truncate text-[10px] text-slate-400">
+                                {community.role === "host"
+                                  ? "Host komunitas"
+                                  : community.city || "Kota belum diisi"}
+                              </span>
+                            </span>
+                            <Badge variant={status.variant} className="shrink-0 text-[10px]">
+                              {status.label}
+                            </Badge>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -415,7 +541,9 @@ export default function ProfilePage() {
                   >
                     <div className="min-w-0">
                       <p className="font-semibold text-slate-800 truncate">{entry.title}</p>
-                      <p className="text-[10px] text-slate-400">{entry.categoryLabel}</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-[10px] text-slate-400">{entry.categoryLabel}</p>
+                      </div>
                     </div>
                     <div className="text-right shrink-0">
                       {entry.scoreA !== null && entry.scoreB !== null ? (

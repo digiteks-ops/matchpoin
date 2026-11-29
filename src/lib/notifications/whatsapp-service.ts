@@ -1,41 +1,45 @@
-import { createAdminClient } from "@/lib/supabase/admin";
+import "server-only";
 import { logError } from "@/lib/errors";
 import { SITE_URL } from "@/lib/site-config";
 import {
   buildCommunityJoinDecisionMessage,
   buildCommunityJoinRequestMessage,
+  buildResultSubmittedWhatsappMessage,
   normalizeWhatsappNumber,
 } from "./whatsapp-core.mjs";
+import {
+  getWhatsappProviderKind,
+  isGatewayActive,
+  sendWhatsappViaProvider,
+  type SendWhatsappResult,
+} from "./whatsapp-sender";
+import { enqueueWhatsappMessage, getWhatsappRecipient } from "./whatsapp-outbox";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
- * Pengiriman WhatsApp lewat penyedia gateway (Fonnte/Wablas-compatible).
+ * Pengiriman WhatsApp lewat penyedia aktif (GOWA atau gateway lama).
  *
- * Konfigurasi lewat environment — tanpa nilai di bawah, semua pengiriman
- * dilewati dengan tenang (tanpa error) supaya alur pendaftaran dan tantangan
- * tetap berjalan meski gateway belum dipasang:
+ * Notifikasi otomatis TIDAK dikirim langsung dari request pengguna: pesan masuk
+ * ke `whatsapp_outbox` lalu diproses bertahap (jeda 3–8 detik) oleh UI atau
+ * cron. Dengan begitu:
+ *   - GOWA_ENABLED=false tetap aman (tidak ada pengiriman, UI memakai wa.me),
+ *   - batas 30/pembuat/hari dan 60/jam global dihormati,
+ *   - penerima dengan wa_opt_out tidak pernah dikirimi.
  *
- *   WHATSAPP_API_URL     endpoint kirim, mis. https://api.fonnte.com/send
- *   WHATSAPP_API_TOKEN   token penyedia
- *   WHATSAPP_API_STYLE   `form` (default, Fonnte) atau `json` (Wablas/generik)
- *
- * Pesan gagal TIDAK PERNAH menggagalkan aksi utama: pemanggil hanya mencatat
- * log. Notifikasi WhatsApp adalah pelengkap, bukan syarat.
+ * Kegagalan WhatsApp tidak pernah menggagalkan aksi utama.
  */
+
+export type { SendWhatsappResult };
 
 export function isWhatsappConfigured(): boolean {
-  return Boolean(process.env.WHATSAPP_API_URL?.trim() && process.env.WHATSAPP_API_TOKEN?.trim());
+  return isGatewayActive();
 }
 
-export interface SendWhatsappResult {
-  sent: boolean;
-  /** Alasan saat `sent` false — untuk log, bukan untuk ditampilkan ke pengguna. */
-  reason?: string;
+export function getWhatsappProvider(): "gowa" | "legacy" | "wame" {
+  return getWhatsappProviderKind();
 }
 
-/**
- * Mengirim satu pesan WhatsApp ke nomor tujuan.
- * Nomor dinormalkan ke `628...`; nomor tidak sah dianggap gagal kirim.
- */
+/** Kirim satu pesan langsung (dipakai tombol "Kirim pesan tes" admin). */
 export async function sendWhatsappMessage(
   target: string | null | undefined,
   message: string
@@ -43,128 +47,86 @@ export async function sendWhatsappMessage(
   const to = normalizeWhatsappNumber(target ?? "");
   if (!to) return { sent: false, reason: "nomor-tidak-sah" };
   if (!message.trim()) return { sent: false, reason: "pesan-kosong" };
-  if (!isWhatsappConfigured()) return { sent: false, reason: "gateway-belum-dikonfigurasi" };
-
-  const url = process.env.WHATSAPP_API_URL!.trim();
-  const token = process.env.WHATSAPP_API_TOKEN!.trim();
-  const style = (process.env.WHATSAPP_API_STYLE ?? "form").trim().toLowerCase();
-
-  try {
-    const init: RequestInit =
-      style === "json"
-        ? {
-            method: "POST",
-            headers: {
-              Authorization: token,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ phone: to, message }),
-          }
-        : (() => {
-            const body = new FormData();
-            body.append("target", to);
-            body.append("message", message);
-            return {
-              method: "POST" as const,
-              headers: { Authorization: token },
-              body,
-            };
-          })();
-
-    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(8000) });
-    if (!response.ok) {
-      return { sent: false, reason: `http-${response.status}` };
-    }
-    return { sent: true };
-  } catch (error) {
-    return { sent: false, reason: error instanceof Error ? error.message : "gagal-kirim" };
-  }
+  return sendWhatsappViaProvider(to, message);
 }
 
 /**
- * Mengambil nomor WhatsApp seorang pemain dari `public.users.phone`.
- * Memakai service role karena baris milik pemain lain tidak terbaca RLS.
- * Mengembalikan null bila pemain belum mengisi nomor.
+ * Nomor WhatsApp seorang pemain dari `public.users.phone` (untuk tautan
+ * kontak manual seperti "Chat Host"). Pengiriman otomatis tetap menghormati
+ * opt-out di `whatsapp-outbox`.
  */
 export async function getPlayerWhatsappNumber(userId: string): Promise<string | null> {
   if (!userId) return null;
-  const admin = createAdminClient();
-  if (!admin) return null;
-  try {
-    const { data, error } = await admin
-      .from("users")
-      .select("phone")
-      .eq("id", userId)
-      .maybeSingle();
-    if (error) {
-      logError("whatsapp.lookup", error, { userId });
-      return null;
-    }
-    const normalized = normalizeWhatsappNumber((data as { phone?: string | null } | null)?.phone ?? "");
-    return normalized || null;
-  } catch (error) {
-    logError("whatsapp.lookup", error, { userId });
-    return null;
+  const recipient = await getWhatsappRecipient(userId);
+  return recipient.phone;
+}
+
+async function enqueueForUser(input: {
+  userId: string;
+  type: string;
+  body: string;
+  createdBy?: string | null;
+  relatedType?: string | null;
+  relatedId?: string | null;
+}): Promise<void> {
+  const result = await enqueueWhatsappMessage(input);
+  if (!result.queued) {
+    // Alasan tidak berisi nomor atau rahasia; aman untuk log.
+    logError("whatsapp.outbox.skipped", new Error(result.reason ?? "tidak-diantre"), {
+      userId: input.userId,
+      type: input.type,
+    });
   }
 }
 
 /**
- * Kirim notifikasi WhatsApp bahwa seorang host menantang lawan.
- * Diam-diam tidak melakukan apa pun bila gateway belum aktif atau lawan belum
- * mencantumkan nomor WhatsApp — pertandingan tetap dibuat.
+ * Beri tahu lawan lewat WhatsApp bahwa seorang host menantang.
+ * Masuk antrean; pertandingan tetap dibuat meski gateway mati.
  */
 export async function notifyChallengeViaWhatsapp(input: {
   inviteeId: string;
   message: string;
+  inviterId?: string | null;
+  matchId?: string | null;
 }): Promise<void> {
-  if (!isWhatsappConfigured()) return;
   try {
-    const number = await getPlayerWhatsappNumber(input.inviteeId);
-    if (!number) return;
-    const result = await sendWhatsappMessage(number, input.message);
-    if (!result.sent) {
-      logError("whatsapp.challenge", new Error(result.reason ?? "gagal"), {
-        inviteeId: input.inviteeId,
-      });
-    }
+    await enqueueForUser({
+      userId: input.inviteeId,
+      type: "challenge",
+      body: input.message,
+      createdBy: input.inviterId ?? null,
+      relatedType: "match",
+      relatedId: input.matchId ?? null,
+    });
   } catch (error) {
     logError("whatsapp.challenge", error, { inviteeId: input.inviteeId });
   }
 }
 
-/**
- * Beri tahu host lewat WhatsApp bahwa ada permintaan bergabung baru.
- * Notifikasi dalam aplikasi tetap dibuat terpisah; kegagalan WhatsApp tidak
- * pernah menggagalkan permintaan bergabung.
- */
+/** Beri tahu host bahwa ada permintaan bergabung baru. */
 export async function notifyCommunityJoinRequestViaWhatsapp(input: {
   hostId: string;
   playerName: string;
   communityName: string;
 }): Promise<void> {
-  if (!isWhatsappConfigured()) return;
   try {
-    const number = await getPlayerWhatsappNumber(input.hostId);
-    if (!number) return;
     const message = buildCommunityJoinRequestMessage({
       playerName: input.playerName,
       communityName: input.communityName,
       appUrl: SITE_URL,
     });
-    const result = await sendWhatsappMessage(number, message);
-    if (!result.sent) {
-      logError("whatsapp.community_join_request", new Error(result.reason ?? "gagal"), {
-        hostId: input.hostId,
-      });
-    }
+    await enqueueForUser({
+      userId: input.hostId,
+      type: "community_join_request",
+      body: message,
+      relatedType: "community",
+    });
   } catch (error) {
     logError("whatsapp.community_join_request", error, { hostId: input.hostId });
   }
 }
 
-/**
- * Beri tahu pemain lewat WhatsApp setelah host memutuskan permintaan bergabung.
- */
+/** Beri tahu pemain setelah host memutuskan permintaan bergabung. */
 export async function notifyCommunityJoinDecisionViaWhatsapp(input: {
   playerId: string;
   playerName: string;
@@ -172,10 +134,7 @@ export async function notifyCommunityJoinDecisionViaWhatsapp(input: {
   communityName: string;
   approved: boolean;
 }): Promise<void> {
-  if (!isWhatsappConfigured()) return;
   try {
-    const number = await getPlayerWhatsappNumber(input.playerId);
-    if (!number) return;
     const message = buildCommunityJoinDecisionMessage({
       playerName: input.playerName,
       communityName: input.communityName,
@@ -183,15 +142,49 @@ export async function notifyCommunityJoinDecisionViaWhatsapp(input: {
       appUrl: SITE_URL,
       communityId: input.communityId,
     });
-    const result = await sendWhatsappMessage(number, message);
-    if (!result.sent) {
-      logError("whatsapp.community_join_decision", new Error(result.reason ?? "gagal"), {
-        playerId: input.playerId,
-      });
-    }
-  } catch (error) {
-    logError("whatsapp.community_join_decision", error, {
-      playerId: input.playerId,
+    await enqueueForUser({
+      userId: input.playerId,
+      type: "community_join_decision",
+      body: message,
+      relatedType: "community",
+      relatedId: input.communityId,
     });
+  } catch (error) {
+    logError("whatsapp.community_join_decision", error, { playerId: input.playerId });
   }
+}
+
+/**
+ * Beri tahu lawan bahwa hasil pertandingan sudah dikirim dan menunggu
+ * konfirmasi/sanggahan 24 jam. Hanya dipanggil bila hook hasil sudah ada.
+ */
+export async function notifyResultSubmittedViaWhatsapp(input: {
+  recipientIds: string[];
+  matchId: string;
+  matchTitle: string;
+}): Promise<void> {
+  const message = buildResultSubmittedWhatsappMessage({
+    matchTitle: input.matchTitle,
+    appUrl: SITE_URL,
+    matchId: input.matchId,
+  });
+  await Promise.all(
+    input.recipientIds.map((userId) =>
+      enqueueForUser({
+        userId,
+        type: "result_submitted",
+        body: message,
+        relatedType: "match",
+        relatedId: input.matchId,
+      })
+    )
+  );
+}
+
+/**
+ * Cek apakah service role tersedia (dibutuhkan outbox untuk membaca nomor
+ * penerima). Dipakai halaman admin untuk menampilkan peringatan.
+ */
+export function hasWhatsappAdminAccess(): boolean {
+  return Boolean(createAdminClient());
 }
