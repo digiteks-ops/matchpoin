@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next";
-
-const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://matchpoin.vercel.app").replace(/\/$/, "");
+import { SITE_URL } from "@/lib/site-config";
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -11,7 +10,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/admin", "/api/", "/dashboard", "/profile", "/notifications", "/auth/"],
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
-    host: baseUrl,
+    sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
   };
 }

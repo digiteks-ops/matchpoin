@@ -7,6 +7,9 @@ import {
   LEAGUE_WHATSAPP_GROUP_URL,
   adminWhatsappUrl,
   buildChallengeMessage,
+  buildCommunityJoinDecisionMessage,
+  buildCommunityJoinRequestMessage,
+  buildJoinRequestMessage,
   buildLeagueWelcomeMessage,
   isValidWhatsappNumber,
   normalizeWhatsappNumber,
@@ -72,7 +75,7 @@ test("pesan tantangan memuat lawan, jadwal, dan tautan match", () => {
     startTime: "07:30:00",
     courtName: "Lapangan Banteng",
     categoryLabel: "Tunggal Putra",
-    appUrl: "https://matchpoin.vercel.app/",
+    appUrl: "https://matchpoin.web.id/",
     matchId: "m-123",
     groupUrl: LEAGUE_WHATSAPP_GROUP_URL,
   });
@@ -81,10 +84,34 @@ test("pesan tantangan memuat lawan, jadwal, dan tautan match", () => {
   assert.match(message, /Sparring Sabtu Pagi/);
   assert.match(message, /2027-01-09 pukul 07:30/);
   assert.match(message, /Lapangan Banteng/);
-  assert.match(message, /https:\/\/matchpoin\.vercel\.app\/matches\/m-123/);
+  assert.match(message, /https:\/\/matchpoin\.web\.id\/matches\/m-123/);
   assert.match(message, /chat\.whatsapp\.com/);
   // Tanpa garis miring ganda dari appUrl.
-  assert.doesNotMatch(message, /vercel\.app\/\/matches/);
+  assert.doesNotMatch(message, /matchpoin\.web\.id\/\/matches/);
+});
+
+test("pesan permohonan bergabung memuat host, jadwal, dan tautan match", () => {
+  const message = buildJoinRequestMessage({
+    playerName: "Rizky Tennis",
+    matchTitle: "Sparring Sabtu Pagi",
+    matchDate: "2027-01-09",
+    startTime: "07:30:00",
+    courtName: "Lapangan Banteng",
+    appUrl: "https://matchpoin.web.id/",
+    matchId: "m-123",
+  });
+
+  assert.match(message, /Rizky Tennis sudah mengajukan bergabung/);
+  assert.match(message, /Sparring Sabtu Pagi/);
+  assert.match(message, /2027-01-09 pukul 07:30/);
+  assert.match(message, /Lapangan Banteng/);
+  assert.match(message, /Mohon konfirmasi/);
+  assert.match(message, /https:\/\/matchpoin\.web\.id\/matches\/m-123/);
+  assert.doesNotMatch(message, /matchpoin\.web\.id\/\/matches/);
+
+  // Tombol chat memakai nomor host yang dinormalkan ke awalan 62.
+  const url = whatsappChatUrl("0812-3456-7890", message);
+  assert.match(url, /^https:\/\/wa\.me\/6281234567890\?text=/);
 });
 
 test("pesan sambutan liga mengarahkan ke grup", () => {
@@ -167,10 +194,14 @@ test("photo bukti memakai URL yang dirapikan sebelum <Image>", () => {
   assert.equal(normalizeImageUrl("data:image/png;base64,AAAA"), "data:image/png;base64,AAAA");
 });
 
-test("upload foto bukti menyimpan URL yang sudah dirapikan", async () => {
+test("upload foto bukti memakai route privat dan object key", async () => {
   const upload = await read("src/components/matches/photo-upload.tsx");
   const detail = await read("src/components/matches/match-detail-client.tsx");
-  assert.match(upload, /normalizeImageUrl\(publicUrl\)/);
+  // Foto baru diunggah lewat route server (validasi magic bytes + strip EXIF)
+  // dan komponen hanya menyimpan object key, bukan URL publik.
+  assert.match(upload, /\/api\/matches\/\$\{matchId\}\/proof/);
+  assert.match(upload, /PHOTO_PROOF_MAX_BYTES/);
+  assert.match(upload, /compressImage/);
   // Data lama dengan garis miring ganda tetap tampil.
   assert.match(detail, /normalizeImageUrl\(url\)/);
 });
@@ -196,4 +227,35 @@ test("notifikasi WhatsApp dikirim ke lawan saat host menantang", async () => {
   // Tanpa konfigurasi, pengiriman dilewati tanpa menggagalkan aksi utama.
   assert.match(whatsapp, /isWhatsappConfigured/);
   assert.match(whatsapp, /return \{ sent: false, reason: "gateway-belum-dikonfigurasi" \}/);
+});
+
+test("pesan komunitas memuat nama pemain, komunitas, dan tautan yang benar", () => {
+  const request = buildCommunityJoinRequestMessage({
+    playerName: "Rizky Tennis",
+    communityName: "Makassar Tennis Club",
+    appUrl: "https://matchpoin.web.id/",
+  });
+  assert.match(request, /Rizky Tennis ingin bergabung/);
+  assert.match(request, /Makassar Tennis Club/);
+  assert.match(request, /https:\/\/matchpoin\.web\.id\/host/);
+  assert.doesNotMatch(request, /matchpoin\.web\.id\/\/host/);
+
+  const approved = buildCommunityJoinDecisionMessage({
+    playerName: "Rizky Tennis",
+    communityName: "Makassar Tennis Club",
+    approved: true,
+    appUrl: "https://matchpoin.web.id/",
+    communityId: "c-123",
+  });
+  assert.match(approved, /Diterima/);
+  assert.match(approved, /telah diterima/);
+  assert.match(approved, /https:\/\/matchpoin\.web\.id\/communities\/c-123/);
+
+  const rejected = buildCommunityJoinDecisionMessage({
+    playerName: "Rizky Tennis",
+    communityName: "Makassar Tennis Club",
+    approved: false,
+  });
+  assert.match(rejected, /Ditolak/);
+  assert.match(rejected, /dapat mengajukan lagi/);
 });

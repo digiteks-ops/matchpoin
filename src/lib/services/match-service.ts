@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { resolveCommunityLogoUrl } from "@/lib/community/logo";
+import { SITE_URL } from "@/lib/site-config";
 import { logError, toUserMessage } from "@/lib/errors";
 import { syncMatchChatMembers } from "@/lib/services/chat-service";
 import { ensurePlayerRecords } from "@/lib/services/player-sync";
@@ -23,6 +25,17 @@ import {
   type UmpirePreference,
 } from "@/lib/matches/constants";
 import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
+import {
+  notifyChallengeExpired,
+  notifyMatchChallenge,
+} from "@/lib/notifications/notification-service";
+import {
+  MAX_ACTIVE_CHALLENGES,
+  matchStartInstant,
+  normalizeRatingRange,
+  SAME_PAIR_MAX_MATCHES,
+  SAME_PAIR_WINDOW_DAYS,
+} from "@/lib/matches/challenge-core.mjs";
 import { notifyChallengeViaWhatsapp } from "@/lib/notifications/whatsapp-service";
 import {
   buildChallengeMessage,
@@ -41,6 +54,8 @@ const VALID_STATUSES: MatchStatus[] = [
   "rejected",
   "completed",
   "cancelled",
+  "expired",
+  "declined",
 ];
 
 /**
@@ -320,6 +335,121 @@ async function getProfilesForUsers(userIds: string[]) {
 }
 
 /**
+ * Memvalidasi komunitas yang dipasang pada pertandingan. Pemain hanya boleh
+ * memasang komunitas tempat ia menjadi admin atau anggota yang sudah disetujui.
+ * Mengembalikan `null` bila tidak ada komunitas yang diminta.
+ */
+async function resolveMatchCommunityId(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  communityId: string | null | undefined
+): Promise<string | null> {
+  const id = (communityId ?? "").trim();
+  if (!id) return null;
+
+  const { data: community, error } = await supabase
+    .from("communities")
+    .select("id, admin_id")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw new Error("Data komunitas tidak dapat dibaca.");
+  if (!community) throw new Error("Komunitas tidak ditemukan.");
+  if (community.admin_id === userId) return community.id;
+
+  const { data: membership } = await supabase
+    .from("community_members")
+    .select("status")
+    .eq("community_id", id)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (!membership || membership.status !== "approved") {
+    throw new Error("Anda hanya dapat memasang komunitas yang Anda ikuti.");
+  }
+  return community.id;
+}
+
+/**
+ * Batas tantangan aktif per pemain (lihat MAX_ACTIVE_CHALLENGES).
+ * Tantangan yang jadwalnya sudah lewat tidak dihitung karena akan
+ * kedaluwarsa otomatis.
+ */
+async function assertChallengeQuota(
+  supabase: ReturnType<typeof createClient>,
+  userId: string
+): Promise<void> {
+  const { count, error } = await supabase
+    .from("matches")
+    .select("id", { count: "exact", head: true })
+    .eq("organizer_id", userId)
+    .eq("is_challenge", true)
+    .in("status", ["open", "full"])
+    .gte("match_date", todayInPlatformTimeZone());
+
+  if (error) {
+    logError("match.challenge.quota", error, { userId });
+    return;
+  }
+  if ((count ?? 0) >= MAX_ACTIVE_CHALLENGES) {
+    throw new Error(
+      `Maksimal ${MAX_ACTIVE_CHALLENGES} tantangan aktif. ` +
+        "Selesaikan atau batalkan tantangan yang ada terlebih dahulu."
+    );
+  }
+}
+
+/**
+ * Anti rating-farming: pasangan yang sama dibatasi SAME_PAIR_MAX_MATCHES
+ * pertandingan dalam SAME_PAIR_WINDOW_DAYS hari.
+ */
+async function assertChallengePairLimit(
+  supabase: ReturnType<typeof createClient>,
+  organizerId: string,
+  opponentIds: string[]
+): Promise<void> {
+  if (opponentIds.length === 0) return;
+
+  const sinceIso = new Date(
+    Date.now() - SAME_PAIR_WINDOW_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  const { data, error } = await supabase
+    .from("match_participants")
+    .select("match_id, user_id, matches!inner(organizer_id, created_at)")
+    .in("user_id", [organizerId, ...opponentIds])
+    .gte("matches.created_at", sinceIso);
+
+  if (error) {
+    // Gagal membaca riwayat tidak boleh memblokir pembuatan tantangan;
+    // pemeriksaan ini hanya pengaman tambahan.
+    logError("match.challenge.pair_limit", error, { organizerId });
+    return;
+  }
+
+  const perPair = new Map<string, number>();
+  for (const row of (data ?? []) as unknown as Array<{
+    match_id: string;
+    user_id: string;
+    matches: { organizer_id: string } | { organizer_id: string }[] | null;
+  }>) {
+    const embedded = Array.isArray(row.matches) ? row.matches[0] : row.matches;
+    if (embedded?.organizer_id !== organizerId) continue;
+    if (row.user_id === organizerId) continue;
+    perPair.set(row.user_id, (perPair.get(row.user_id) ?? 0) + 1);
+  }
+
+  for (const opponentId of opponentIds) {
+    if ((perPair.get(opponentId) ?? 0) >= SAME_PAIR_MAX_MATCHES) {
+      throw new Error(
+        `Anda sudah bermain dengan pemain ini ${SAME_PAIR_MAX_MATCHES} kali dalam ` +
+          `${SAME_PAIR_WINDOW_DAYS} hari terakhir. Coba lagi nanti atau pilih lawan lain.`
+      );
+    }
+  }
+}
+
+/**
  * Creates a new Open Match in Supabase. Must be called from a server context.
  */
 export async function createOpenMatch(
@@ -390,6 +520,12 @@ export async function createOpenMatch(
   }
 
   const tournamentId = (input.tournamentId ?? "").trim() || null;
+  const communityId = await resolveMatchCommunityId(supabase, userId, input.communityId);
+  const ratingRange = normalizeRatingRange(input.minRating, input.maxRating);
+  const inviteOpponent = input.inviteOpponent === true;
+  if (inviteOpponent && tournamentId) {
+    throw new Error("Tantangan tidak dapat dibuat di dalam turnamen.");
+  }
   const explicitTeam1 = Array.isArray(input.team1UserIds)
     ? input.team1UserIds.filter((id): id is string => Boolean(id))
     : [];
@@ -493,14 +629,33 @@ export async function createOpenMatch(
     await assertNewLeaguePairing(supabase, tournamentId, roster.participants);
   }
 
+  const isChallenge = inviteOpponent;
+  const challengeOpponentIds = isChallenge ? referencedPlayers : [];
+  if (isChallenge) {
+    if (input.category.includes("doubles")) {
+      throw new Error("Tantangan pribadi hanya tersedia untuk pertandingan tunggal.");
+    }
+    if (challengeOpponentIds.length === 0) {
+      throw new Error("Pilih lawan yang ingin Anda tantang.");
+    }
+    if (challengeOpponentIds.length > 1) {
+      throw new Error("Tantangan pribadi hanya untuk satu lawan.");
+    }
+    if (challengeOpponentIds.includes(userId)) {
+      throw new Error("Anda tidak dapat menantang diri sendiri.");
+    }
+    await assertChallengeQuota(supabase, userId);
+    await assertChallengePairLimit(supabase, userId, challengeOpponentIds);
+  }
+
   const metadata: MatchMetadata = {
     category: input.category,
     match_type: matchType,
     tournament_id: tournamentId,
     umpire_option: input.umpireOption,
     umpire_name: input.umpireName || null,
-    min_rating: input.minRating ?? MPR_STARTING_RATING,
-    max_rating: input.maxRating ?? 9999,
+    min_rating: ratingRange.min || input.minRating || MPR_STARTING_RATING,
+    max_rating: ratingRange.max || input.maxRating || 9999,
     level: input.level ?? "all",
     reclub_link: input.reclubLink || null,
     race_to: input.raceToScore ?? 8,
@@ -527,10 +682,11 @@ export async function createOpenMatch(
       duration_minutes: duration,
       max_players: roster.maxPlayers,
       current_players: 0,
-      status: roster.status,
-      is_private: roster.isPrivate,
+      status: isChallenge ? "open" : roster.status,
+      is_private: isChallenge ? true : roster.isPrivate,
       tournament_id: tournamentId,
       is_league_challenge: Boolean(tournamentId),
+      is_challenge: isChallenge,
       level: input.level ?? "all",
       metadata,
     })
@@ -546,18 +702,29 @@ export async function createOpenMatch(
     throw new Error(toUserMessage(matchError, "Pertandingan gagal dibuat."));
   }
 
-  const participantRows = roster.participants.map((participant) => ({
-    match_id: matchData.id,
-    user_id: participant.userId,
-    is_organizer: participant.isOrganizer,
-    team: participant.team,
-    metadata: {
-      status: "confirmed",
-      role: participant.role,
-      added_by: userId,
-    },
-    confirmed_at: new Date().toISOString(),
-  }));
+  const participantRows = roster.participants.map((participant) => {
+    const isInvited = isChallenge && participant.userId !== userId;
+    return {
+      match_id: matchData.id,
+      user_id: participant.userId,
+      is_organizer: participant.isOrganizer,
+      team: participant.team,
+      metadata: isInvited
+        ? {
+            status: "invited",
+            role: participant.role,
+            added_by: userId,
+            invited_by: userId,
+            invited_at: new Date().toISOString(),
+          }
+        : {
+            status: "confirmed",
+            role: participant.role,
+            added_by: userId,
+          },
+      confirmed_at: isInvited ? null : new Date().toISOString(),
+    };
+  });
 
   const { error: participantError } = await supabase
     .from("match_participants")
@@ -601,6 +768,16 @@ export async function createOpenMatch(
     category: input.category,
   });
 
+  if (isChallenge) {
+    await Promise.all(
+      challengeOpponentIds.map((opponentId) =>
+        notifyMatchChallenge(userId, opponentId, matchData.id, title).catch((error) =>
+          logError("match.challenge.notify", error, { matchId: matchData.id, opponentId })
+        )
+      )
+    );
+  }
+
   return matchData.id;
 }
 
@@ -636,7 +813,7 @@ async function notifyChallengedOpponents(input: {
       startTime: input.startTime,
       courtName: input.courtName,
       categoryLabel: MATCH_CATEGORY_LABELS[input.category as MatchCategory] ?? null,
-      appUrl: process.env.NEXT_PUBLIC_APP_URL?.trim() || null,
+      appUrl: SITE_URL,
       matchId: input.matchId,
       groupUrl: LEAGUE_WHATSAPP_GROUP_URL,
     });
@@ -947,28 +1124,80 @@ export async function cancelJoinRequest(matchId: string, userId: string): Promis
 }
 
 /**
- * Cancels an Open Match (organizer only).
+ * Membatalkan pertandingan yang belum dimulai.
+ *
+ * Penyelenggara (host/pembuat) ATAU peserta terkonfirmasi boleh membatalkan
+ * selama jadwal pertandingan belum lewat. Pertandingan yang sudah berjalan
+ * atau sudah memiliki hasil tidak dapat dibatalkan; alurnya harus lewat
+ * sanggahan/admin.
  */
 export async function cancelOpenMatch(
   matchId: string,
-  organizerUserId: string,
+  userId: string,
   reason?: string
 ): Promise<void> {
-  const supabase = await assertOrganizer(matchId, organizerUserId);
+  const supabase = createClient();
 
-  const { data, error } = await supabase
+  const { data: match, error: matchError } = await supabase
+    .from("matches")
+    .select("id, organizer_id, status, match_date, start_time, title")
+    .eq("id", matchId)
+    .maybeSingle();
+
+  if (matchError) throw new Error(toUserMessage(matchError, "Pertandingan gagal dibatalkan."));
+  if (!match) throw new Error("Pertandingan tidak ditemukan.");
+
+  const status = normalizeStatus(match.status);
+  if (status === "cancelled") throw new Error("Pertandingan ini sudah dibatalkan.");
+  if (status === "confirmed" || status === "completed" || status === "pending") {
+    throw new Error(
+      "Hasil pertandingan sudah masuk. Pembatalan hanya bisa lewat admin setelah sanggahan."
+    );
+  }
+
+  const start = matchStartInstant(match.match_date, match.start_time);
+  if (start && start.getTime() <= Date.now()) {
+    throw new Error("Pertandingan sudah dimulai sehingga tidak dapat dibatalkan.");
+  }
+
+  const isOrganizer = match.organizer_id === userId;
+  let isParticipant = false;
+  if (!isOrganizer) {
+    const { data: participant } = await supabase
+      .from("match_participants")
+      .select("id, metadata")
+      .eq("match_id", matchId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    isParticipant =
+      Boolean(participant) &&
+      isActiveParticipantStatus(asParticipantMetadata(participant?.metadata).status);
+  }
+
+  if (!isOrganizer && !isParticipant) {
+    throw new Error("Hanya penyelenggara atau peserta yang dapat membatalkan pertandingan.");
+  }
+
+  // Only organizers may update matches under RLS, so a participant needs the
+  // admin client to record the cancellation.
+  const writer = isOrganizer ? supabase : (createAdminClient() ?? supabase);
+  const { data, error } = await writer
     .from("matches")
     .update({
       status: "cancelled",
-      cancellation_reason: reason?.trim() || "Dibatalkan oleh penyelenggara pertandingan.",
+      cancellation_reason:
+        reason?.trim() ||
+        (isOrganizer
+          ? "Dibatalkan oleh penyelenggara pertandingan."
+          : "Dibatalkan oleh peserta pertandingan."),
       cancelled_at: new Date().toISOString(),
-      cancelled_by: organizerUserId,
+      cancelled_by: userId,
     })
     .eq("id", matchId)
     .select("id");
 
   if (error) {
-    logError("match.cancel", error, { matchId, organizerUserId });
+    logError("match.cancel", error, { matchId, userId });
     throw new Error(toUserMessage(error, "Pertandingan gagal dibatalkan."));
   }
   if (!data || data.length === 0) {
@@ -1008,7 +1237,70 @@ export async function cancelTournamentMatchAsAdmin(
 }
 
 const MATCH_SELECT =
-  "id, title, description, court_id, organizer_id, match_date, start_time, duration_minutes, max_players, current_players, status, metadata, created_at, tennis_courts(name, address), match_participants(id, match_id, user_id, is_organizer, team, metadata, joined_at, confirmed_at)";
+  "id, title, description, court_id, community_id, organizer_id, match_date, start_time, duration_minutes, max_players, current_players, status, metadata, is_ranked, is_challenge, created_at, tennis_courts(name, address), match_participants(id, match_id, user_id, is_organizer, team, metadata, joined_at, confirmed_at)";
+
+type MatchCommunity = {
+  id: string;
+  name: string;
+  admin_id: string | null;
+  logo_key: string | null;
+  logo_updated_at: string | null;
+};
+
+async function loadMatchCommunities(matches: MatchRow[]): Promise<{
+  byId: Map<string, MatchCommunity>;
+  byAdmin: Map<string, MatchCommunity>;
+}> {
+  const supabase = createClient();
+  const communityIds = Array.from(
+    new Set(matches.map((match) => match.community_id).filter(Boolean))
+  ) as string[];
+  const organizerIds = Array.from(
+    new Set(matches.map((match) => match.organizer_id))
+  );
+
+  const byId = new Map<string, MatchCommunity>();
+  const byAdmin = new Map<string, MatchCommunity>();
+
+  if (communityIds.length > 0) {
+    const { data, error } = await supabase
+      .from("communities")
+      .select("id, name, admin_id, logo_key, logo_updated_at")
+      .in("id", communityIds);
+    if (error) {
+      logError("match.communities.by_id", error, { communityIds });
+    }
+    for (const community of (data ?? []) as MatchCommunity[]) {
+      byId.set(community.id, community);
+    }
+  }
+
+  if (organizerIds.length > 0) {
+    const { data, error } = await supabase
+      .from("communities")
+      .select("id, name, admin_id, logo_key, logo_updated_at")
+      .in("admin_id", organizerIds);
+    if (error) {
+      logError("match.communities.by_admin", error, { organizerIds });
+    }
+    for (const community of (data ?? []) as MatchCommunity[]) {
+      if (community.admin_id) byAdmin.set(community.admin_id, community);
+    }
+  }
+
+  return { byId, byAdmin };
+}
+
+function resolveMatchCommunity(
+  match: MatchRow,
+  communities: { byId: Map<string, MatchCommunity>; byAdmin: Map<string, MatchCommunity> }
+): MatchCommunity | null {
+  if (match.community_id) {
+    const linked = communities.byId.get(match.community_id);
+    if (linked) return linked;
+  }
+  return communities.byAdmin.get(match.organizer_id) ?? null;
+}
 
 async function hydrateMatches(matches: MatchRow[]): Promise<OpenMatchDetail[]> {
   if (matches.length === 0) return [];
@@ -1031,23 +1323,92 @@ async function hydrateMatches(matches: MatchRow[]): Promise<OpenMatchDetail[]> {
     ...matches.map((m) => m.organizer_id),
   ];
   const profileMap = await getProfilesForUsers(profileIds);
+  const communities = await loadMatchCommunities(matches);
 
   return matches.map((m) =>
-    buildMatchDetail(m, participantsByMatch.get(m.id) ?? [], profileMap)
+    buildMatchDetail(
+      m,
+      participantsByMatch.get(m.id) ?? [],
+      profileMap,
+      resolveMatchCommunity(m, communities)
+    )
   );
+}
+
+/**
+ * Menandai tantangan yang jadwalnya sudah lewat sebagai `expired`.
+ *
+ * Dipanggil dari cron (service role) dan saat daftar pertandingan dibaca.
+ * Best effort: kegagalan pembersihan tidak boleh menggagalkan halaman, karena
+ * status kedaluwarsa juga diperiksa ulang saat pemain mencoba menerima.
+ */
+export async function syncExpiredChallenges(limit = 100): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    if (!admin) return;
+    const { data, error } = await admin.rpc("expire_stale_challenges", { p_limit: limit });
+    if (error) {
+      logError("match.challenge.expire", error);
+      return;
+    }
+
+    const expiredIds = ((data ?? []) as unknown[]).filter(
+      (id): id is string => typeof id === "string"
+    );
+    if (expiredIds.length === 0) return;
+
+    // Beri tahu pembuat tantangan yang kedaluwarsa. Best effort: kegagalan
+    // notifikasi tidak boleh mengganggu halaman yang sedang dibaca.
+    const { data: expiredMatches } = await admin
+      .from("matches")
+      .select("id, organizer_id, title")
+      .in("id", expiredIds);
+
+    await Promise.all(
+      ((expiredMatches ?? []) as { id: string; organizer_id: string; title: string | null }[]).map(
+        (match) =>
+          notifyChallengeExpired(match.organizer_id, match.id, match.title ?? "Tantangan").catch(
+            (notifyError) =>
+              logError("match.challenge.expire.notify", notifyError, { matchId: match.id })
+          )
+      )
+    );
+  } catch (error) {
+    logError("match.challenge.expire", error);
+  }
+}
+
+export interface OpenMatchFilters {
+  /** Tanggal pertandingan (YYYY-MM-DD). Kosong = semua tanggal mendatang. */
+  date?: string | null;
+  /** Batas bawah MPR yang dicari; match ditampilkan bila rentangnya beririsan. */
+  minRating?: number | null;
+  /** Batas atas MPR yang dicari; match ditampilkan bila rentangnya beririsan. */
+  maxRating?: number | null;
 }
 
 /**
  * Returns open/full matches for the match list.
  */
-export async function getOpenMatches(limit = 50): Promise<OpenMatchDetail[]> {
+export async function getOpenMatches(
+  limit = 50,
+  filters: OpenMatchFilters = {}
+): Promise<OpenMatchDetail[]> {
+  await syncExpiredChallenges();
   const supabase = createClient();
 
-  const { data: matches, error } = await supabase
+  let query = supabase
     .from("matches")
     .select(MATCH_SELECT)
     .in("status", ["open", "full"])
-    .gte("match_date", todayInPlatformTimeZone())
+    .gte("match_date", todayInPlatformTimeZone());
+
+  const date = (filters.date ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    query = query.eq("match_date", date);
+  }
+
+  const { data: matches, error } = await query
     .order("match_date", { ascending: true })
     .order("start_time", { ascending: true })
     .limit(limit);
@@ -1057,13 +1418,49 @@ export async function getOpenMatches(limit = 50): Promise<OpenMatchDetail[]> {
     throw new Error(toUserMessage(error, "Gagal memuat pertandingan."));
   }
 
-  return hydrateMatches((matches ?? []) as unknown as MatchRow[]);
+  const hydrated = await hydrateMatches((matches ?? []) as unknown as MatchRow[]);
+  return filterByRatingRange(hydrated, filters.minRating, filters.maxRating);
 }
 
 /**
- * Returns upcoming matches the given player is confirmed for (organizer or accepted player).
+ * Menyaring daftar pertandingan berdasarkan rentang MPR yang dipilih pemain.
+ * Pertandingan tanpa batas rating selalu lolos.
  */
-export async function getMyMatches(userId: string, limit = 10): Promise<OpenMatchDetail[]> {
+function filterByRatingRange(
+  matches: OpenMatchDetail[],
+  minRating: number | null | undefined,
+  maxRating: number | null | undefined
+): OpenMatchDetail[] {
+  const wantMin = Number(minRating);
+  const wantMax = Number(maxRating);
+  const hasMin = Number.isFinite(wantMin) && wantMin > 0;
+  const hasMax = Number.isFinite(wantMax) && wantMax > 0;
+  if (!hasMin && !hasMax) return matches;
+
+  const low = hasMin ? wantMin : 0;
+  const high = hasMax ? wantMax : 9999;
+  return matches.filter((match) => match.minRating <= high && match.maxRating >= low);
+}
+
+export interface MyMatchOptions {
+  /** Sertakan tantangan yang belum dijawab (status partisipan `invited`). */
+  includeInvited?: boolean;
+  /** Sertakan pertandingan yang sudah lewat/selesai (riwayat). */
+  includePast?: boolean;
+}
+
+/**
+ * Returns matches the given player is involved in.
+ *
+ * Default (no options) keeps the dashboard behaviour: upcoming, active matches
+ * only. The "Pertandingan Saya" page opts into invites and past history.
+ */
+export async function getMyMatches(
+  userId: string,
+  limit = 10,
+  options: MyMatchOptions = {}
+): Promise<OpenMatchDetail[]> {
+  await syncExpiredChallenges();
   const supabase = createClient();
 
   const { data: participations, error: participationError } = await supabase
@@ -1082,26 +1479,44 @@ export async function getMyMatches(userId: string, limit = 10): Promise<OpenMatc
       (participations ?? [])
         .filter((row) => {
           const status = asParticipantMetadata(row.metadata).status;
-          return (
-            status !== "pending" &&
-            status !== "invited" &&
-            status !== "rejected" &&
-            status !== "cancelled"
-          );
+          if (status === "pending" || status === "rejected" || status === "cancelled") return false;
+          if (status === "invited") return options.includeInvited === true;
+          return true;
         })
         .map((row) => row.match_id)
     )
   );
   if (matchIds.length === 0) return [];
 
-  const { data: matches, error } = await supabase
+  const statuses = options.includePast
+    ? [
+        "open",
+        "full",
+        "in_progress",
+        "pending",
+        "confirmed",
+        "disputed",
+        "rejected",
+        "completed",
+        "cancelled",
+        "expired",
+        "declined",
+      ]
+    : ["open", "full", "in_progress", "pending"];
+
+  let query = supabase
     .from("matches")
     .select(MATCH_SELECT)
     .in("id", matchIds)
-    .in("status", ["open", "full", "in_progress", "pending"])
-    .gte("match_date", todayInPlatformTimeZone())
-    .order("match_date", { ascending: true })
-    .order("start_time", { ascending: true })
+    .in("status", statuses);
+
+  if (!options.includePast) {
+    query = query.gte("match_date", todayInPlatformTimeZone());
+  }
+
+  const { data: matches, error } = await query
+    .order("match_date", { ascending: !options.includePast })
+    .order("start_time", { ascending: !options.includePast })
     .limit(limit);
 
   if (error) {
@@ -1130,13 +1545,19 @@ export async function getMatchDetail(matchId: string): Promise<OpenMatchDetail |
   }
   if (!match) return null;
 
-  const participants = ((match as unknown as MatchRow).match_participants ??
-    []) as ParticipantRow[];
+  const matchRow = match as unknown as MatchRow;
+  const participants = (matchRow.match_participants ?? []) as ParticipantRow[];
 
-  const profileIds = [...participants.map((p) => p.user_id), match.organizer_id];
+  const profileIds = [...participants.map((p) => p.user_id), matchRow.organizer_id];
   const profileMap = await getProfilesForUsers(profileIds);
+  const communities = await loadMatchCommunities([matchRow]);
 
-  return buildMatchDetail(match, participants, profileMap);
+  return buildMatchDetail(
+    matchRow,
+    participants,
+    profileMap,
+    resolveMatchCommunity(matchRow, communities)
+  );
 }
 
 type MatchRow = {
@@ -1144,6 +1565,7 @@ type MatchRow = {
   title: string;
   description: string | null;
   court_id: string | null;
+  community_id: string | null;
   organizer_id: string;
   match_date: string;
   start_time: string;
@@ -1152,6 +1574,8 @@ type MatchRow = {
   current_players: number | null;
   status: string | null;
   metadata: unknown;
+  is_ranked: boolean | null;
+  is_challenge: boolean | null;
   created_at: string;
   tennis_courts: { name: string; address: string } | { name: string; address: string }[] | null;
   match_participants?: ParticipantRow[] | null;
@@ -1173,7 +1597,8 @@ type ProfileMap = Map<string, { full_name: string | null; avatar_url: string | n
 function buildMatchDetail(
   match: MatchRow,
   participants: ParticipantRow[],
-  profileMap: ProfileMap
+  profileMap: ProfileMap,
+  community: MatchCommunity | null
 ): OpenMatchDetail {
   const meta = asMetadata(match.metadata);
   const category = normalizeCategory(meta.category ?? "mens_singles");
@@ -1201,6 +1626,10 @@ function buildMatchDetail(
             ? "rejected"
             : participantMeta.status === "invited"
             ? "invited"
+            : participantMeta.status === "declined"
+            ? "declined"
+            : participantMeta.status === "cancelled"
+            ? "cancelled"
             : "confirmed",
         team: (isOrganizer ? 1 : p.team === 2 ? 2 : p.team === 1 ? 1 : 2) as 1 | 2,
       } satisfies MatchParticipantInfo;
@@ -1244,6 +1673,8 @@ function buildMatchDetail(
       ? organizerProfile.full_name
       : null) || "Pemain";
   const organizerName = resolvedOrganizerName;
+  const organizerRating =
+    organizerParticipant?.rating ?? organizerProfile?.rating ?? null;
   const organizerAvatarUrl =
     organizerParticipant?.avatarUrl ?? organizerProfile?.avatar_url ?? null;
 
@@ -1297,7 +1728,11 @@ function buildMatchDetail(
     cityName: typeof meta.court_city === "string" ? meta.court_city : null,
     organizerId: match.organizer_id,
     organizerName,
+    organizerRating,
     organizerAvatarUrl,
+    communityId: community?.id ?? null,
+    communityName: community?.name ?? null,
+    communityLogoUrl: resolveCommunityLogoUrl(community),
     matchDate: match.match_date,
     startTime: match.start_time,
     durationMinutes: match.duration_minutes ?? 90,
@@ -1311,6 +1746,8 @@ function buildMatchDetail(
     currentPlayers,
     availableSlots,
     status,
+    isRanked: Boolean(match.is_ranked),
+    isChallenge: Boolean(match.is_challenge),
     raceToScore: Number(meta.race_to ?? 8),
     courtSwitchAt: Number(meta.court_switch_at ?? 4),
     courtSwapped: Boolean(meta.court_swapped),

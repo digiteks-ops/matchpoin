@@ -17,10 +17,10 @@ dan tautan **lupa password** benar-benar berfungsi di produksi.
 | Project ref Supabase | `flbiltsyobllkxydyufq` |
 | URL Supabase | `https://flbiltsyobllkxydyufq.supabase.co` |
 | Callback Supabase (untuk Google) | `https://flbiltsyobllkxydyufq.supabase.co/auth/v1/callback` |
-| Domain produksi | `https://matchpoin.vercel.app` |
+| Domain produksi | `https://matchpoin.web.id` |
 | Domain lokal | `http://localhost:3000` |
-| Callback aplikasi | `https://matchpoin.vercel.app/auth/callback` |
-| Halaman ganti password | `https://matchpoin.vercel.app/reset-password` |
+| Callback aplikasi | `https://matchpoin.web.id/auth/callback` |
+| Halaman ganti password | `https://matchpoin.web.id/reset-password` |
 
 Alur yang terjadi di balik layar (supaya tidak bingung saat ada error):
 
@@ -37,7 +37,7 @@ Supabase Auth  ──redirect──▶  accounts.google.com  (pilih akun, setuju
                                        │
                                        │ redirect ke (harus terdaftar di Redirect URLs):
                                        ▼
-                    https://matchpoin.vercel.app/auth/callback?code=...
+                    https://matchpoin.web.id/auth/callback?code=...
                                        │
                                        ▼
               Aplikasi tukar code → session → /dashboard
@@ -48,7 +48,7 @@ Jadi ada **dua** alamat callback yang berbeda dan sering tertukar:
 | Alamat | Didaftarkan di mana | Isinya |
 | --- | --- | --- |
 | `https://flbiltsyobllkxydyufq.supabase.co/auth/v1/callback` | Google Cloud Console | milik Supabase |
-| `https://matchpoin.vercel.app/auth/callback` | Supabase → URL Configuration | milik aplikasi MATCHPOIN |
+| `https://matchpoin.web.id/auth/callback` | Supabase → URL Configuration | milik aplikasi MATCHPOIN |
 
 ---
 
@@ -68,7 +68,7 @@ membuat callback OAuth diterima.
 Pada kolom **Site URL**, isi **persis**:
 
 ```
-https://matchpoin.vercel.app
+https://matchpoin.web.id
 ```
 
 - Tanpa garis miring di akhir.
@@ -81,8 +81,8 @@ Di bagian **Redirect URLs**, klik **Add URL** lalu tempel satu alamat per
 baris. Tambahkan **keempat-empatnya**:
 
 ```
-https://matchpoin.vercel.app/auth/callback
-https://matchpoin.vercel.app/reset-password
+https://matchpoin.web.id/auth/callback
+https://matchpoin.web.id/reset-password
 http://localhost:3000/auth/callback
 http://localhost:3000/reset-password
 ```
@@ -126,7 +126,7 @@ korban, jadi `code` tidak bisa ditukar menjadi sesi — tetapi daftar tertutup
 jauh lebih mudah diaudit.
 
 ### Langkah 1.6 — Uji
-1. Buka `https://matchpoin.vercel.app/forgot-password`.
+1. Buka `https://matchpoin.web.id/forgot-password`.
 2. Isi email akun Anda → kirim.
 3. Buka email → klik tautan.
 4. **Hasil yang benar:** terbuka halaman **"Buat Password Baru"** dengan dua
@@ -188,7 +188,7 @@ Layar ini yang muncul saat pengguna diminta "setujui izin".
 5. **Authorized JavaScript origins** → **Add URI**, tambahkan **dua** baris:
    ```
    http://localhost:3000
-   https://matchpoin.vercel.app
+   https://matchpoin.web.id
    ```
    (Tanpa `/` di akhir, tanpa path.)
 6. **Authorized redirect URIs** → **Add URI**, tambahkan **satu** baris:
@@ -242,7 +242,7 @@ bisa"*.
 
 ### 2F. Uji login Google
 
-1. Buka `https://matchpoin.vercel.app/login`.
+1. Buka `https://matchpoin.web.id/login`.
 2. Klik **Masuk dengan Google**.
 3. Muncul overlay "Mengalihkan ke Google..." → halaman pilih akun Google.
 4. Pilih akun → setujui izin.
@@ -314,14 +314,14 @@ aktifkan **Confirm email**. Ini tidak memengaruhi login Google.
 | Balik ke `/login?error=oauth_failed` | Client Secret salah, salah tempel, atau provider belum di-**Save** | Ulangi langkah 2D |
 | Balik ke `/login?error=email_missing` | Akun Google tidak membagikan email (langka, biasanya akun Workspace terbatas) | Daftar dengan email & password |
 | Tombol langsung memunculkan "belum diaktifkan" | Provider Google masih OFF di Supabase | Aktifkan di langkah 2D butir 4 |
-| Halaman putih setelah pilih akun | Redirect URL aplikasi belum terdaftar | Tambahkan `https://matchpoin.vercel.app/auth/callback` di URL Configuration |
+| Halaman putih setelah pilih akun | Redirect URL aplikasi belum terdaftar | Tambahkan `https://matchpoin.web.id/auth/callback` di URL Configuration |
 
 ### Lupa password
 
 | Pesan / gejala | Penyebab | Perbaikan |
 | --- | --- | --- |
 | Email tidak pernah sampai | SMTP belum diatur / masuk Spam | Bagian 3.1, cek folder Spam |
-| Tautan mengarah ke `localhost:3000` | **Site URL** masih localhost | Ubah ke `https://matchpoin.vercel.app` (langkah 1.2) |
+| Tautan mengarah ke `localhost:3000` | **Site URL** masih localhost | Ubah ke `https://matchpoin.web.id` (langkah 1.2) |
 | Halaman **"Tautan Tidak Valid"** | Tautan sudah dipakai / kedaluwarsa (default 1 jam), atau `/reset-password` tidak ada di Redirect URLs | Minta tautan baru, dan tambahkan URL-nya (langkah 1.3) |
 | Muncul **"Gagal masuk dengan penyedia. Silakan coba lagi atau gunakan email"** setelah klik tautan reset | Bug lama: Supabase mengirim token pemulihan di **fragment** (`#access_token=...`), fragment tidak sampai ke server sehingga route `/auth/callback` melihat `code` kosong dan menganggapnya kegagalan OAuth | Sudah diperbaiki. Pastikan deploy memakai versi terbaru (commit `fix(auth): tautan reset...`). Ciri sudah benar: setelah klik tautan langsung tampil **Buat Password Baru** |
 | Berhasil isi password tapi tidak bisa login | Password < 6 karakter atau email salah ketik | Ulangi dari `/forgot-password` |
@@ -351,7 +351,7 @@ Contoh keluaran sehat:
 [OK  ] Callback Google: https://flbiltsyobllkxydyufq.supabase.co/auth/v1/callback
 [OK  ] Izin redirect di Google Cloud: callback Supabase diterima Google
 [OK  ] Validasi Google: redirect_uri asing ditolak (sesuai harapan)
-[OK  ] Site URL: mengarah ke https://matchpoin.vercel.app
+[OK  ] Site URL: mengarah ke https://matchpoin.web.id
 [OK  ] Redirect URLs: domain asing ditolak / dikembalikan ke Site URL
 [OK  ] Tombol Google di produksi: tampil di /login
 [OK  ] Tombol Facebook: sudah tidak ada
@@ -365,16 +365,16 @@ mengisi SMTP — semuanya butuh akun dashboard Anda.
 ## BAGIAN 5 — Checklist akhir (centang satu per satu)
 
 **Supabase → Authentication → URL Configuration**
-- [ ] Site URL = `https://matchpoin.vercel.app`
-- [ ] `https://matchpoin.vercel.app/auth/callback` terdaftar
-- [ ] `https://matchpoin.vercel.app/reset-password` terdaftar
+- [ ] Site URL = `https://matchpoin.web.id`
+- [ ] `https://matchpoin.web.id/auth/callback` terdaftar
+- [ ] `https://matchpoin.web.id/reset-password` terdaftar
 - [ ] `http://localhost:3000/auth/callback` terdaftar (untuk dev)
 - [ ] `http://localhost:3000/reset-password` terdaftar (untuk dev)
 
 **Google Cloud Console**
 - [ ] OAuth consent screen terisi, scopes email + profile
 - [ ] OAuth client tipe **Web application** dibuat
-- [ ] Authorized JavaScript origins: `http://localhost:3000`, `https://matchpoin.vercel.app`
+- [ ] Authorized JavaScript origins: `http://localhost:3000`, `https://matchpoin.web.id`
 - [ ] Authorized redirect URI: `https://flbiltsyobllkxydyufq.supabase.co/auth/v1/callback`
 - [ ] Publishing status = **In production**
 

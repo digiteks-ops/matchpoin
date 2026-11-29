@@ -79,7 +79,7 @@ Playwright and Lighthouse. Exit code is non-zero when something is FAIL.
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY`
-   - `NEXT_PUBLIC_APP_URL=https://matchpoin.vercel.app`
+   - `NEXT_PUBLIC_SITE_URL=https://matchpoin.web.id`
    - `NEXT_PUBLIC_DEFAULT_TIMEZONE=Asia/Makassar`
    - `NEXT_PUBLIC_SUPABASE_STORAGE_RESULTS_BUCKET=match-results`
 3. **Redeploy** and confirm the build is **Ready** with no runtime errors in
@@ -88,7 +88,7 @@ Playwright and Lighthouse. Exit code is non-zero when something is FAIL.
 ## 7. Lighthouse (mobile)
 ```powershell
 npm i -D lighthouse
-$env:LIGHTHOUSE_BASE_URL="https://matchpoin.vercel.app"; npm run verify:live
+$env:LIGHTHOUSE_BASE_URL="https://matchpoin.web.id"; npm run verify:live
 ```
 Or install the Chrome Lighthouse extension and audit `/`, `/login`,
 `/tournaments`, `/matches`, `/admin` with the mobile preset.
@@ -99,8 +99,8 @@ Or install the Chrome Lighthouse extension and audit `/`, `/login`,
 
 1. Supabase → Authentication → Providers → Google: paste Client ID + Client Secret, Save.
 2. Supabase → Authentication → Providers → Facebook: leave **disabled** (Facebook login sengaja tidak dipakai).
-3. Google Cloud Console → Credentials → OAuth client ID (Web application): Authorized redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`; JavaScript origins `http://localhost:3000`, `https://matchpoin.vercel.app`.
-4. Supabase → Authentication → URL Configuration: Site URL `https://matchpoin.vercel.app`; redirect URLs `https://matchpoin.vercel.app/auth/callback`, `https://matchpoin.vercel.app/reset-password`, `http://localhost:3000/auth/callback`, `http://localhost:3000/reset-password`.
+3. Google Cloud Console → Credentials → OAuth client ID (Web application): Authorized redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`; JavaScript origins `http://localhost:3000`, `https://matchpoin.web.id`.
+4. Supabase → Authentication → URL Configuration: Site URL `https://matchpoin.web.id`; redirect URLs `https://matchpoin.web.id/auth/callback`, `https://matchpoin.web.id/reset-password`, `http://localhost:3000/auth/callback`, `http://localhost:3000/reset-password`.
 5. Test on production: Google new account, cancel consent (must show the Indonesian message).
 
 Full guide: `docs/SUPABASE-AUTH-SETUP.md`.

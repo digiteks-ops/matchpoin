@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Logo } from "./logo";
+import { SocialLinks } from "./social-links";
 import { MapPin, ShieldCheck, Heart, User, LogIn, UserPlus, Trophy } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,6 +22,12 @@ export async function Footer() {
             <div className="flex items-center gap-2 text-xs text-matchpoin-tennis font-medium">
               <MapPin className="w-4 h-4" />
               <span>Fokus Peluncuran Awal: Kota Makassar, Sulawesi Selatan</span>
+            </div>
+            <div className="space-y-2 pt-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Ikuti Kami
+              </p>
+              <SocialLinks variant="dark" />
             </div>
           </div>
 

@@ -45,7 +45,7 @@ Add all variables from `.env.example` to Vercel Project Settings → Environment
 | `SUPABASE_STORAGE_AVATARS_BUCKET` | Avatar bucket name | No |
 | `SUPABASE_STORAGE_EVIDENCE_BUCKET` | Evidence bucket name | No |
 | `SUPABASE_STORAGE_TOURNAMENT_BUCKET` | Tournament docs bucket name | No |
-| `NEXT_PUBLIC_APP_URL` | Production app URL | No |
+| `NEXT_PUBLIC_SITE_URL` | Production app URL | No |
 | `NEXT_PUBLIC_APP_ENV` | `production` | No |
 | `NEXT_PUBLIC_DEFAULT_TIMEZONE` | `Asia/Makassar` | No |
 | `DATABASE_URL` | MySQL connection string with TLS | **Yes** |
@@ -73,7 +73,7 @@ Add all variables from `.env.example` to Vercel Project Settings → Environment
    - **A Record**: `@` → `76.76.21.21` (Vercel IP)
    - **CNAME**: `www` → `cname.vercel-dns.com`
 4. Wait for SSL certificate provisioning
-5. Update `NEXT_PUBLIC_APP_URL` to `https://your-domain.com`
+5. Update `NEXT_PUBLIC_SITE_URL` to `https://your-domain.com`
 5. Update Supabase Auth redirect URLs
 
 ---

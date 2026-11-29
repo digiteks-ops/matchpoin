@@ -176,7 +176,7 @@ approach.
 | `NEXT_PUBLIC_SUPABASE_URL` | Project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable/anon key (browser) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret key (server/migrations only; never expose) |
-| `NEXT_PUBLIC_APP_URL` | Base URL for links |
+| `NEXT_PUBLIC_SITE_URL` | Base URL for links |
 | `NEXT_PUBLIC_DEFAULT_TIMEZONE` | `Asia/Makassar` |
 
 ### Vercel environment variables
@@ -188,11 +188,11 @@ Set these in Vercel → Project → Settings → Environment Variables (Producti
 | `NEXT_PUBLIC_SUPABASE_URL` | yes | Supabase project URL (browser + server) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | Supabase publishable/anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | yes | Server-only key for notifications, admin RPCs and seed scripts |
-| `NEXT_PUBLIC_APP_URL` | yes | `https://matchpoin.vercel.app` (used in links and OAuth redirects) |
+| `NEXT_PUBLIC_SITE_URL` | yes | `https://matchpoin.web.id` (used in links and OAuth redirects) |
 | `NEXT_PUBLIC_DEFAULT_TIMEZONE` | recommended | `Asia/Makassar` |
 | `NEXT_PUBLIC_APP_ENV` | recommended | `production` |
 
-Also set Supabase → Authentication → URL Configuration: Site URL `https://matchpoin.vercel.app`, redirect URLs `https://matchpoin.vercel.app/auth/callback` and `http://localhost:3000/auth/callback`. The canonical login route is `/login`; `/auth/login` redirects to it.
+Also set Supabase → Authentication → URL Configuration: Site URL `https://matchpoin.web.id`, redirect URLs `https://matchpoin.web.id/auth/callback` and `http://localhost:3000/auth/callback`. The canonical login route is `/login`; `/auth/login` redirects to it.
 
 ### Admin access
 
@@ -214,10 +214,10 @@ The app uses Supabase Auth OAuth, so provider secrets are stored in the Supabase
 1. Apply `supabase/migrations/00018_oauth_profiles_trigger.sql` (creates a `profiles` row on first login with name, email and provider avatar).
 2. Supabase → Authentication → Providers → enable **Google**, paste the Client ID and Client Secret, and save.
 3. Supabase → Authentication → URL Configuration:
-   - Site URL: `https://matchpoin.vercel.app`
-   - Redirect URLs: `https://matchpoin.vercel.app/auth/callback`, `http://localhost:3000/auth/callback`
+   - Site URL: `https://matchpoin.web.id`
+   - Redirect URLs: `https://matchpoin.web.id/auth/callback`, `http://localhost:3000/auth/callback`
 4. Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID (Web application):
-   - Authorized JavaScript origins: `http://localhost:3000`, `https://matchpoin.vercel.app`
+   - Authorized JavaScript origins: `http://localhost:3000`, `https://matchpoin.web.id`
    - Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`
 Full step-by-step guide (in Indonesian): [`docs/SUPABASE-AUTH-SETUP.md`](docs/SUPABASE-AUTH-SETUP.md).
 

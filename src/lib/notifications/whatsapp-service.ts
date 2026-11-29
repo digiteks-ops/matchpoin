@@ -1,6 +1,11 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/errors";
-import { normalizeWhatsappNumber } from "./whatsapp-core.mjs";
+import { SITE_URL } from "@/lib/site-config";
+import {
+  buildCommunityJoinDecisionMessage,
+  buildCommunityJoinRequestMessage,
+  normalizeWhatsappNumber,
+} from "./whatsapp-core.mjs";
 
 /**
  * Pengiriman WhatsApp lewat penyedia gateway (Fonnte/Wablas-compatible).
@@ -124,5 +129,69 @@ export async function notifyChallengeViaWhatsapp(input: {
     }
   } catch (error) {
     logError("whatsapp.challenge", error, { inviteeId: input.inviteeId });
+  }
+}
+
+/**
+ * Beri tahu host lewat WhatsApp bahwa ada permintaan bergabung baru.
+ * Notifikasi dalam aplikasi tetap dibuat terpisah; kegagalan WhatsApp tidak
+ * pernah menggagalkan permintaan bergabung.
+ */
+export async function notifyCommunityJoinRequestViaWhatsapp(input: {
+  hostId: string;
+  playerName: string;
+  communityName: string;
+}): Promise<void> {
+  if (!isWhatsappConfigured()) return;
+  try {
+    const number = await getPlayerWhatsappNumber(input.hostId);
+    if (!number) return;
+    const message = buildCommunityJoinRequestMessage({
+      playerName: input.playerName,
+      communityName: input.communityName,
+      appUrl: SITE_URL,
+    });
+    const result = await sendWhatsappMessage(number, message);
+    if (!result.sent) {
+      logError("whatsapp.community_join_request", new Error(result.reason ?? "gagal"), {
+        hostId: input.hostId,
+      });
+    }
+  } catch (error) {
+    logError("whatsapp.community_join_request", error, { hostId: input.hostId });
+  }
+}
+
+/**
+ * Beri tahu pemain lewat WhatsApp setelah host memutuskan permintaan bergabung.
+ */
+export async function notifyCommunityJoinDecisionViaWhatsapp(input: {
+  playerId: string;
+  playerName: string;
+  communityId: string;
+  communityName: string;
+  approved: boolean;
+}): Promise<void> {
+  if (!isWhatsappConfigured()) return;
+  try {
+    const number = await getPlayerWhatsappNumber(input.playerId);
+    if (!number) return;
+    const message = buildCommunityJoinDecisionMessage({
+      playerName: input.playerName,
+      communityName: input.communityName,
+      approved: input.approved,
+      appUrl: SITE_URL,
+      communityId: input.communityId,
+    });
+    const result = await sendWhatsappMessage(number, message);
+    if (!result.sent) {
+      logError("whatsapp.community_join_decision", new Error(result.reason ?? "gagal"), {
+        playerId: input.playerId,
+      });
+    }
+  } catch (error) {
+    logError("whatsapp.community_join_decision", error, {
+      playerId: input.playerId,
+    });
   }
 }

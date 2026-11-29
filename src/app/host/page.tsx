@@ -1,4 +1,5 @@
-import Link from "next/link";
+﻿import Link from "next/link";
+import { headers } from "next/headers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,14 +10,19 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { CommunityCreateForm } from "@/components/community/community-create-form";
+import { CommunityJoinRequests } from "@/components/community/community-join-requests";
+import { CommunityLogo } from "@/components/community/community-logo";
+import { CommunityLogoUploader } from "@/components/community/community-logo-uploader";
 import { CommunityMemberManager } from "@/components/community/community-member-manager";
 import { CommunitySettingsForm } from "@/components/community/community-settings-form";
 import { ReferralLinkCard } from "@/components/community/referral-link-card";
-import { requirePageRole } from "@/lib/auth/guards";
+import { requirePageHost } from "@/lib/auth/guards";
 import { logError } from "@/lib/errors";
 import {
   getHostCommunity,
   listCommunityMembers,
+  listPendingJoinRequests,
+  type CommunityJoinRequest,
   type CommunityMember,
   type CommunityWithMeta,
 } from "@/lib/supabase/community-service";
@@ -27,8 +33,19 @@ import { ClipboardList, ExternalLink, MapPin, MessageCircle, Users } from "lucid
 export const dynamic = "force-dynamic";
 
 export default async function HostDashboardPage() {
-  const session = await requirePageRole("host", "/host");
+  const session = await requirePageHost("/host");
   const hostId = session.user.id;
+
+  // Origin dipakai untuk menampilkan tautan referral yang lengkap (bukan path
+  // relatif) supaya host bisa langsung menyalinnya ke WhatsApp.
+  const headerList = headers();
+  const hostHeader = headerList.get("x-forwarded-host") || headerList.get("host") || "";
+  const proto =
+    headerList.get("x-forwarded-proto") ||
+    (hostHeader.startsWith("localhost") || hostHeader.startsWith("127.0.0.1")
+      ? "http"
+      : "https");
+  const requestOrigin = hostHeader ? `${proto}://${hostHeader}` : "";
 
   let community: CommunityWithMeta | null = null;
   let loadError = false;
@@ -41,6 +58,7 @@ export default async function HostDashboardPage() {
 
   let referral = { code: null as string | null, count: 0 };
   let members: CommunityMember[] = [];
+  let pendingRequests: CommunityJoinRequest[] = [];
   let candidates: {
     userId: string;
     displayName: string;
@@ -49,10 +67,16 @@ export default async function HostDashboardPage() {
   }[] = [];
 
   if (community) {
-    const [memberResult, playerResult, referralResult] = await Promise.all([
+    const [memberResult, pendingResult, playerResult, referralResult] = await Promise.all([
       listCommunityMembers(community.id).catch((error) => {
         logError("host.dashboard.members", error, { communityId: community?.id });
         return [] as CommunityMember[];
+      }),
+      listPendingJoinRequests(hostId, community.id).catch((error) => {
+        logError("host.dashboard.join_requests", error, {
+          communityId: community?.id,
+        });
+        return [] as CommunityJoinRequest[];
       }),
       getPublicPlayers(200, "name").catch((error) => {
         logError("host.dashboard.players", error, { userId: hostId });
@@ -64,6 +88,7 @@ export default async function HostDashboardPage() {
       }),
     ]);
     members = memberResult;
+    pendingRequests = pendingResult;
     referral = referralResult;
     candidates = playerResult.map((player) => ({
       userId: player.userId,
@@ -87,6 +112,11 @@ export default async function HostDashboardPage() {
             <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
               Kelola komunitas, anggota, dan kontak admin.
             </p>
+            {pendingRequests.length > 0 && (
+              <Badge variant="destructive" className="mt-2">
+                {pendingRequests.length} permintaan bergabung menunggu
+              </Badge>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href="/host/matches/new">
@@ -135,12 +165,20 @@ export default async function HostDashboardPage() {
             <Card className="border-slate-200">
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <CardTitle>{community.name}</CardTitle>
-                    <CardDescription className="mt-1 flex items-center gap-1 text-xs">
-                      <MapPin className="h-3.5 w-3.5" />
-                      {community.city || "Kota belum diisi"}
-                    </CardDescription>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <CommunityLogo
+                      src={community.logo_url}
+                      name={community.name}
+                      size="md"
+                      className="mt-0.5"
+                    />
+                    <div className="min-w-0">
+                      <CardTitle className="truncate">{community.name}</CardTitle>
+                      <CardDescription className="mt-1 flex items-center gap-1 text-xs">
+                        <MapPin className="h-3.5 w-3.5" />
+                        {community.city || "Kota belum diisi"}
+                      </CardDescription>
+                    </div>
                   </div>
                   <Badge variant="tennis">Komunitas</Badge>
                 </div>
@@ -173,7 +211,23 @@ export default async function HostDashboardPage() {
                   </div>
                 </div>
 
-                <ReferralLinkCard code={referral.code} count={referral.count} />
+                <ReferralLinkCard
+                  code={referral.code}
+                  count={referral.count}
+                  origin={requestOrigin}
+                  communityName={community.name}
+                />
+
+                <div className="border-t border-slate-100 pt-4">
+                  <h3 className="mb-3 font-heading text-sm font-bold text-slate-900">
+                    Logo Komunitas
+                  </h3>
+                  <CommunityLogoUploader
+                    communityId={community.id}
+                    communityName={community.name}
+                    logoUrl={community.logo_url}
+                  />
+                </div>
 
                 <div className="border-t border-slate-100 pt-4">
                   <h3 className="mb-3 font-heading text-sm font-bold text-slate-900">
@@ -183,6 +237,7 @@ export default async function HostDashboardPage() {
                     community={{
                       id: community.id,
                       name: community.name,
+                      description: community.description,
                       city: community.city,
                       admin_phone: community.admin_phone,
                     }}
@@ -193,12 +248,31 @@ export default async function HostDashboardPage() {
 
             <Card className="border-slate-200">
               <CardHeader>
-                <CardTitle className="text-base">Anggota & Pendaftaran</CardTitle>
-                <CardDescription className="text-xs">
-                  Cari pemain lalu daftarkan ke komunitas Anda.
-                </CardDescription>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <CardTitle className="text-base">Anggota & Pendaftaran</CardTitle>
+                    <CardDescription className="text-xs">
+                      Setujui permintaan bergabung lalu kelola anggota komunitas.
+                    </CardDescription>
+                  </div>
+                  <Badge
+                    variant={pendingRequests.length > 0 ? "destructive" : "secondary"}
+                    className="shrink-0 text-[10px]"
+                  >
+                    {pendingRequests.length} menunggu
+                  </Badge>
+                </div>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-5">
+                <div className="space-y-2 border-b border-slate-100 pb-4">
+                  <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
+                    Permintaan Bergabung
+                  </h4>
+                  <CommunityJoinRequests
+                    communityId={community.id}
+                    requests={pendingRequests}
+                  />
+                </div>
                 <CommunityMemberManager
                   communityId={community.id}
                   members={members}

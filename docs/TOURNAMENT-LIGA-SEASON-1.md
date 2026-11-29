@@ -14,7 +14,7 @@ aplikasi, dan perhitungan server.
 | --- | --- |
 | Nama liga | Liga Tennis Season 1 Makassar |
 | Musim | Season 1 2027 |
-| Platform | MATCHPOIN (matchpoin.vercel.app) |
+| Platform | MATCHPOIN (matchpoin.web.id) |
 | Format | Kualifikasi lewat pertandingan Host Komunitas, dilanjutkan Main Event |
 | Kategori | Single Man, Double Man, Double Woman |
 | Sumber kualifikasi | Pertandingan yang dicatat Host Komunitas dan hasilnya sudah dikonfirmasi |
@@ -185,8 +185,9 @@ Syarat sah:
 1. Berada di peringkat 1–8 kelasnya pada kategori tersebut, **dan**
 2. Hasil pertandingannya sudah dikonfirmasi.
 
-Peringkat ditentukan oleh jumlah kemenangan, lalu selisih game, lalu game dimenangkan,
-lalu jumlah pertandingan, lalu nama. Tidak ada syarat minimal 17 pertandingan.
+Peringkat ditentukan oleh **MatchPoin Rating (MPR) tertinggi**. Jumlah kemenangan,
+selisih game, dan game dimenangkan hanya menjadi penentu bila MPR sama. Tidak ada
+syarat minimal 17 pertandingan.
 
 Contoh: kategori Double Man diikuti banyak tim. Delapan tim Beginner teratas dan
 delapan tim Intermediate teratas pada klasemen kualifikasi Double Man lolos ke Main

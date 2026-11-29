@@ -10,7 +10,7 @@
  */
 const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
 const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const APP_URL = (process.env.AUTH_CHECK_APP_URL ?? "https://matchpoin.vercel.app").replace(/\/$/, "");
+const APP_URL = (process.env.AUTH_CHECK_APP_URL ?? "https://matchpoin.web.id").replace(/\/$/, "");
 
 if (!SUPABASE_URL || !ANON_KEY) {
   console.error("Butuh NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY.");

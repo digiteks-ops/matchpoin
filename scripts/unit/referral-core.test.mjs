@@ -6,6 +6,7 @@ import {
   normalizeReferralCode,
   referralSignupPath,
   referralSignupUrl,
+  resolveReferralOrigin,
 } from "../../src/lib/referral/referral-core.mjs";
 
 test("normalizeReferralCode uppercases and strips unsafe characters", () => {
@@ -32,4 +33,29 @@ test("referralSignupUrl joins the origin without duplicate slashes", () => {
     "https://matchpoin.app/register?ref=AB12CD"
   );
   assert.equal(referralSignupUrl("", "ab12cd"), "/register?ref=AB12CD");
+});
+
+test("resolveReferralOrigin ignores a stale localhost APP_URL in production", () => {
+  assert.equal(
+    resolveReferralOrigin("http://localhost:3000", "https://matchpoin.web.id"),
+    "https://matchpoin.web.id"
+  );
+  assert.equal(
+    resolveReferralOrigin("https://matchpoin.web.id/", "https://preview.example.com"),
+    "https://matchpoin.web.id"
+  );
+  assert.equal(
+    resolveReferralOrigin("", "https://matchpoin.web.id/"),
+    "https://matchpoin.web.id"
+  );
+  // Local development keeps using the local origin.
+  assert.equal(
+    resolveReferralOrigin("http://localhost:3000", "http://localhost:3000"),
+    "http://localhost:3000"
+  );
+  // SITE_URL produksi + dev lokal: tautan tetap localhost agar bisa diuji.
+  assert.equal(
+    resolveReferralOrigin("https://matchpoin.web.id", "http://localhost:3000"),
+    "http://localhost:3000"
+  );
 });

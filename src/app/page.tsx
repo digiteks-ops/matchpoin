@@ -15,6 +15,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { RATING_TIER_RANGES } from "@/lib/rating/rating-tier-core.mjs";
+import { SocialLinks } from "@/components/layout/social-links";
 
 export default function HomePage() {
   // Rentang diambil dari satu sumber (rating-tier-core) agar sama dengan
@@ -229,6 +230,21 @@ export default function HomePage() {
               </Button>
             </Link>
           </div>
+        </div>
+      </section>
+
+      {/* Social media */}
+      <section className="py-10 bg-white border-b border-slate-200">
+        <div className="container mx-auto px-4 sm:px-6 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-base font-bold font-heading text-slate-900">
+              Ikuti kami
+            </h2>
+            <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+              Update pertandingan, liga, dan komunitas tenis terbaru.
+            </p>
+          </div>
+          <SocialLinks variant="light" />
         </div>
       </section>
 

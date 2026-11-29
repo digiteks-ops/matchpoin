@@ -26,3 +26,30 @@ export function referralSignupUrl(origin, code) {
   const base = typeof origin === "string" ? origin.replace(/\/+$/, "") : "";
   return `${base}${referralSignupPath(code)}`;
 }
+
+function normalizeOrigin(value) {
+  return typeof value === "string" ? value.trim().replace(/\/+$/, "") : "";
+}
+
+function isLocalOrigin(value) {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(value);
+}
+
+/**
+ * Memilih domain yang dipakai di tautan referral.
+ *
+ * `NEXT_PUBLIC_SITE_URL` berisi domain publik produksi. Saat halaman dibuka
+ * dari localhost (npm run dev), tautan tetap memakai localhost agar alur
+ * referral bisa diuji lokal. Pada preview deployment, domain publik dipakai
+ * supaya tautan yang disalin tidak mengarah ke URL preview.
+ */
+export function resolveReferralOrigin(configuredOrigin, currentOrigin) {
+  const configured = normalizeOrigin(configuredOrigin);
+  const current = normalizeOrigin(currentOrigin);
+  if (isLocalOrigin(current)) return current;
+  if (!configured) return current;
+  if (current && !isLocalOrigin(current) && isLocalOrigin(configured)) {
+    return current;
+  }
+  return configured;
+}

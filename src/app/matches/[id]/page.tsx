@@ -2,10 +2,20 @@
 import nextDynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/server";
 import { getMatchDetail } from "@/lib/services/match-service";
-import { getMatchResult } from "@/lib/services/rating-service";
+import {
+  getMatchRatingChanges,
+  getMatchResult,
+  hydrateMatchResultPhotos,
+} from "@/lib/services/rating-service";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
+import { getPlayerWhatsappNumber } from "@/lib/notifications/whatsapp-service";
+import {
+  buildJoinRequestMessage,
+  whatsappChatUrl,
+} from "@/lib/notifications/whatsapp-core.mjs";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import type { ViewerInfo } from "@/components/matches/match-detail-client";
+import { SITE_URL } from "@/lib/site-config";
 
 // Heavy interactive detail view is split into its own chunk.
 const MatchDetailClient = nextDynamic(
@@ -41,6 +51,7 @@ export default async function MatchDetailPage({
     team: null,
     isAdmin: false,
     isHost: false,
+    hostWhatsappUrl: null,
   };
 
   if (user) {
@@ -48,6 +59,7 @@ export default async function MatchDetailPage({
     const pending = match.pendingRequests.find((p) => p.userId === user.id);
     const invited = match.invitedPlayers.find((p) => p.userId === user.id);
     const participant = confirmed ?? pending ?? invited;
+    const isOrganizer = match.organizerId === user.id;
     let isAdmin = false;
     let isHost = false;
     try {
@@ -59,18 +71,61 @@ export default async function MatchDetailPage({
       isHost = false;
     }
 
+    // Nomor host hanya dibuka untuk pemohon yang masih menunggu atau pemain
+    // yang sudah diterima. Pengunjung biasa tidak pernah menerima nomor ini.
+    let hostWhatsappUrl: string | null = null;
+    if (!isOrganizer && (confirmed || pending)) {
+      const hostNumber = await getPlayerWhatsappNumber(match.organizerId);
+      if (hostNumber) {
+        hostWhatsappUrl = whatsappChatUrl(
+          hostNumber,
+          buildJoinRequestMessage({
+            playerName: participant?.fullName ?? null,
+            matchTitle: match.title,
+            matchDate: match.matchDate,
+            startTime: match.startTime,
+            courtName: match.courtName,
+            appUrl: SITE_URL,
+            matchId: match.id,
+          })
+        );
+      }
+    }
+
     viewer = {
       id: user.id,
       isParticipant: Boolean(confirmed),
-      isOrganizer: match.organizerId === user.id,
+      isOrganizer,
       isPending: Boolean(pending),
       isInvited: Boolean(invited),
       inviteId: invited?.id ?? null,
       team: participant?.team ?? null,
       isAdmin,
       isHost,
+      hostWhatsappUrl,
     };
   }
 
-  return <MatchDetailClient match={match} result={result} viewer={viewer} />;
+  // Foto bukti privat: hanya peserta, penyelenggara, host, dan admin yang
+  // menerima signed URL. Pengunjung biasa melihat hasil tanpa foto.
+  const canSeePhotos = Boolean(
+    viewer.id && (viewer.isParticipant || viewer.isOrganizer || viewer.isAdmin || viewer.isHost)
+  );
+  const resultForViewer = canSeePhotos
+    ? await hydrateMatchResultPhotos(result)
+    : result
+    ? { ...result, signedPhotoUrls: [] }
+    : null;
+
+  const ratingChanges =
+    result?.status === "confirmed" ? await getMatchRatingChanges(params.id) : [];
+
+  return (
+    <MatchDetailClient
+      match={match}
+      result={resultForViewer}
+      viewer={viewer}
+      ratingChanges={ratingChanges}
+    />
+  );
 }

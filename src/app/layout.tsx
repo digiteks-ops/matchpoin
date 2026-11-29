@@ -4,6 +4,7 @@ import "./globals.css";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { WhatsappFloat } from "@/components/layout/whatsapp-float";
+import { SITE_NAME, SITE_URL } from "@/lib/site-config";
 
 const fontSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -11,10 +12,14 @@ const fontSans = Plus_Jakarta_Sans({
   weight: ["400", "500", "600", "700", "800"],
 });
 
+const SITE_TITLE = "MATCHPOIN — Track Your Rating and Improve";
+const SITE_DESCRIPTION =
+  "Track Your Rating and Improve. Temukan lawan tanding tenis seimbang, jadwalkan pertandingan, dan pantau MPR (MatchPoin Rating) 0–2000+ di Makassar.";
+
 export const metadata: Metadata = {
-  title: "MATCHPOIN — Track Your Rating and Improve",
-  description:
-    "Track Your Rating and Improve. Temukan lawan tanding tenis seimbang, jadwalkan pertandingan, dan pantau MPR (MatchPoin Rating) 0–2000+ di Makassar.",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
   keywords: [
     "tennis",
     "makassar",
@@ -26,6 +31,20 @@ export const metadata: Metadata = {
     "player rating",
     "komunitas tenis indonesia",
   ],
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
 };
 
 export default function RootLayout({

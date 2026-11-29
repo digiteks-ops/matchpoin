@@ -11,8 +11,56 @@ Base tag: `pre-refactor`
 | 3 — Supabase migration | DONE | Migrations 00009–00019 applied (00015 chat RLS, 00016 registration write path, 00017 admin role/RLS, 00018 OAuth trigger, 00019 storage); admin seed run (5 IKA17 categories, quota 24) |
 | 4 — Verify features | PARTIAL | typecheck, lint, build, unit/migration tests green. Live Google provider and storage upload checks are manual |
 | 5 — GitHub | PARTIAL | `refactor/supabase-lean` pushed to origin. PR merge to `main` pending |
-| 6 — Vercel | PARTIAL | Production deploy requires merge/Production Branch switch + env vars (`SUPABASE_SERVICE_ROLE_KEY`, Supabase URL/anon key, `NEXT_PUBLIC_APP_URL`) |
+| 6 — Vercel | PARTIAL | Production deploy requires merge/Production Branch switch + env vars (`SUPABASE_SERVICE_ROLE_KEY`, Supabase URL/anon key, `NEXT_PUBLIC_SITE_URL`) |
 | 7 — Final report | NOT STARTED | After production deploy verification |
+
+## Phase 5A — QR referral, tautan sosial & domain matchpoin.web.id (2026-11-29)
+
+- **Konfigurasi terpusat** `src/lib/site-config.ts`: `SITE_URL` (dari `NEXT_PUBLIC_SITE_URL`, fallback `https://matchpoin.web.id`, tanpa trailing slash), `SOCIALS` (Instagram/Threads + handle), dan `absoluteUrl(path)`. Semua metadata, sitemap, robots, tautan referral/QR, serta teks WhatsApp membaca dari modul ini; tidak ada domain/handle yang ditulis ulang di `src`.
+- **QR referral** di kartu tautan host (`/host`): dibuat di browser dengan paket `qrcode`, isinya string yang sama persis dengan tautan yang ditampilkan/disalin (tanpa parameter tambahan). QR 1024×1024 px, margin (quiet zone) 4 modul, warna gelap di atas putih. Tombol **Download QR** mengunduh PNG `matchpoin-referral-<nama-komunitas>.png`; tombol **Salin Tautan** memberi umpan balik "Tersalin". Di mobile QR berada di bawah tautan, di desktop di sampingnya. Saat `npm run dev` tautan tetap memakai `http://localhost:3000` agar alur referral bisa diuji lokal; di produksi memakai `SITE_URL`.
+- **Tautan sosial** Instagram & Threads (`@joinmatchpoin`) di footer semua halaman dan blok "Ikuti kami" di beranda, dengan `target="_blank"`, `rel="noopener noreferrer"`, `aria-label`, dan target sentuh 44 px.
+- **Domain**: `metadataBase`, canonical, Open Graph/Twitter, sitemap, robots memakai `SITE_URL`; `NEXT_PUBLIC_APP_URL` diganti `NEXT_PUBLIC_SITE_URL` di kode dan `.env.example` (variabel lama masih didokumentasikan untuk script uji). Redirect auth/email tetap memakai origin permintaan sehingga domain baru dan localhost sama-sama bekerja.
+- **Verifikasi**: unit test baru `scripts/unit/site-config.test.mjs` (6 tes) memastikan tidak ada domain/handle hardcoded di `src`; `referral-core.test.mjs` mengunci aturan localhost. Pemeriksaan browser (Playwright): QR tampil 1024×1024, unduhan 1024×1024 PNG, isi clipboard identik dengan tautan, tautan sosial benar (44 px, href, aria-label), tanpa error konsol.
+
+## Phase 4 — Tantangan, foto bukti & peninjauan admin (2026-11-29)
+
+- **Migrasi diterapkan ke project `flbiltsyobllkxydyufq`** lewat Supabase Management API, berurutan: `00056_community_join_requests`, `00057_community_logo`, `00058_phase4_expired_status`, `00059_phase4_player_matches`, `00060_phase4_player_matches_rls`, `00061_phase4_admin_review`. Semua idempoten; sebelumnya project hanya sampai `00055`. Catatan: hanya ada satu project Supabase (`matchpoin`), tidak ada project staging terpisah, jadi "staging" di sini adalah project yang sama dengan live.
+- Verifikasi skema setelah migrasi: `community_members.status` + kolom join, `communities.logo_key/logo_updated_at`, bucket `community-logos`, enum `match_status` berisi `expired`/`declined`, `matches.is_challenge`/`expired_at`, RPC `join_match(uuid, integer)` dan `expire_stale_challenges(integer)`, bucket privat `match-proofs` + 3 policy storage, `rating_history.reversed_at/reversed_by/reversal_reason`, unique index parsial `ux_rating_history_match_user_active` (index lama dihapus), RPC `apply_match_rating_change`, `apply_match_rating_changes`, `admin_reverse_match_ratings`, `admin_resolve_match`, enum notifikasi `challenge_expired`/`result_submitted`/`result_resolved`, serta index antrean review.
+- **UI polish `/admin/sengketa`:** empty state bagian **Hasil Terkonfirmasi Terbaru** dulu memakai `queue.disputed.length + queue.confirmed.length === 0`, sehingga saat hanya ada sanggahan yang tampil adalah grid kosong tanpa pesan. Sekarang kondisi per-bagian (`queue.confirmed.length === 0`), memakai komponen `EmptyState` yang sama untuk kedua bagian (ikon, judul, penjelasan), dan judul bagian menampilkan badge jumlah hasil terkonfirmasi.
+- **Cron:** `/api/cron/expire-challenges` didaftarkan di `vercel.json` dengan jadwal `*/15 * * * *`, di samping `auto-confirm` yang sudah ada. Endpoint memanggil `syncExpiredChallenges` → RPC `expire_stale_challenges` (menandai tantangan `open` yang jadwalnya lewat dan belum dijawab menjadi `expired`, lalu mengirim notifikasi `challenge_expired` ke pembuat tantangan). Endpoint mengembalikan `success: true` dan baris yang berubah terverifikasi di database.
+- **Smoke test E2E browser** `tests/e2e/admin-review.spec.ts` (**6/6 lulus**) menjalankan rantai penuh: pemain membuat **Tantang** → lawan menerima; pemain membuat **Open Match** → pemain kedua mengajukan slot dan host menerima; host mengirim hasil **dengan foto bukti** (kompres WebP + magic-byte check) → lawan menekan **Terima Hasil**; admin **Ganti Pemenang** (skor 8-3 → 3-8) lalu **Void** pada tantangan (status `cancelled`, hasil `rejected`, kartu hilang dari antrean), dan **Ganti Pemenang** pada open match yang sudah dikonfirmasi; cron kedaluwarsa memverifikasi status `expired` + notifikasi. Test memakai akun uji di `.env.test.local` dan membersihkan match ber-prefix `E2E-Review-` setelah selesai.
+- **Bug notifikasi keputusan admin:** langkah notifikasi di `adminResolveMatch` membaca konteks pertandingan dengan klien sesi admin. Karena tantangan bersifat privat, policy RLS `matches are publicly readable` menyembunyikan baris tersebut sehingga lookup gagal (`Pertandingan tidak ditemukan`) dan notifikasi `result_resolved` tidak terkirim (hanya match publik yang lolos). Lookup sekarang memakai service-role client (`getMatchContext(matchId, adminClient)`), sama seperti klien yang dipakai untuk penerapan rating. Diverifikasi di database: setiap aksi admin (change_winner + void pada tantangan, change_winner pada open match) kini menghasilkan 2 notifikasi `result_resolved` (satu per peserta).
+- Uji unit `scripts/unit/admin-review-ui.test.mjs` (7 tes) mengunci perbaikan empty state, guard halaman admin, route keputusan admin, lookup notifikasi lewat service role, dan registrasi cron. `npm run test:unit` **308/308**, `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` sukses.
+- **Catatan environment:** `SUPABASE_SERVICE_ROLE_KEY` bertipe `sb_secret_...` di `.env.local`/`.env.test.local` sudah dicabut (HTTP 401). Key `service_role` JWT legacy yang valid sudah ada tetapi tanpa nama variabel di `.env`; nilainya dipindahkan ke `SUPABASE_SERVICE_ROLE_KEY` di kedua file env lokal. Password `TEST_PLAYER2` tetap `Password123!` (sempat salah direset saat diagnosis lalu dikembalikan).
+
+## Phase 4 — Mexicano rating balance & safe override (2026-11-29)
+
+- Pairing Mexicano kini memakai `player.rating` yang dikirim scheduler ke `src/lib/matches/mexicano-core.mjs`, bukan hanya urutan pilihan host. Bila seluruh roster punya rating valid, kekuatan diurutkan dari rating tertinggi dan nilai rating asli dipakai untuk menghitung keseimbangan.
+- Ganda: dari tiga kemungkinan susunan tim pada setiap lapangan, susunan dengan selisih total rating paling kecil yang dipilih. Variasi partner hanya menjadi tie-breaker saat selisihnya sama persis, sehingga match tetap seimbang tanpa partner yang itu-itu saja.
+- Tunggal: lawan dipilih dari pasangan dengan rating paling berdekatan. Riwayat lawan diberi penalti besar supaya pasangan baru diprioritaskan selama masih tersedia, lalu semua pasangan tetap muncul sebelum lawan berulang.
+- Bila rating roster belum lengkap, mesin kembali ke perilaku lama: urutan daftar/seed menjadi peringkat kekuatan. Fallback ini deterministik dan tidak mengubah hasil untuk roster tanpa rating.
+- Override manual tetap tersedia lewat slot pemain, tetapi dibatasi oleh `isSwapSafe`: tukar pemain diblokir bila ronde yang diedit atau ronde setelahnya sudah punya skor tersimpan. Slot pemain juga dinonaktifkan pada match tersebut, jadi skor dan hasil ranking tidak bisa berubah tanpa sengaja.
+- Setelah skor pertama tersimpan, perubahan struktural (tambah/hapus/urutkan pemain, ganti mode, jumlah match, generate ulang, tambah match) dikunci. Tombol **Mulai Sesi Baru** memberi jalan keluar tanpa menghapus skor yang sudah dikirim ke server. Kategori skor ikut terkunci agar satu sesi tidak mencampur kategori ranked.
+- Kartu match menampilkan total rating Tim A/Tim B dan selisihnya, sehingga host bisa melihat keseimbangan sebelum menyimpan hasil. Hasil yang diinput host tetap `is_ranked: true` sesuai aturan Phase 2.
+- Verifikasi: `npm run test:unit` **253/253** (termasuk 8 tes baru di `scripts/unit/mexicano-rating.test.mjs`), `npx tsc --noEmit` bersih, `npm run lint` bersih, dan `npm run build` sukses.
+
+## Open matches — konfirmasi WhatsApp host (2026-11-29)
+
+- Alur open match yang sudah ada dipakai ulang: host membuat slot terbuka, pemain menekan **Ajukan Slot** (atau memilih tim host/lawan untuk ganda), host menerima/menolak lewat kartu **Permohonan Bergabung**, dan pemain dapat membatalkan permohonan selama statusnya masih `pending`.
+- Panel permohonan pemain kini menampilkan tombol **Chat WhatsApp Host**. Nomor host diambil lewat service role (`users.phone`) lalu dinormalkan menjadi `62...` oleh `whatsappChatUrl`, sehingga tautannya mengikuti format `https://wa.me/62xxxxxxxxx` dan sudah berisi pesan konfirmasi.
+- Nomor host hanya dimuat untuk pemohon `pending` atau peserta yang sudah diterima, bukan untuk pengunjung biasa. Peserta terkonfirmasi tetap melihat tombol yang sama di panel aksi.
+- Pertandingan umum di luar turnamen tetap bebas gender: validasi kategori hanya berjalan saat `tournamentId` terisi, dan `join_match` tidak memeriksa gender.
+- Verifikasi: `npm run test:unit` **245/245**, `npx tsc --noEmit` bersih, `npm run lint` bersih (build tidak dijalankan karena dev server port 3000 sedang aktif).
+
+## Phase 2 — Ranked vs unranked matches (2026-11-29)
+
+- `supabase/migrations/00055_ranked_matches.sql` menambah `matches.is_ranked`, `ranked_by`, dan `ranked_at`. Pertandingan yang dibuat pemain default **unranked**; hanya hasil yang dimasukkan Host/Admin yang menjadi **ranked**.
+- Guard database `trg_enforce_match_ranked_flag` membekukan kolom `is_ranked` untuk request authenticated, sehingga pemain tidak bisa menandai pertandingan sendiri sebagai ranked. Penulisan hanya lewat service role (host record / admin result).
+- Rating dipusatkan di `applyVerifiedMatchRatings` (`src/lib/services/rating-service.ts`). Fungsi mengembalikan lebih awal tanpa menyentuh `rating_history`/`player_ratings` bila `matches.is_ranked = false`; dengan begitu alur konfirmasi, sanggahan, auto-confirm, turnamen/liga, dan Mexicano semuanya tunduk pada aturan yang sama.
+- Hasil yang dimasukkan host lewat `/host/matches/record` dan Mexicano langsung disimpan `is_ranked = true`. Hasil admin (`/api/admin/matches/[id]/result`) juga ranked. Host yang mengirim hasil lewat alur normal diverifikasi role-nya lebih dulu.
+- Backfill hanya memberi label: pertandingan yang sudah punya `rating_history`, atau yang ditandai `metadata.recorded_by_host`, menjadi ranked. Tidak ada rating historis yang dihitung ulang.
+- UI menampilkan badge **Ranked** / **Unranked** (`src/components/matches/match-rank-badge.tsx`) di daftar pertandingan, aktivitas terbaru, detail pertandingan, halaman Catat Hasil, dan Mexicano. Detail pertandingan menjelaskan bahwa hasil casual tidak mengubah MPR.
+- Label tombol pencatatan hasil diganti menjadi **Catat Hasil** (tanpa kata "Presisi") di `/host/matches/new`, `/host/matches/record`, Mexicano, dan dokumentasi.
 
 ## Liga Tennis IKA17 + match fix (2026-11-19)
 
@@ -206,8 +254,8 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - Aturan lolos final: **8 besar Beginner + 8 besar Intermediate setiap kategori**. Helper `selectQualificationSlots` di `qualification-core.mjs` memilih slot per kelas per kategori; Advanced (MPR 1600+) hanya informasi.
 - Navbar dan footer memakai label **Komunitas & Liga**. Copy `/league` ikut diselaraskan ke 8 besar Beginner + 8 besar Intermediate.
 - Verifikasi: `npm run test:unit` 193/193, `npx tsc --noEmit` bersih, `npm run lint` bersih, `/tournaments` dan `/leaderboard` HTTP 200 dengan teks baru.
-## Mexicano, Catat Hasil Presisi, dan pensiun skala UTR/DTR (2026-11-28)
-- `/host/matches/new` kini berupa hub dengan tiga kartu: **Ajukan Slot**, **Mexicano**, dan **Catat Hasil Presisi**. Tidak ada lagi pilihan "Cari Lawan" untuk host.
+## Mexicano, Catat Hasil, dan pensiun skala UTR/DTR (2026-11-28)
+- `/host/matches/new` kini berupa hub dengan tiga kartu: **Ajukan Slot**, **Mexicano**, dan **Catat Hasil**. Tidak ada lagi pilihan "Cari Lawan" untuk host.
 - Halaman baru `/host/matches/mexicano` memakai `MexicanoScheduler` (`src/components/matches/mexicano-scheduler.tsx`). Roster hanya bisa diisi dari akun terdaftar MATCHPOIN (gabungan `getPublicPlayers`, anggota komunitas host, dan host sendiri); pencarian hanya memfilter daftar, tidak ada input nama bebas.
 - Sistem Mexicano tidak diubah: `src/lib/matches/mexicano-core.mjs` tetap memasangkan pemain terkuat dengan terlemah, merotasi tier, dan menyeimbangkan jumlah bermain. Yang berubah hanya permukaan UI dan penyimpanan hasil.
 - Hitungan memakai **total match**, bukan ronde atau lapangan: kontrol **Jumlah Match**, tombol **Tambah Match** (bukan "Tambah Ronde"), `Total N match. Maksimal 12 match untuk N pemain`, dan ringkasan keadilan jumlah bermain. Batas maksimal diturunkan dari `maxMatchesForRoster` (12 x match per ronde).
@@ -215,9 +263,63 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - Setiap match punya input **Skor Tim A/B** dan tombol **Simpan Skor** sendiri. Validasi klien: race to 8, pemenang wajib mencapai 8, dan skor tidak boleh seri. Setelah tersimpan, kartu menampilkan **Tersimpan / Menunggu konfirmasi pemain** beserta tautan ke detail pertandingan.
 - Idempotensi: pengiriman memakai `source=mexicano` dan `sourceId` stabil per sesi+match+tim, sehingga submit ganda menghasilkan `409` "Skor match Mexicano ini sudah dicatat." dan tidak membuat baris baru. Roster, jadwal, kategori skor, dan draf skor disimpan di `localStorage` (`matchpoin.mexicano.v2`).
 - `src/lib/services/host-record-service.ts` menerima `source`/`sourceId`: mode `mexicano` memvalidasi pemain dari seluruh akun MATCHPOIN dan mengizinkan rematch, sedangkan `manual` tetap memakai validasi anggota komunitas host. Route `/api/host/matches` meneruskan kedua field tersebut.
-- `/host/matches/record` menjadi form **Catat Hasil Presisi** (tanggal, kategori, susunan tim, skor race to 8, foto bukti opsional).
+- `/host/matches/record` menjadi form **Catat Hasil** (tanggal, kategori, susunan tim, skor race to 8, foto bukti opsional).
 - Skala rating lama dipensiunkan: `supabase/migrations/00051_retire_legacy_decimal_rating.sql` menghapus `dtr_convert_legacy_rating`, menormalkan sisa rating ≤ 10 menjadi MPR 1000, dan menetapkan default/komentar kolom MPR. Tidak ada lagi konversi UTR/DTR 3.9/4.1 di `src/`.
 - Label kategori rating diseragamkan lewat `mprCategoryLabel` di dashboard, profil, dan detail pemain; ambang lama 1500/2500 dihapus. Tagline produk menjadi **Track Your Rating and Improve.** (README, metadata layout, landing, footer) dan skala ditulis 0–2000+.
 - `supabase/migrations/00052_mexicano_source_idempotency.sql` menambah `matches.source`/`matches.source_id` dan unique index `idx_matches_source_id`. Kedua migrasi (00051, 00052) sudah diterapkan ke Supabase live.
 - Pemain kini boleh membuat pertandingan sendiri lewat `POST /api/matches/create` (gate host-only dihapus); pencatatan walkover dan hasil tetap khusus host. `scripts/unit/phase6-workflow.test.mjs` disesuaikan.
 - Verifikasi: `npm run test:unit` **211/211**, `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` sukses. Uji browser live: hub menampilkan tiga kartu, roster Mexicano hanya berisi akun terdaftar, `Jumlah Match` 6 + `Tambah Match` menjadi 7 match, tombol `Buat Ulang Jadwal`, skor 7–6 ditolak ("Format Race to 8"), skor 8–6 tersimpan sebagai `source=mexicano` dengan 4 peserta, dan submit ulang `sourceId` yang sama menghasilkan `409` (baris uji dihapus kembali). DB live: `source_cols=2`, `legacy_fn=0`, `low_ratings=0`.
+
+## Peringkat kualifikasi dari rating + perbaikan daftar anggota komunitas (2026-11-28)
+- Klasemen kualifikasi kini diurutkan oleh **MPR** (ganda memakai rata-rata MPR kedua pemain). Kemenangan, selisih game, lalu game dimenangkan hanya menjadi penentu bila MPR sama. `buildQualificationStandings` menerima `rating` per peserta (atau map `ratings`) dan mengembalikan `rating` pada setiap baris.
+- Teks ketentuan di `/tournaments`, catatan leaderboard kualifikasi, dan dokumen liga diselaraskan: "Peringkat ditentukan oleh MatchPoin Rating (MPR) tertinggi."
+- Perbaikan **Daftarkan Pemain** di `/host`: RLS tabel `users` di database live menyembunyikan baris pemain lain dari sesi host, sehingga pengecekan keberadaan pemain selalu null dan muncul "Pemain tidak ditemukan." Pengecekan sekarang memakai service role (setelah kepemilikan komunitas diverifikasi) dan foreign key `23503` dipetakan ke pesan yang sama. Validasi id juga menerima UUID v1-v8.
+- Verifikasi: unit test kualifikasi + tsc. Uji langsung dengan sesi host: `users` select mengembalikan kosong, insert `community_members` berhasil (baris uji dihapus kembali).
+
+## Perbaikan Mexicano: hub bersih, distribusi merata, submit massal (2026-11-28)
+- `/host/matches/new` kini hanya menampilkan dua kartu: **Mexicano** dan **Catat Hasil**. Kartu **Ajukan Slot** dihapus.
+- Bug distribusi Mexicano (9 pemain / 5 match menghasilkan 1x vs 3x) diperbaiki lewat `generateSchedule` di `mexicano-core.mjs`. Setiap ronde kini tahu sisa match yang dibutuhkan dan hanya menurunkan pemain dengan jumlah bermain terendah, sehingga selisih bermain maksimal 1 match untuk semua kombinasi roster/mode/jumlah match. `regenerateAfterSwap` memakai generator yang sama agar total match dan keadilan tetap terjaga.
+- Halaman Mexicano dirapikan: pemilih jumlah match dengan tombol -/+, kartu per match dengan blok Tim A/Tim B, dan bagian **Catat Hasil** berisi tombol **Tambah Match** serta **Simpan Semua** sehingga semua skor bisa dikirim dengan satu klik. Simpan per match tetap tersedia.
+- Verifikasi: `npm run test:unit` **223/223** (termasuk uji parametrik 2-17 pemain dan 1-42 match untuk tunggal/ganda), `npx tsc --noEmit` bersih, `npm run lint` bersih, dan `npm run build` sukses (dev server dihentikan sementara agar `.next` tidak terkunci, lalu dijalankan kembali).
+
+## Registrasi wajib WhatsApp + referral host (2026-11-28)
+- Formulir `/register` kini mewajibkan **Nomor WhatsApp** yang aktif. Nomor dinormalkan ke format `628...` lewat `normalizeWhatsappNumber` sebelum dikirim ke Supabase.
+- `supabase/migrations/00053_registration_whatsapp_and_referrer.sql` memperbarui `handle_new_user` agar menyimpan `whatsapp_number` dari metadata signup ke `public.users.phone`. Jalur OAuth baru diarahkan ke `/profile/edit?required=phone` untuk melengkapi nomor.
+- Referral host dicatat eksplisit: `community_referrals.referrer_id` menyimpan user host pemilik tautan (di-backfill dari `communities.admin_id`). Kode referral juga diteruskan melalui callback OAuth sehingga pendaftaran Google tetap tercatat.
+- Tautan referral di `/host` menampilkan URL lengkap, memakai domain produksi (`NEXT_PUBLIC_APP_URL`, dengan proteksi bila env masih `localhost`), serta menyediakan tombol salin dan bagikan WhatsApp.
+- Halaman **Super Admin → Referral Host** (`/admin/referral`) menampilkan pemain, nomor WhatsApp, host/komunitas, kode referral, dan tanggal pendaftaran. Menu hanya muncul untuk role `super_admin`.
+- Verifikasi: `npm run test:unit` **226/226**, `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` sukses. Migrasi `00053` perlu dijalankan di Supabase live sebelum deploy agar nomor WhatsApp dan `referrer_id` tersimpan.
+
+### Hasil cek ulang alur registrasi (2026-11-28)
+- Supabase live: `mailer_autoconfirm=false` (verifikasi email wajib), `disable_signup=false`, provider `google` aktif. Karena itu `signUp` tidak mengembalikan sesi, sehingga jalur cadangan di halaman daftar tidak berjalan; semua penyimpanan harus lewat trigger/callback.
+- Uji trigger langsung di live: pendaftaran dengan metadata `referral_code` **membuat baris `community_referrals` dan `community_members`** dengan benar. Namun `community_referrals.referrer_id` **belum ada** dan `users.phone` tetap `null`, artinya migrasi `00053` belum diterapkan di live.
+- Mitigasi aplikasi tanpa menunggu migrasi: nomor WhatsApp disalin dari metadata saat **login** (`syncSignupWhatsapp`) dan saat **callback verifikasi email/OAuth**. Keduanya sudah diuji terhadap RLS live (update `users.phone` milik sendiri berhasil, `200`).
+- `signUp` kini mengirim `emailRedirectTo` ke `/auth/callback?next=/dashboard`, jadi tautan verifikasi tidak bergantung pada Site URL Supabase. Wajib pastikan `https://<domain>/auth/callback` terdaftar di **Authentication → URL Configuration → Redirect URLs**.
+- Callback juga mencatat referral dari metadata `referral_code` bila parameter `ref` tidak ada, sehingga pendaftaran email yang diverifikasi belakangan tetap tercatat.
+- Catatan domain: `matchpoin.web.id` tidak dapat di-resolve (DNS `SERVFAIL`) dari mesin pengembangan, jadi verifikasi browser langsung ke domain produksi belum bisa dilakukan; verifikasi dilakukan terhadap backend Supabase live dan build lokal.
+- Tindakan yang masih diperlukan: jalankan `supabase/migrations/00053_registration_whatsapp_and_referrer.sql` di Supabase SQL Editor (idempoten) agar `users.phone` terisi saat signup dan `referrer_id` menyimpan host secara eksplisit. Tanpa migrasi ini, host tetap terbaca dari `community_id → communities.admin_id` (halaman Super Admin sudah memakai fallback tersebut).
+
+## Phase 3 — Join Flow, Persetujuan Host & Logo Komunitas (2026-11-29)
+
+### PART 1 — Alur bergabung & persetujuan host
+- Tombol komunitas mengikuti status keanggotaan pemain: **Ajukan Bergabung** (belum ada), **Menunggu Persetujuan + Batalkan** (`pending`), **Anggota + Keluar** (`approved`), dan **Ditolak + Ajukan Ulang** (`rejected`). Komponen `src/components/community/community-membership-actions.tsx` dipakai di `/communities/[id]`.
+- Pengunjung yang belum login diarahkan ke `/login?next=/communities/[id]` lalu kembali ke komunitas yang sama setelah berhasil masuk. Tidak ada batas jumlah komunitas yang bisa diikuti seorang pemain.
+- Bagian **Komunitas Saya** tampil di `/dashboard` dan `/profile`, memuat logo, status keanggotaan (Anggota/Menunggu/Ditolak), peran host, dan tautan ke detail komunitas.
+- Host mengelola lewat **Kelola Komunitas** di `/host`: daftar permohonan `pending` (`community-join-requests.tsx`), tombol **Terima**/**Tolak** dengan konfirmasi, daftar anggota (`community-member-manager.tsx`) dengan **Keluarkan** (konfirmasi), serta form ubah nama/deskripsi (`community-settings-form.tsx`).
+- Badge jumlah permohonan menunggu tampil di kartu host (`/dashboard`) dan halaman `/host`. Kontrol persetujuan/penendangan hanya dirender untuk host pemilik komunitas; server tetap memeriksa ulang lewat `requireApiRole("host")` + `ownedCommunity()`.
+- Tidak ada permohonan ganda: `community_members` memakai `UNIQUE (community_id, user_id)`, dan `requestJoinCommunity` menghapus baris `rejected` lalu menyisipkan ulang sebagai `pending` saat pemain mengajukan ulang.
+- Notifikasi memakai sistem yang sudah ada: notifikasi dalam aplikasi (`notification-service.ts`) untuk host saat ada permohonan baru dan untuk pemain saat keputusan diambil, ditambah WhatsApp lewat gateway `WHATSAPP_API_URL`/`WHATSAPP_API_TOKEN` (`notifyCommunityJoinRequestViaWhatsapp`, `notifyCommunityJoinDecisionViaWhatsapp`). Bila gateway belum dikonfigurasi, pengiriman dilewati tanpa menggagalkan aksi utama.
+- `supabase/migrations/00056_community_join_requests.sql` menambah kolom `status` pada `community_members`, RLS, dan kolom deskripsi komunitas.
+
+### PART 2 — Logo komunitas
+- Upload logo di **Kelola Komunitas** (`community-logo-uploader.tsx`) dengan pratinjau dan tombol **Ganti Logo** / **Hapus Logo**.
+- Hanya host `approved` pemilik komunitas yang boleh mengganti logo; kepemilikan diperiksa di server (`setCommunityLogo`/`removeCommunityLogo` di `community-service.ts`, route `src/app/api/communities/[id]/logo/`), bukan hanya di UI.
+- Validasi file: `png`/`jpg`/`webp` diverifikasi lewat **magic bytes** (`logo-core.mjs`), batas **2 MB**, lalu diperkecil otomatis agar muat **512×512** dan disimpan sebagai WebP.
+- Nama file acak yang aman; file lama dihapus dari storage saat diganti. Bucket `community-logos` beserta policy storage dibuat oleh `supabase/migrations/00057_community_logo.sql` (termasuk kolom `logo_key`, `logo_updated_at`, dan constraint `file_metadata`).
+- Logo tampil di daftar & detail komunitas, kartu/detail pertandingan, dan leaderboard komunitas. Satu komponen reusable `src/components/community/community-logo.tsx` dengan prop ukuran, `alt`, dan `loading="lazy"`, serta fallback default bila logo kosong.
+- URL logo memakai cache-busting dari `logo_updated_at` (`resolveCommunityLogoUrl` di `src/lib/community/logo.ts`), sehingga logo baru langsung terlihat tanpa menunggu cache.
+
+### Verifikasi
+- `npm run test:unit` **279/279** lulus (termasuk `scripts/unit/community-join-flow.test.mjs` dan `scripts/unit/community-logo.test.mjs`).
+- `npx tsc --noEmit` bersih, `npm run lint` bersih, dan `npm run build` sukses (exit code 0; hanya peringatan deprecation Node 20 dari `@supabase/supabase-js`).
+- **Belum diterapkan ke Supabase live:** migrasi `00056_community_join_requests.sql` dan `00057_community_logo.sql`. REST live masih melaporkan `community_members.status does not exist`, `communities.logo_key does not exist`, dan bucket `community-logos` tidak ada, sehingga fitur Phase 3 akan gagal di database live sampai kedua migrasi dijalankan di Supabase SQL Editor (idempoten).
