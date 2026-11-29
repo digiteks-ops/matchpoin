@@ -11,7 +11,7 @@ export const runtime = "nodejs";
  * terisi. Nomor lengkap tidak ditulis di DOM halaman; hanya ada di server.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: { id: string; invitationId: string } }
 ) {
   const supabase = createClient();
@@ -19,7 +19,8 @@ export async function GET(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    const login = new URL("/login", process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000");
+    const { origin } = new URL(request.url);
+    const login = new URL("/login", origin);
     login.searchParams.set("redirectTo", `/matches/${params.id}`);
     return NextResponse.redirect(login);
   }
@@ -38,7 +39,7 @@ export async function GET(
       invitationId: params.invitationId,
     });
     return NextResponse.redirect(
-      new URL(`/matches/${params.id}?waError=1`, process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000")
+      new URL(`/matches/${params.id}?waError=1`, new URL(request.url).origin)
     );
   }
 }
