@@ -1,6 +1,6 @@
 # MATCHPOIN — Final Report (Phase 0–4, branch `refactor/supabase-lean`)
 
-Live: https://matchpoin.vercel.app
+Live: https://matchpoin.web.id
 Stack: Next.js 14 App Router + TypeScript + Tailwind + Supabase (Auth, Postgres, Storage, Realtime) + Vercel.
 
 ## What shipped

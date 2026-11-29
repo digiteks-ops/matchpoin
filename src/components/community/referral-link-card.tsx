@@ -31,7 +31,7 @@ export function ReferralLinkCard({
   count: number;
   /** Origin dari server (header Host) agar tautan lengkap sejak render pertama. */
   origin?: string;
-  /** Nama komunitas untuk nama file QR yang diunduh. */
+  /** Nama komunitas/host untuk teks alternatif dan nama file QR. */
   communityName?: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -67,7 +67,9 @@ export function ReferralLinkCard({
       try {
         const QRCode = (await import("qrcode")).default;
         const dataUrl = await QRCode.toDataURL(fullUrl, {
-          errorCorrectionLevel: "M",
+          // Level H menyisakan ruang koreksi cukup bila nanti logo komunitas
+          // ditempatkan di tengah QR.
+          errorCorrectionLevel: "H",
           margin: 4,
           width: 1024,
           color: { dark: "#0f172a", light: "#ffffff" },
@@ -143,7 +145,7 @@ export function ReferralLinkCard({
                   ) : (
                     <Copy className="h-3.5 w-3.5" />
                   )}
-                  {copied ? "Tersalin" : "Salin Tautan"}
+                  {copied ? "Tersalin" : "Salin Link"}
                 </Button>
                 <a
                   href={`https://wa.me/?text=${encodeURIComponent(shareMessage)}`}
