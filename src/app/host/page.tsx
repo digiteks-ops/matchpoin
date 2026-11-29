@@ -133,7 +133,7 @@ export default async function HostDashboardPage() {
                 </Button>
               </Link>
             )}
-            <Link href="/dashboard">
+            <Link href="/player">
               <Button variant="ghost" size="sm" className="gap-1.5 text-xs">
                 Dasbor Pemain
               </Button>

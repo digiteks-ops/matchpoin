@@ -78,8 +78,8 @@ export function parseRegistrationPayload(payload) {
   }
 
   const leagueId = normalizeId(payload.tournamentId);
-  if (!leagueId) return { ok: false, message: "ID Liga wajib diisi." };
-  if (!isValidId(leagueId)) return { ok: false, message: "ID Liga tidak valid." };
+  if (!leagueId) return { ok: false, message: "ID Turnamen wajib diisi." };
+  if (!isValidId(leagueId)) return { ok: false, message: "ID Turnamen tidak valid." };
 
   const rawPartner = payload.partnerUserId;
   if (rawPartner !== undefined && rawPartner !== null && typeof rawPartner !== "string") {
@@ -139,7 +139,7 @@ export function evaluateLeagueRegistration(input) {
     today,
   } = input;
 
-  if (!tournament) return { ok: false, message: "Liga tidak ditemukan." };
+  if (!tournament) return { ok: false, message: "Turnamen tidak ditemukan." };
 
   const category = tournament.category || inferCategory(tournament.name || "");
   const doubles = isDoubles(category);
@@ -147,7 +147,7 @@ export function evaluateLeagueRegistration(input) {
   // Double Mix bukan kategori liga. Tolak juga baris liga lama yang masih
   // menyimpan kategori tersebut.
   if (!LEAGUE_CATEGORY_IDS.has(category)) {
-    return { ok: false, message: "Kategori liga tidak valid." };
+    return { ok: false, message: "Kategori turnamen tidak valid." };
   }
 
   if (eligibilityConfirmed === false) {

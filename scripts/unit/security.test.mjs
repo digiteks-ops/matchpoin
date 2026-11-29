@@ -27,7 +27,7 @@ test("image validation limits (source contract)", async () => {
 });
 
 test("double-submit is prevented on the critical forms", async () => {
-  const league = await read("src/app/league/page.tsx");
+  const league = await read("src/app/tournament/daftar/page.tsx");
   assert.match(league, /disabled=\{\s*regLoading \|\|/);
   const createForm = await read("src/components/matches/create-match-form.tsx");
   assert.match(createForm, /disabled=\{[\s\S]*?isSubmitting/);
@@ -52,7 +52,7 @@ test("storage write policies pin the caller folder", async () => {
 
 test("registration rejection status stays 'rejected'", async () => {
   const sources = await Promise.all([
-    read("src/app/tournaments/page.tsx"),
+    read("src/app/tournament/page.tsx"),
     read("src/app/api/admin/tournaments/registrations/[id]/reject/route.ts"),
   ]);
   for (const source of sources) {

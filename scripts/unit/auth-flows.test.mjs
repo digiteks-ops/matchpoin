@@ -38,8 +38,8 @@ test("password recovery goes through the auth callback so a session exists", asy
   assert.equal(url, "https://matchpoin.id/auth/callback?next=%2Freset-password");
 
   // Hanya path internal; percobaan open-redirect ditolak.
-  assert.match(buildAuthCallbackUrl("https://x.id", "//evil.com"), /next=%2Fdashboard/);
-  assert.match(buildAuthCallbackUrl("https://x.id", "https://evil.com"), /next=%2Fdashboard/);
+  assert.match(buildAuthCallbackUrl("https://x.id", "//evil.com"), /next=%2Fplayer/);
+  assert.match(buildAuthCallbackUrl("https://x.id", "https://evil.com"), /next=%2Fplayer/);
 
   const forgot = await read("src/app/(auth)/forgot-password/page.tsx");
   assert.match(forgot, /buildAuthCallbackUrl/);

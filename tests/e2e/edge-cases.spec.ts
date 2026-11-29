@@ -30,7 +30,7 @@ test("double-clicking submit creates exactly one pending entry", async ({ page }
   );
 
   await login(page, email, password);
-  await page.goto("/tournaments");
+  await page.goto("/tournament/daftar");
   const categoryLabel = gender === "female" ? "Single Woman" : "Single Man";
   await page
     .getByRole("heading", { name: categoryLabel, exact: true })

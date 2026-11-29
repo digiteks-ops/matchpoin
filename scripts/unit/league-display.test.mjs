@@ -4,7 +4,7 @@ import test from "node:test";
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
-const leaguePage = await read("src/app/league/page.tsx");
+const leaguePage = await read("src/app/tournament/daftar/page.tsx");
 const profileEdit = await read("src/app/(protected)/profile/edit/page.tsx");
 
 test("liga membaca peserta lewat API server, bukan query yang diblokir RLS", () => {

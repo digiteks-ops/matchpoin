@@ -62,9 +62,9 @@ export default async function CommunitiesPage() {
                   Komunitas yang dibuat host akan muncul di sini.
                 </p>
               </div>
-              <Link href="/tournaments">
+              <Link href="/tournament">
                 <Button variant="outline" size="sm" className="text-xs">
-                  Lihat Liga
+                  Lihat Turnamen
                 </Button>
               </Link>
             </CardContent>

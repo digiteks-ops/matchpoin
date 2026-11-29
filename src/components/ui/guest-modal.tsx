@@ -21,7 +21,7 @@ export function GuestModal({
   title = "Masuk untuk Melanjutkan",
   description = "Aktivitas ini memerlukan akun pemain MATCHPOIN. Daftarkan diri Anda sekarang untuk mulai bertanding.",
   actionText = "Masuk",
-  redirectTo = "/dashboard",
+  redirectTo = "/player",
 }: GuestModalProps) {
   if (!isOpen) return null;
 

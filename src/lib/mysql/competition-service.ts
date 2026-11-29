@@ -257,7 +257,7 @@ export async function registerForCompetition(
 ): Promise<RegistrationResult> {
   const leagueId = normalizeId(tournamentId);
   if (!isValidId(leagueId)) {
-    return { success: false, message: "ID Liga tidak valid." };
+    return { success: false, message: "ID Turnamen tidak valid." };
   }
 
   const [tournaments] = await connection.execute<TournamentRow[]>(
@@ -270,7 +270,7 @@ export async function registerForCompetition(
     [leagueId]
   );
   const tournament = tournaments[0];
-  if (!tournament) return { success: false, message: "Liga tidak ditemukan." };
+  if (!tournament) return { success: false, message: "Turnamen tidak ditemukan." };
 
   const category = tournament.category || inferCategory(tournament.name);
   const doubles = isDoubles(category);
@@ -374,7 +374,7 @@ export async function recomputeLeagueStandings(
     "SELECT id FROM tournaments WHERE id = ? FOR UPDATE",
     [tournamentId]
   );
-  if (!tournaments[0]) throw new Error("Liga tidak ditemukan.");
+  if (!tournaments[0]) throw new Error("Turnamen tidak ditemukan.");
 
   await connection.execute("DELETE FROM league_standings WHERE tournament_id = ?", [
     tournamentId,

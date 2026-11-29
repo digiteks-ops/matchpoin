@@ -192,7 +192,7 @@ function checkLighthouse() {
     add("lighthouse", "BLOCKED", "LIGHTHOUSE_BASE_URL missing");
     return;
   }
-  const routes = ["/", "/login", "/tournaments", "/matches", "/admin"];
+  const routes = ["/", "/login", "/tournament", "/matches", "/admin"];
   for (const route of routes) {
     const result = run("npx", [
       "--no-install",

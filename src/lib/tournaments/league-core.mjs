@@ -18,7 +18,7 @@
 import { MPR_CATEGORIES } from "../rating/mpr-core.mjs";
 
 export const LEAGUE_KEY = "liga-tennis-season-1-makassar";
-export const LEAGUE_NAME = "Liga Tennis Season 1 Makassar";
+export const LEAGUE_NAME = "Turnamen Tennis Season 1 Makassar";
 export const LEAGUE_SEASON = "Season 1 2027";
 export const LEAGUE_START_DATE = "2027-01-01";
 export const LEAGUE_END_DATE = "2027-03-31";

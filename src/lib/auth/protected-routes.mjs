@@ -1,5 +1,6 @@
 const PRIMARY_PROTECTED_PREFIXES = [
   "/dashboard",
+  "/player",
   "/profile",
   "/matches/new",
   "/notifications",

@@ -33,7 +33,7 @@ test("every list/detail route has a loading skeleton", async () => {
   for (const route of [
     "src/app/matches/loading.tsx",
     "src/app/matches/[id]/loading.tsx",
-    "src/app/tournaments/loading.tsx",
+    "src/app/tournament/loading.tsx",
     "src/app/players/loading.tsx",
     "src/app/leaderboard/loading.tsx",
     "src/app/admin/loading.tsx",
@@ -58,7 +58,7 @@ test("heavy client views are code-split with next/dynamic", () => {
 
 test("internal navigation uses the router, not full page reloads", () => {
   assert.match(notificationBell, /router\.push\(`\/matches\/\$\{notification\.referenceId\}`\)/);
-  assert.match(notificationBell, /router\.push\("\/tournaments"\)/);
+  assert.match(notificationBell, /router\.push\("\/tournament"\)/);
   assert.doesNotMatch(notificationBell, /window\.location\.href = /);
 });
 

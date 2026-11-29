@@ -248,7 +248,7 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
     .order("start_date", { ascending: true })
     .limit(1)
     .maybeSingle();
-  if (error) throw new Error(`Gagal memuat liga: ${error.message}`);
+  if (error) throw new Error(`Gagal memuat turnamen: ${error.message}`);
   if (!league) return { league: null, participants: [], standings: [] };
 
   const [{ data: entries, error: entryError }, { data: qualificationMatches, error: matchError }] =
@@ -269,7 +269,7 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
         .not("community_id", "is", null)
         .limit(20000),
     ]);
-  if (entryError) throw new Error(`Gagal memuat peserta liga: ${entryError.message}`);
+  if (entryError) throw new Error(`Gagal memuat peserta turnamen: ${entryError.message}`);
   if (matchError) throw new Error(`Gagal memuat pertandingan kualifikasi: ${matchError.message}`);
 
   const userIds = Array.from(new Set((entries ?? []).map((entry) => entry.user_id)));

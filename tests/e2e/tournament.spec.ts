@@ -48,7 +48,7 @@ test("register -> admin accept -> player sees accepted; quota counts accepted on
   }
 
   await login(page, player.email, player.password);
-  await page.goto("/tournaments");
+  await page.goto("/tournament/daftar");
   // Open the card for the player's own gender so the RPC accepts the entry.
   const categoryLabel = gender === "female" ? "Single Woman" : "Single Man";
   await page

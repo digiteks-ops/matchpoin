@@ -78,7 +78,7 @@ export async function POST(
   const title =
     typeof payload.title === "string" && payload.title.trim()
       ? payload.title.trim()
-      : "Pertandingan Liga Tennis Season 1 Makassar";
+      : "Pertandingan Turnamen Tennis Season 1 Makassar";
 
   if (!matchDate || !startTime || !courtName) {
     return NextResponse.json(

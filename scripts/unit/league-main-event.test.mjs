@@ -7,7 +7,7 @@ import { LEAGUE_MAIN_EVENT_SLOTS } from "../../src/lib/tournaments/league-core.m
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
 const leaderboard = await read("src/components/tournaments/league-qualification-leaderboard.tsx");
-const tournamentsPage = await read("src/app/tournaments/page.tsx");
+const tournamentsPage = await read("src/app/tournament/page.tsx");
 const matchService = await read("src/lib/services/match-service.ts");
 const migration = await read("supabase/migrations/00045_remove_mixed_doubles_league.sql");
 
@@ -27,11 +27,11 @@ test("main event takes the top 8 beginner and top 8 intermediate of every catego
 test("the league rules text is the corrected one", () => {
   assert.match(tournamentsPage, /LEAGUE_MAIN_EVENT_SLOTS/);
   assert.match(tournamentsPage, /ROAD to Main Event/);
-  assert.match(tournamentsPage, /Liga Tennis Komunitas/);
+  assert.match(tournamentsPage, /Turnamen Tennis Komunitas/);
   assert.match(tournamentsPage, /Season 1 - Makassar/);
   assert.match(tournamentsPage, /besar Beginner/);
   assert.match(tournamentsPage, /besar Intermediate/);
-  assert.match(tournamentsPage, /Ketentuan Liga Tennis Season 1/);
+  assert.match(tournamentsPage, /Ketentuan Turnamen Tennis Season 1/);
   // Tidak ada lagi syarat 17 pertandingan atau batas kuota.
   assert.doesNotMatch(tournamentsPage, /17 pertandingan/);
   assert.doesNotMatch(tournamentsPage, /Tidak ada batas jumlah peserta/);
@@ -123,7 +123,7 @@ test("registration opens 1 December 2026 everywhere, not just on /league", async
   // Tanggal buka dibaca dari satu sumber di seluruh aplikasi.
   const { LEAGUE_REGISTRATION_OPEN } = await import("../../src/lib/tournaments/league-core.mjs");
   assert.equal(LEAGUE_REGISTRATION_OPEN, "2026-12-01");
-  const leaguePage = await read("src/app/league/page.tsx");
+  const leaguePage = await read("src/app/tournament/daftar/page.tsx");
   assert.match(leaguePage, /REG_OPEN = LEAGUE_REGISTRATION_OPEN/);
   // RPC juga memeriksa tanggal buka.
   assert.match(migration, /registration_open_at AT TIME ZONE 'Asia\/Makassar'/);

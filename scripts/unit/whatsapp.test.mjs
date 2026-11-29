@@ -156,7 +156,7 @@ test("pendaftaran liga menyimpan nomor WhatsApp yang sudah dinormalkan", () => {
 });
 
 test("formulir pendaftaran liga mengirim nomor WhatsApp", async () => {
-  const league = await read("src/app/league/page.tsx");
+  const league = await read("src/app/tournament/daftar/page.tsx");
   const route = await read("src/app/api/tournaments/register/route.ts");
 
   assert.match(league, /whatsappNumber/);
@@ -168,8 +168,8 @@ test("formulir pendaftaran liga mengirim nomor WhatsApp", async () => {
 });
 
 test("halaman turnamen tidak lagi memuat formulir pendaftaran", async () => {
-  const tournaments = await read("src/app/tournaments/page.tsx");
-  // Pendaftaran dipindah ke /league; halaman /tournaments hanya informasi.
+  const tournaments = await read("src/app/tournament/page.tsx");
+  // Pendaftaran dipindah ke /tournament/daftar; halaman /tournament hanya informasi.
   assert.doesNotMatch(tournaments, /whatsappNumber/);
   assert.doesNotMatch(tournaments, /Kirim Pendaftaran/);
   assert.doesNotMatch(tournaments, /api\/tournaments\/register/);

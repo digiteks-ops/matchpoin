@@ -40,7 +40,7 @@ export default function TermsPage() {
         <li>Keputusan admin atas sengketa bersifat final untuk keperluan rating dan klasemen.</li>
       </ul>
 
-      <h2>4. Turnamen dan liga</h2>
+      <h2>4. Turnamen</h2>
       <ul>
         <li>Pendaftaran berstatus menunggu sampai disetujui admin; kuota dihitung dari pendaftaran yang diterima.</li>
         <li>Peserta wajib memenuhi kategori (tunggal/ganda, gender) dan jadwal yang ditetapkan.</li>

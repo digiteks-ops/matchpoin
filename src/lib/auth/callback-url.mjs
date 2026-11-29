@@ -23,11 +23,11 @@ export const PASSWORD_RECOVERY_PATH = "/reset-password";
 /**
  * Membangun URL callback yang aman: hanya menerima path internal.
  */
-export function buildAuthCallbackUrl(origin, next = "/dashboard") {
+export function buildAuthCallbackUrl(origin, next = "/player") {
   const safeNext =
     typeof next === "string" && next.startsWith("/") && !next.startsWith("//")
       ? next
-      : "/dashboard";
+      : "/player";
   return `${String(origin).replace(/\/+$/, "")}/auth/callback?next=${encodeURIComponent(
     safeNext
   )}`;

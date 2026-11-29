@@ -37,7 +37,7 @@ export default function StartingRatingPage() {
 function StartingRatingInfo() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/dashboard";
+  const next = searchParams.get("next") || "/player";
 
   const [isChecking, setIsChecking] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -70,7 +70,7 @@ function StartingRatingInfo() {
 
   const handleContinue = () => {
     setErrorMessage(null);
-    const safeNext = next.startsWith("/") ? next : "/dashboard";
+    const safeNext = next.startsWith("/") ? next : "/player";
     router.replace(safeNext);
     router.refresh();
   };

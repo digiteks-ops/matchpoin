@@ -50,6 +50,7 @@ test("desktop and mobile nav share the working logout handler and links", async 
 test("protected pages cannot be reached without a session", () => {
   const protectedPaths = [
     "/dashboard",
+    "/player",
     "/profile",
     "/profile/edit",
     "/matches/new",
@@ -84,8 +85,11 @@ test("public pages stay reachable without a session", () => {
     "/players/abc",
     "/matches",
     "/matches/abc",
-    "/tournaments",
+    "/tournament",
+    "/tournament/daftar",
+    "/communities",
     "/leaderboard",
+    "/tournaments",
     "/league",
     "/mysql/auth/login",
     "/mysql/auth/register",

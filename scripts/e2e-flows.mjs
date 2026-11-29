@@ -175,7 +175,7 @@ async function main() {
   );
 
   // --- Invitee sees the invite on the dashboard ---------------------------
-  const dashboard = await j(`${APP}/dashboard`, { headers: { Cookie: inviteeCookie } });
+  const dashboard = await j(`${APP}/player`, { headers: { Cookie: inviteeCookie } });
   record(
     "dashboard shows invite",
     dashboard.res.status === 200 &&
@@ -569,7 +569,7 @@ async function main() {
   const freshProfile = await j(`${SUPA}/rest/v1/player_profiles?select=display_name&user_id=eq.${fresh.id}`, { headers: admin });
   record("onboarding created profile row", Array.isArray(freshProfile.body) && freshProfile.body.length === 1);
 
-  const freshDashboard = await j(`${APP}/dashboard`, { headers: { Cookie: freshCookie } });
+  const freshDashboard = await j(`${APP}/player`, { headers: { Cookie: freshCookie } });
   record(
     "fresh dashboard renders",
     freshDashboard.res.status === 200 && freshDashboard.text.includes("E2E fresh"),

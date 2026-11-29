@@ -4,7 +4,7 @@ import test from "node:test";
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
-const dashboard = await read("src/app/(protected)/dashboard/page.tsx");
+const dashboard = await read("src/app/(protected)/player/page.tsx");
 const hostDashboard = await read("src/app/host/page.tsx");
 const createHub = await read("src/app/host/matches/new/page.tsx");
 const mexicanoPage = await read("src/app/host/matches/mexicano/page.tsx");

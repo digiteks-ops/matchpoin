@@ -224,15 +224,15 @@ export function buildJoinRequestMessage({
  */
 export function buildLeagueWelcomeMessage({ playerName, categoryLabel, groupUrl }) {
   const lines = [];
-  lines.push(`*MATCHPOIN* — Pendaftaran Liga Diterima`);
+  lines.push(`*MATCHPOIN* — Pendaftaran Turnamen Diterima`);
   lines.push("");
   lines.push(
-    `Halo ${playerName || "Pemain"}, pendaftaran ${categoryLabel || "liga"} Anda sudah kami terima.`
+    `Halo ${playerName || "Pemain"}, pendaftaran ${categoryLabel || "turnamen"} Anda sudah kami terima.`
   );
-  lines.push("Pendaftaran akan ditinjau Super Admin. Statusnya bisa dilihat di halaman Liga.");
+  lines.push("Pendaftaran akan ditinjau Super Admin. Statusnya bisa dilihat di halaman Turnamen.");
   lines.push("");
   if (groupUrl) {
-    lines.push("Gabung grup WhatsApp Liga Tennis Season 1 Makassar untuk info jadwal dan lawan:");
+    lines.push("Gabung grup WhatsApp Turnamen Tennis Season 1 Makassar untuk info jadwal dan lawan:");
     lines.push(groupUrl);
   }
   return lines.join("\n");

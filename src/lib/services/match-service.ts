@@ -137,7 +137,7 @@ async function assertNewLeaguePairing(
 
   if (error) {
     logError("match.league.pairings", error, { tournamentId });
-    throw new Error("Jadwal liga tidak dapat diperiksa. Coba lagi.");
+    throw new Error("Jadwal turnamen tidak dapat diperiksa. Coba lagi.");
   }
 
   // Lawan yang sudah pernah dipertemukan, per pemain (dua arah).
@@ -169,7 +169,7 @@ async function assertNewLeaguePairing(
   const profiles = await getProfilesForUsers([playerA, playerB]);
   const nameOf = (id: string) => profiles.get(id)?.full_name || "Pemain";
   throw new Error(
-    `${nameOf(playerA)} dan ${nameOf(playerB)} sudah pernah dipertemukan di liga ini. ` +
+    `${nameOf(playerA)} dan ${nameOf(playerB)} sudah pernah dipertemukan di turnamen ini. ` +
       "Setiap peserta hanya boleh bertemu lawan yang sama maksimal 1x."
   );
 }
@@ -790,7 +790,7 @@ export async function createOpenMatch(
     ) {
       throw new Error(
         "Setiap peserta hanya boleh bertemu lawan yang sama maksimal 1x. " +
-          "Pasangan ini sudah pernah dijadwalkan di liga ini."
+          "Pasangan ini sudah pernah dijadwalkan di turnamen ini."
       );
     }
     throw new Error(toUserMessage(participantError, "Pertandingan gagal dibuat."));

@@ -43,13 +43,13 @@ export async function POST(
         await notifyTournamentRegistration(
           result.user_id,
           result.tournament_id,
-          result.tournament_name ?? "Liga"
+          result.tournament_name ?? "Turnamen"
         );
         if (result.partner_user_id) {
           await notifyTournamentRegistration(
             result.partner_user_id,
             result.tournament_id,
-            result.tournament_name ?? "Liga"
+            result.tournament_name ?? "Turnamen"
           );
         }
       } catch (notificationError) {

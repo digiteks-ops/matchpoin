@@ -26,7 +26,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams.get("redirectTo") || "/dashboard";
+  const redirectTo = searchParams.get("redirectTo") || "/player";
   const queryError = searchParams.get("error");
 
   const [email, setEmail] = useState("");
@@ -36,7 +36,7 @@ function LoginForm() {
   );
   const [isLoading, setIsLoading] = useState(false);
 
-  const safeRedirect = redirectTo.startsWith("/") ? redirectTo : "/dashboard";
+  const safeRedirect = redirectTo.startsWith("/") ? redirectTo : "/player";
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

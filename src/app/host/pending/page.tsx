@@ -23,7 +23,7 @@ export default async function HostPendingPage() {
   if (hasRole(roles, "host")) redirect("/host");
 
   const application = await getHostApplication(session.user.id);
-  if (!application) redirect("/dashboard?hostStatus=none");
+  if (!application) redirect("/player?hostStatus=none");
 
   const pending = application.status === "pending";
 
@@ -31,7 +31,7 @@ export default async function HostPendingPage() {
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
       <div className="container mx-auto max-w-xl space-y-6 px-4 sm:px-6">
         <Link
-          href="/dashboard"
+          href="/player"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-matchpoin-navy"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -48,7 +48,7 @@ export default async function HostPendingPage() {
             </CardTitle>
             <CardDescription className="text-sm leading-relaxed text-slate-600">
               {pending
-                ? "Pengajuan host Anda sedang ditinjau Super Admin. Sementara menunggu, Anda tetap dapat memakai semua fitur pemain: mengikuti pertandingan, liga, turnamen, chat, dan leaderboard."
+                ? "Pengajuan host Anda sedang ditinjau Super Admin. Sementara menunggu, Anda tetap dapat memakai semua fitur pemain: mengikuti pertandingan, turnamen, chat, dan leaderboard."
                 : "Pengajuan host Anda belum disetujui. Anda tetap dapat memakai fitur pemain seperti biasa."}
             </CardDescription>
           </CardHeader>
@@ -69,7 +69,7 @@ export default async function HostPendingPage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Link href="/dashboard">
+              <Link href="/player">
                 <Button variant="tennis" className="text-matchpoin-navy">
                   Ke Dashboard Pemain
                 </Button>

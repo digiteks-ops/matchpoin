@@ -9,13 +9,13 @@ requireEnv(
 test("email login reaches the dashboard", async ({ page }) => {
   const { email, password } = playerCreds();
   await login(page, email, password);
-  await expect(page).toHaveURL(/\/dashboard|\/admin/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/player|\/admin/, { timeout: 20_000 });
   await expect(page.getByRole("link", { name: /profil|admin/i }).first()).toBeVisible();
 });
 
 test("expired session on a protected route redirects to login", async ({ page, context }) => {
   await context.clearCookies();
-  await page.goto("/dashboard");
+  await page.goto("/player");
   await expect(page).toHaveURL(/\/login\?redirectTo=/);
 });
 

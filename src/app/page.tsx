@@ -246,7 +246,7 @@ export default function HomePage() {
               Ikuti kami
             </h2>
             <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-              Update pertandingan, liga, dan komunitas tenis terbaru.
+              Update pertandingan, turnamen, dan komunitas tenis terbaru.
             </p>
           </div>
           <SocialLinks variant="light" />

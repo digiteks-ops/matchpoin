@@ -124,7 +124,7 @@ export function LeagueQualificationLeaderboard() {
           <div>
             <CardTitle className="flex items-center gap-2 text-lg">
               <Trophy className="h-5 w-5 text-matchpoin-navy" />
-              Leaderboard Kualifikasi Liga
+              Leaderboard Kualifikasi Turnamen
             </CardTitle>
             <CardDescription className="mt-1 text-xs">
               Klasemen dari pertandingan komunitas yang dicatat Host Komunitas dan hasilnya
@@ -268,8 +268,8 @@ export function LeagueQualificationLeaderboard() {
           Klasemen hanya menghitung hasil pertandingan yang sudah dikonfirmasi dan dicatat Host
           Komunitas. Peringkat ditentukan oleh MatchPoin Rating (MPR) tertinggi; kemenangan dan
           selisih game hanya menjadi penentu bila MPR sama.{" "}
-          <Link href="/tournaments" className="font-semibold text-matchpoin-navy hover:underline">
-            Lihat halaman Komunitas &amp; Liga
+          <Link href="/tournament" className="font-semibold text-matchpoin-navy hover:underline">
+            Lihat halaman Turnamen
           </Link>
         </p>
       </CardContent>

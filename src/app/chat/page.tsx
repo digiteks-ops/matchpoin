@@ -74,7 +74,7 @@ export default function ChatListPage() {
       <div className="container mx-auto max-w-3xl space-y-6 px-4 sm:px-6">
         <div className="space-y-1">
           <Link
-            href="/dashboard"
+            href="/player"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-matchpoin-navy"
           >
             <ArrowLeft className="h-3.5 w-3.5" />

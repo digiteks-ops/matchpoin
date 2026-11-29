@@ -87,7 +87,7 @@ export default function NotificationsPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-3xl font-extrabold font-heading text-slate-900">Notifikasi</h1>
-            <p className="mt-1 text-sm text-slate-600">Semua pembaruan pertandingan, liga, dan akun Anda.</p>
+            <p className="mt-1 text-sm text-slate-600">Semua pembaruan pertandingan, turnamen, dan akun Anda.</p>
           </div>
           <Button variant="outline" onClick={markAllRead} disabled={isMarking || notifications.every((n) => n.isRead)}>
             {isMarking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCheck className="mr-2 h-4 w-4" />}
@@ -116,7 +116,7 @@ export default function NotificationsPage() {
               <EmptyState
                 icon={Bell}
                 title="Belum ada notifikasi"
-                description="Pembaruan pertandingan dan liga akan muncul di sini."
+                description="Pembaruan pertandingan dan turnamen akan muncul di sini."
               />
             ) : (
               <ul className="divide-y divide-slate-100">
@@ -127,7 +127,7 @@ export default function NotificationsPage() {
                       : notification.referenceId && notification.type.startsWith("match")
                       ? `/matches/${notification.referenceId}`
                       : notification.type.startsWith("tournament")
-                        ? "/tournaments"
+                        ? "/tournament"
                         : notification.type === "community_join_request"
                           ? "/host"
                           : notification.type === "community_join_decision" && notification.referenceId

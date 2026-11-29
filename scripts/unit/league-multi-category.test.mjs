@@ -10,7 +10,7 @@ import { LEAGUE_CATEGORIES } from "../../src/lib/tournaments/league-core.mjs";
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
-const leaguePage = await read("src/app/league/page.tsx");
+const leaguePage = await read("src/app/tournament/daftar/page.tsx");
 const competitionService = await read("src/lib/supabase/competition-service.ts");
 const mysqlService = await read("src/lib/mysql/competition-service.ts");
 const categoriesMigration = await read(
@@ -53,7 +53,7 @@ test("a player may register in a second category", () => {
 test("Double Mix is no longer a league category", () => {
   assert.deepEqual(evaluate("mixed_doubles"), {
     ok: false,
-    message: "Kategori liga tidak valid.",
+    message: "Kategori turnamen tidak valid.",
   });
 });
 

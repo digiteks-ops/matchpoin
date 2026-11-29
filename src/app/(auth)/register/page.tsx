@@ -92,7 +92,7 @@ export default function RegisterPage() {
           // Konfirmasi email wajib di proyek live. Arahkan tautan verifikasi ke
           // callback aplikasi (bukan Site URL bawaan) supaya sesi, nomor
           // WhatsApp, dan referral diproses di server.
-          emailRedirectTo: buildAuthCallbackUrl(window.location.origin, "/dashboard"),
+          emailRedirectTo: buildAuthCallbackUrl(window.location.origin, "/player"),
           data: {
             full_name: fullName.trim(),
             role: accountRole,
@@ -154,7 +154,7 @@ export default function RegisterPage() {
         // Sesi langsung aktif (konfirmasi email nonaktif): catat sebagai login.
         if (data.user) await recordLastSeen(data.user.id, { force: true });
         setTimeout(() => {
-          router.push("/dashboard");
+          router.push("/player");
           router.refresh();
         }, 1500);
       }
@@ -228,7 +228,7 @@ export default function RegisterPage() {
               {/* Daftar akun baru. Pemain yang sudah punya akun memakai
                   halaman Masuk (tautan di bawah), bukan formulir ini. */}
               <OAuthButtons
-                redirectTo="/dashboard"
+                redirectTo="/player"
                 mode="signup"
                 referralCode={referralCode}
               />

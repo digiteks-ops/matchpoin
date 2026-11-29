@@ -87,7 +87,7 @@ async function registerWithoutRpc(input: {
       }
     | null;
   if (!tournament) {
-    return NextResponse.json({ success: false, message: "Liga tidak ditemukan." }, { status: 404 });
+    return NextResponse.json({ success: false, message: "Turnamen tidak ditemukan." }, { status: 404 });
   }
 
   const category = tournament.category ?? "mens_singles";
@@ -173,7 +173,7 @@ async function registerWithoutRpc(input: {
     );
   }
 
-  const tournamentName = tournament.name ?? "Liga";
+  const tournamentName = tournament.name ?? "Turnamen";
   try {
     await notifyTournamentRegistration(userId, tournamentId, tournamentName);
     if (partnerUserId) {
@@ -219,7 +219,7 @@ export async function POST(request: Request) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { success: false, message: "Harap masuk untuk mendaftar liga." },
+      { success: false, message: "Harap masuk untuk mendaftar turnamen." },
       { status: 401 }
     );
   }
@@ -240,7 +240,7 @@ export async function POST(request: Request) {
   try {
     const tournamentId = await resolveTournamentId(leagueId);
     if (!tournamentId) {
-      return NextResponse.json({ success: false, message: "Liga tidak ditemukan." }, { status: 404 });
+return NextResponse.json({ success: false, message: "Turnamen tidak ditemukan." }, { status: 404 });
     }
 
     // Nomor WhatsApp wajib tersimpan di profil: dipakai panitia untuk koordinasi
@@ -282,12 +282,12 @@ export async function POST(request: Request) {
     const result = data as RegistrationRpcResult;
     if (!result?.success) {
       return NextResponse.json(
-        { success: false, message: result?.message ?? "Pendaftaran liga gagal." },
+        { success: false, message: result?.message ?? "Pendaftaran turnamen gagal." },
         { status: 400 }
       );
     }
 
-    const tournamentName = result.tournament_name ?? "Liga";
+    const tournamentName = result.tournament_name ?? "Turnamen";
     try {
       await notifyTournamentRegistration(user.id, tournamentId, tournamentName);
       if (partnerUserId) {

@@ -8,7 +8,7 @@ import { getSupabaseSession, requireUser, requireRole } from "./supabase-auth";
 import { logError } from "@/lib/errors";
 
 export const APP_LOGIN_PATH = "/login";
-export const APP_DASHBOARD_PATH = "/dashboard";
+export const APP_DASHBOARD_PATH = "/player";
 export const MY_SQL_LOGIN_PATH = APP_LOGIN_PATH;
 export const MY_SQL_DASHBOARD_PATH = APP_DASHBOARD_PATH;
 

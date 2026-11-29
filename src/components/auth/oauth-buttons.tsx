@@ -91,7 +91,7 @@ function OAuthRedirectOverlay({ provider }: { provider: Provider }) {
   );
 }
 
-export function OAuthButtons({ redirectTo = "/dashboard", mode = "signin", referralCode = "" }: OAuthButtonsProps) {
+export function OAuthButtons({ redirectTo = "/player", mode = "signin", referralCode = "" }: OAuthButtonsProps) {
   const [enabled, setEnabled] = useState<Record<Provider, boolean | null>>({
     google: null,
   });

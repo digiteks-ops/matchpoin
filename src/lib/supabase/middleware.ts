@@ -77,7 +77,7 @@ export async function updateSession(request: NextRequest) {
   // tidak pernah muncul setelah pemain mengklik tautan dari email.
   if (user && isAuthPath(pathname) && pathname !== PASSWORD_RECOVERY_PATH) {
     const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
+    url.pathname = "/player";
     url.search = "";
     return NextResponse.redirect(url);
   }

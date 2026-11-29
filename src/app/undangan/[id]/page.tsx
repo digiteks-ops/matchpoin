@@ -45,7 +45,7 @@ export default async function InvitationPage({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Link href="/dashboard" className="text-sm font-semibold text-matchpoin-navy hover:underline">
+              <Link href="/player" className="text-sm font-semibold text-matchpoin-navy hover:underline">
                 Kembali ke dasbor
               </Link>
             </CardContent>

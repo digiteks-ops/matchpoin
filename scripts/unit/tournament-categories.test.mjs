@@ -24,8 +24,8 @@ const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url
 
 const migration = await read("supabase/migrations/00045_remove_mixed_doubles_league.sql");
 const registerRoute = await read("src/app/api/tournaments/register/route.ts");
-const tournamentsPage = await read("src/app/tournaments/page.tsx");
-const leaguePage = await read("src/app/league/page.tsx");
+const tournamentsPage = await read("src/app/tournament/page.tsx");
+const leaguePage = await read("src/app/tournament/daftar/page.tsx");
 const leaderboard = await read("src/components/tournaments/league-qualification-leaderboard.tsx");
 const standingsService = await read("src/lib/supabase/competition-service.ts");
 
@@ -174,8 +174,8 @@ test("route pendaftaran tidak mengirim level dan mengirim pernyataan eligibility
 
 test("form pendaftaran tidak lagi menampilkan pilihan level", () => {
   for (const [name, source] of [
-    ["/tournaments", tournamentsPage],
-    ["/league", leaguePage],
+    ["/tournament", tournamentsPage],
+    ["/tournament/daftar", leaguePage],
   ]) {
     assert.doesNotMatch(source, /Pengalaman Bermain/, name);
     assert.doesNotMatch(source, /TOURNAMENT_LEVEL_LABELS/, name);
@@ -206,8 +206,8 @@ test("tidak ada lagi salinan yang menyebut level liga beginner–intermediate", 
     "src/lib/matches/constants.ts",
     "src/lib/services/match-history-service.ts",
     "src/lib/mysql/player-history-service.ts",
-    "src/app/tournaments/page.tsx",
-    "src/app/league/page.tsx",
+    "src/app/tournament/page.tsx",
+    "src/app/tournament/daftar/page.tsx",
   ];
   for (const file of files) {
     const source = await read(file);

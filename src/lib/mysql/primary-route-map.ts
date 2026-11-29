@@ -10,6 +10,9 @@ const staticRoutes: Record<string, string> = {
   "/matches/new": "/mysql/matches/new",
   "/players": "/mysql/players",
   "/leaderboard": "/mysql/leaderboard",
+  "/player": "/mysql/dashboard",
+  "/tournament": "/mysql/tournaments",
+  "/tournament/daftar": "/mysql/league",
   "/tournaments": "/mysql/tournaments",
   "/league": "/mysql/league",
 };

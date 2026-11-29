@@ -15,7 +15,7 @@ test("non-admin cannot open /admin", async ({ page }) => {
   const player = playerCreds();
   await login(page, player.email, player.password);
   await page.goto("/admin");
-  await expect(page).toHaveURL(/\/dashboard|\/login/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/player|\/login/, { timeout: 20_000 });
   await expect(page.getByText(/matchpoin admin/i)).toHaveCount(0);
 });
 

@@ -19,6 +19,7 @@ import {
   Trophy,
   Bell,
   MessageSquare,
+  Users,
 } from "lucide-react";
 
 export function Navbar() {
@@ -94,7 +95,7 @@ export function Navbar() {
     }
   };
 
-  const dashboardHref = "/dashboard";
+  const dashboardHref = "/player";
   const profileHref = "/profile";
   const chatHref = "/chat";
   const loginHref = "/login";
@@ -102,7 +103,8 @@ export function Navbar() {
   const navLinks = [
     { href: "/", label: "Beranda" },
     { href: "/matches", label: "Pertandingan", icon: LayoutDashboard },
-    { href: "/tournaments", label: "Komunitas & Liga", icon: Trophy },
+    { href: "/tournament", label: "Turnamen", icon: Trophy },
+    { href: "/communities", label: "Komunitas", icon: Users },
     { href: "/leaderboard", label: "Leaderboard", icon: LayoutDashboard },
   ];
 

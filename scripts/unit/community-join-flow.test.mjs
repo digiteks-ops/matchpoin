@@ -105,7 +105,7 @@ test("host dashboard lists pending requests with accept/reject and a badge", asy
 });
 
 test("dashboard shows the player's communities and their status", async () => {
-  const page = await read("src/app/(protected)/dashboard/page.tsx");
+  const page = await read("src/app/(protected)/player/page.tsx");
   assert.match(page, /listMyCommunities/);
   assert.match(page, /Komunitas Saya/);
   assert.match(page, /community\.status === "approved"/);

@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { Logo } from "./logo";
 import { SocialLinks } from "./social-links";
-import { MapPin, ShieldCheck, Heart, User, LogIn, UserPlus, Trophy } from "lucide-react";
+import { MapPin, ShieldCheck, Heart, User, LogIn, UserPlus, Trophy, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 
 export async function Footer() {
@@ -53,8 +53,13 @@ export async function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/tournaments" className="hover:text-matchpoin-tennis transition-colors">
-                  KOMUNITAS &amp; LIGA
+                <Link href="/tournament" className="hover:text-matchpoin-tennis transition-colors">
+                  Turnamen
+                </Link>
+              </li>
+              <li>
+                <Link href="/communities" className="hover:text-matchpoin-tennis transition-colors">
+                  Komunitas
                 </Link>
               </li>
             </ul>
@@ -74,15 +79,21 @@ export async function Footer() {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/dashboard" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
+                  <Link href="/player" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
                     <Heart className="w-4 h-4" />
-                    Dashboard
+                    Dasbor Pemain
                   </Link>
                 </li>
                 <li>
-                  <Link href="/tournaments" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
+                  <Link href="/tournament" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
                     <Trophy className="w-4 h-4" />
-                    KOMUNITAS &amp; LIGA
+                    Turnamen
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/communities" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
+                    <Users className="w-4 h-4" />
+                    Komunitas
                   </Link>
                 </li>
               </ul>

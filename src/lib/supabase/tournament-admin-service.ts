@@ -106,7 +106,7 @@ export async function listManagedLeagues(): Promise<ManagedLeagueSummary[]> {
     .select("id, category, season, league_key, league_name, start_date, end_date")
     .eq("is_league", true)
     .order("start_date", { ascending: false });
-  if (error) throw new Error(`Gagal memuat daftar liga: ${error.message}`);
+  if (error) throw new Error(`Gagal memuat daftar turnamen: ${error.message}`);
 
   const groups = new Map<string, ManagedLeagueSummary>();
   for (const row of data ?? []) {
@@ -119,7 +119,7 @@ export async function listManagedLeagues(): Promise<ManagedLeagueSummary[]> {
     groups.set(key, {
       id: row.id,
       leagueKey: key,
-      leagueName: row.league_name ?? "Liga Tennis Season 1 Makassar",
+      leagueName: row.league_name ?? "Turnamen Tennis Season 1 Makassar",
       season: row.season ?? "",
       startDate: row.start_date,
       endDate: row.end_date,
@@ -158,7 +158,7 @@ export async function getManagedLeague(tournamentId: string): Promise<ManagedLea
   const { data: leagueRows, error: leagueError } = await leagueQuery.order("category", {
     ascending: true,
   });
-  if (leagueError) throw new Error(`Gagal memuat kategori liga: ${leagueError.message}`);
+  if (leagueError) throw new Error(`Gagal memuat kategori turnamen: ${leagueError.message}`);
 
   // Urutan tampilan mengikuti daftar resmi di `league-core.mjs`; kategori yang
   // tidak dikenal ditaruh paling belakang alih-alih menjadi index -1.
@@ -171,7 +171,7 @@ export async function getManagedLeague(tournamentId: string): Promise<ManagedLea
     (a, b) => rankOf(a.category) - rankOf(b.category)
   );
   const tournamentIds = categories.map((row) => row.id);
-  if (tournamentIds.length === 0) throw new Error("Kategori liga tidak ditemukan.");
+  if (tournamentIds.length === 0) throw new Error("Kategori turnamen tidak ditemukan.");
 
   const { data: participantRows, error: participantError } = await supabase
     .from("tournament_participants")
@@ -311,7 +311,7 @@ export async function getManagedLeague(tournamentId: string): Promise<ManagedLea
 
   return {
     leagueKey: league.league_key ?? league.season ?? league.id,
-    leagueName: league.league_name ?? "Liga Tennis Season 1 Makassar",
+    leagueName: league.league_name ?? "Turnamen Tennis Season 1 Makassar",
     season: league.season ?? "",
     startDate: league.start_date,
     endDate: league.end_date,

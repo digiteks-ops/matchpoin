@@ -20,10 +20,10 @@ const ERROR_CODES: Record<string, string> = {
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") || "/dashboard";
+  const next = searchParams.get("next") || "/player";
   const providerError = searchParams.get("error") || searchParams.get("error_code");
 
-  const safeNextPath = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  const safeNextPath = next.startsWith("/") && !next.startsWith("//") ? next : "/player";
   const isRecoveryRequest =
     safeNextPath === PASSWORD_RECOVERY_PATH || searchParams.get("type") === "recovery";
 

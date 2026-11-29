@@ -161,7 +161,7 @@ function ResetPasswordForm() {
       setIsLoading(false);
 
       setTimeout(() => {
-        router.push("/dashboard");
+        router.push("/player");
         router.refresh();
       }, 2000);
     } catch (err: any) {
@@ -227,7 +227,7 @@ function ResetPasswordForm() {
               Kata sandi Anda telah berhasil diubah. Anda akan dialihkan ke dashboard pemain secara otomatis...
             </p>
             <div className="pt-2">
-              <Link href="/dashboard">
+              <Link href="/player">
                 <Button className="w-full bg-matchpoin-navy text-white">
                   Buka Dashboard Sekarang
                 </Button>

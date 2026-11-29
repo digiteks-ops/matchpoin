@@ -464,7 +464,7 @@ export async function listLeagueOptions(): Promise<LeagueOption[]> {
     .select("id, name, category")
     .eq("is_league", true)
     .order("name", { ascending: true });
-  if (error) throw new Error(`Gagal memuat daftar liga: ${error.message}`);
+  if (error) throw new Error(`Gagal memuat daftar turnamen: ${error.message}`);
   return (data ?? []).map((row) => ({
     id: row.id,
     name: row.name,

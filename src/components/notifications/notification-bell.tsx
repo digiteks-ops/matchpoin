@@ -218,7 +218,7 @@ export function NotificationBell() {
                             if (notification.type.startsWith("match")) {
                               router.push(`/matches/${notification.referenceId}`);
                             } else if (notification.type.startsWith("tournament")) {
-                              router.push("/tournaments");
+                              router.push("/tournament");
                             } else if (notification.type === "community_join_request") {
                               router.push("/host");
                             } else if (notification.type === "community_join_decision") {
