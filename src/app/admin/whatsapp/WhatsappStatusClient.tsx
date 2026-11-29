@@ -43,6 +43,15 @@ const PROVIDER_LABEL: Record<string, string> = {
   wame: "Belum aktif (fallback wa.me)",
 };
 
+const GOWA_ERROR_LABEL: Record<string, string> = {
+  "kredensial-belum-lengkap":
+    "Gateway diminta aktif, tetapi alamat atau kredensial GOWA belum diisi di server.",
+  "tidak-terjangkau":
+    "Instance GOWA tidak dapat dihubungi. Periksa alamat instance dan koneksinya.",
+  "http-401": "Kredensial gateway ditolak (401). Periksa kredensial GOWA di server.",
+  "http-403": "Akses gateway ditolak (403). Periksa izin instance GOWA.",
+};
+
 export function WhatsappStatusClient() {
   const [data, setData] = useState<StatusResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -167,8 +176,9 @@ export function WhatsappStatusClient() {
                   </Badge>
                 </div>
                 {gowa?.error && (
-                  <p className="flex items-center gap-1.5 text-xs text-amber-700">
-                    <AlertTriangle className="h-3.5 w-3.5" /> {gowa.error}
+                  <p className="flex items-start gap-1.5 text-xs text-amber-700">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{" "}
+                    {GOWA_ERROR_LABEL[gowa.error] ?? gowa.error}
                   </p>
                 )}
                 <Button

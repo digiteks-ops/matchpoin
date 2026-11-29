@@ -26,7 +26,7 @@ export interface GowaSendResult {
 }
 
 export interface GowaStatus {
-  /** GOWA_ENABLED=true dan env lengkap. */
+  /** `GOWA_ENABLED=true` (walau kredensial belum lengkap). */
   enabled: boolean;
   /** Instance merespons /app/status. */
   reachable: boolean;
@@ -104,7 +104,18 @@ export async function gowaSendMessage(
 export async function gowaStatus(): Promise<GowaStatus> {
   const config = getGowaConfig();
   if (!config) {
-    return { enabled: false, reachable: false, connected: false, loggedIn: false };
+    const requested = (process.env.GOWA_ENABLED ?? "").trim().toLowerCase() === "true";
+    // Bedakan "sengaja tidak dipakai" dari "diminta aktif tapi belum lengkap",
+    // supaya halaman admin tidak menampilkan status yang menyesatkan.
+    return requested
+      ? {
+          enabled: true,
+          reachable: false,
+          connected: false,
+          loggedIn: false,
+          error: "kredensial-belum-lengkap",
+        }
+      : { enabled: false, reachable: false, connected: false, loggedIn: false };
   }
 
   try {
