@@ -148,3 +148,41 @@ test("join request and decision also notify through the existing WhatsApp gatewa
   assert.match(core, /export function buildCommunityJoinRequestMessage/);
   assert.match(core, /export function buildCommunityJoinDecisionMessage/);
 });
+
+test("migration 00063 stores host invitations separately from player requests", async () => {
+  const sql = await read(
+    "supabase/migrations/00063_community_invites_require_confirmation.sql"
+  );
+
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS invited_by UUID/);
+  assert.match(sql, /CREATE POLICY community_members_insert/);
+  assert.match(sql, /AND invited_by IS NULL/);
+  assert.match(sql, /ADD VALUE IF NOT EXISTS 'community_invite'/);
+  assert.match(sql, /ADD VALUE IF NOT EXISTS 'community_invite_decision'/);
+});
+
+test("host additions create pending invitations answered by the player", async () => {
+  const service = await read("src/lib/supabase/community-service.ts");
+
+  assert.match(service, /export async function addCommunityMember/);
+  assert.match(service, /status: "pending",\s+invited_by: hostId/);
+  assert.match(service, /export async function listPendingInvites/);
+  assert.match(service, /export async function getCommunityMembershipDetail/);
+  assert.match(service, /export async function respondToCommunityInvite/);
+  assert.match(
+    service,
+    /status: "approved",\s+joined_at: now,\s+decided_at: now,\s+decided_by: userId/
+  );
+
+  const membership = await read("src/app/api/communities/[id]/membership/route.ts");
+  assert.match(membership, /export async function PATCH/);
+  assert.match(membership, /action !== "accept" && action !== "decline"/);
+  assert.match(membership, /respondToCommunityInvite/);
+
+  const actions = await read(
+    "src/components/community/community-membership-actions.tsx"
+  );
+  assert.match(actions, /Undangan Bergabung/);
+  assert.match(actions, /void respondInvite\(true\)/);
+  assert.match(actions, /void respondInvite\(false\)/);
+});
