@@ -15,6 +15,7 @@ import {
   leagueEligibilityStatement,
   leagueTeamRating,
 } from "../../src/lib/tournaments/league-core.mjs";
+import { MPR_CATEGORIES } from "../../src/lib/rating/mpr-core.mjs";
 import {
   evaluateLeagueRegistration,
   inferCategory,
@@ -95,16 +96,20 @@ test("pendaftaran tidak lagi membutuhkan pilihan level", () => {
   assert.equal(evaluate("mens_doubles", { playingExperience: "beginner" }).ok, true);
 });
 
-test("kelas liga dibentuk dari MPR: beginner < 1100, intermediate >= 1100", () => {
+test("kelas liga dibentuk dari MPR: beginner < 4000, intermediate >= 4000", () => {
   assert.deepEqual(LEAGUE_CLASSES, ["beginner", "intermediate"]);
-  assert.equal(LEAGUE_INTERMEDIATE_MIN_RATING, 1100);
+  assert.equal(
+    LEAGUE_INTERMEDIATE_MIN_RATING,
+    MPR_CATEGORIES.find((category) => category.key === "intermediate").minRating
+  );
+  assert.equal(LEAGUE_INTERMEDIATE_MIN_RATING, 4000);
 
   assert.equal(leagueClassOfRating(0), "beginner");
   assert.equal(leagueClassOfRating(1000), "beginner");
-  assert.equal(leagueClassOfRating(1099), "beginner");
-  assert.equal(leagueClassOfRating(1100), "intermediate");
-  assert.equal(leagueClassOfRating(2500), "intermediate");
-  assert.equal(leagueClassLabel(1500), "Intermediate");
+  assert.equal(leagueClassOfRating(3999), "beginner");
+  assert.equal(leagueClassOfRating(4000), "intermediate");
+  assert.equal(leagueClassOfRating(7000), "intermediate");
+  assert.equal(leagueClassLabel(5000), "Intermediate");
   // Nilai kosong/rusak tidak menyembunyikan peserta.
   assert.equal(leagueClassOfRating(null), "beginner");
   assert.equal(leagueClassOfRating(Number.NaN), "beginner");

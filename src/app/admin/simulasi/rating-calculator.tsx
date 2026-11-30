@@ -1,17 +1,17 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Calculator, TrendingDown, TrendingUp } from "lucide-react";
 import {
-  MPR_CALIBRATION_MATCHES,
-  MPR_POINT_SWING,
-  MPR_STARTING_RATING,
-  calculateMprSingles,
-  mprCalibrationRemaining,
+  MPR_MAX_RATING,
+  MPR_MIN_RATING,
+  MPR_RELIABLE_MATCHES,
+  calculateMatchRatings,
   mprCategoryLabel,
-  mprIsCalibrating,
+  mprFormatRating,
+  mprReliabilityLabel,
 } from "@/lib/rating/mpr-core.mjs";
 
 interface RatingCalculatorProps {
@@ -25,12 +25,9 @@ interface RatingCalculatorProps {
   onChangeMatchesB: (value: number) => void;
 }
 
-const RATING_MIN = 0;
-const RATING_MAX = 3000;
-
 function clampRating(value: number): number {
-  if (!Number.isFinite(value)) return MPR_STARTING_RATING;
-  return Math.min(RATING_MAX, Math.max(RATING_MIN, Math.round(value)));
+  if (!Number.isFinite(value)) return 3000;
+  return Math.min(MPR_MAX_RATING, Math.max(MPR_MIN_RATING, Math.round(value)));
 }
 
 function clampMatches(value: number): number {
@@ -38,25 +35,32 @@ function clampMatches(value: number): number {
   return Math.min(999, Math.max(0, Math.round(value)));
 }
 
-function OutcomeRow({
+function clampGames(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(99, Math.max(0, Math.round(value)));
+}
+
+function PerfRow({
   label,
-  delta,
-  ratingBefore,
-  ratingAfter,
-  matchesPlayed,
-  tone,
+  rating,
+  performanceRating,
+  gamePercentage,
+  validMatches,
 }: {
   label: string;
-  delta: number;
-  ratingBefore: number;
-  ratingAfter: number;
-  matchesPlayed: number;
-  tone: "emerald" | "rose";
+  rating: number;
+  performanceRating: number | null;
+  gamePercentage: number | null;
+  validMatches: number;
 }) {
-  const positive = delta >= 0;
+  const delta =
+    performanceRating === null ? null : Math.round(performanceRating - rating);
+  const positive = (delta ?? 0) >= 0;
   const Icon = positive ? TrendingUp : TrendingDown;
   const toneClass =
-    tone === "emerald"
+    delta === null
+      ? "border-slate-200 bg-slate-50"
+      : positive
       ? "border-emerald-200 bg-emerald-50"
       : "border-rose-200 bg-rose-50";
 
@@ -66,31 +70,29 @@ function OutcomeRow({
       <div className="mt-1 flex items-baseline justify-between gap-2">
         <span
           className={`inline-flex items-center gap-1 text-xl font-extrabold ${
-            positive ? "text-emerald-700" : "text-rose-700"
+            delta === null ? "text-slate-500" : positive ? "text-emerald-700" : "text-rose-700"
           }`}
         >
           <Icon className="h-4 w-4" />
-          {positive ? "+" : ""}
-          {delta}
+          {performanceRating === null ? "—" : mprFormatRating(performanceRating)}
         </span>
         <span className="text-xs font-semibold text-slate-600">
-          {ratingBefore} → {ratingAfter}
+          {delta === null ? "tidak dihitung" : `${delta > 0 ? "+" : ""}${delta} dari MPR`}
         </span>
       </div>
       <p className="mt-1 text-[10px] text-slate-500">
-        {mprIsCalibrating(matchesPlayed)
-          ? `Kalibrasi: ${mprCalibrationRemaining(matchesPlayed)} pertandingan lagi sebelum ranking resmi`
-          : "Peringkat resmi"}
+        Game {gamePercentage === null ? "—" : `${Math.round(gamePercentage * 100)}%`} ·{" "}
+        {mprReliabilityLabel(validMatches)}
       </p>
     </div>
   );
 }
 
 /**
- * Kalkulator MPR: memasukkan rating dua pemain dan menampilkan berapa poin yang
- * didapat/dihilangkan untuk setiap kemungkinan hasil (A menang atau B menang).
- * Memakai fungsi yang sama dengan pertandingan sungguhan (calculateMprSingles),
- * jadi angka di sini identik dengan yang tersimpan di rating_history.
+ * Kalkulator MPR v3: masukkan MPR kedua pemain dan skor game satu pertandingan.
+ * Menampilkan MPR_laga (rating performa) tiap sisi, yaitu
+ *   MPR_laga = MPR lawan + (persentase game − 0,5) × 4000.
+ * MPR akhir pemain adalah rata-rata tertimbang riwayat, bukan MPR_laga tunggal.
  */
 export function RatingCalculator({
   ratingA,
@@ -102,40 +104,37 @@ export function RatingCalculator({
   onChangeMatchesA,
   onChangeMatchesB,
 }: RatingCalculatorProps) {
-  const result = useMemo(
-    () =>
-      calculateMprSingles(
-        { userId: "A", rating: ratingA, matchesPlayed: matchesA },
-        { userId: "B", rating: ratingB, matchesPlayed: matchesB },
-        "A"
-      ),
-    [ratingA, ratingB, matchesA, matchesB]
-  );
+  const [gamesA, setGamesA] = useState(6);
+  const [gamesB, setGamesB] = useState(4);
 
-  // Pertukaran hasil: kalau B menang, angkanya cermin dari A menang.
-  const bWin = useMemo(
-    () =>
-      calculateMprSingles(
-        { userId: "A", rating: ratingA, matchesPlayed: matchesA },
-        { userId: "B", rating: ratingB, matchesPlayed: matchesB },
-        "B"
-      ),
-    [ratingA, ratingB, matchesA, matchesB]
-  );
+  const winnerSide: 1 | 2 | null =
+    gamesA === gamesB ? null : gamesA > gamesB ? 1 : 2;
 
-  const diff = ratingB - ratingA;
+  const result = useMemo(() => {
+    if (winnerSide === null) return null;
+    return calculateMatchRatings({
+      side1: {
+        players: [{ userId: "A", rating: ratingA, validMatches: matchesA }],
+        games: gamesA,
+      },
+      side2: {
+        players: [{ userId: "B", rating: ratingB, validMatches: matchesB }],
+        games: gamesB,
+      },
+      winnerSide,
+    });
+  }, [ratingA, ratingB, matchesA, matchesB, gamesA, gamesB, winnerSide]);
 
   return (
     <Card className="border-slate-200">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <Calculator className="h-4 w-4 text-matchpoin-navy" />
-          Kalkulator Perubahan Rating
+          Kalkulator MPR Satu Laga
         </CardTitle>
         <p className="text-xs text-slate-500">
-          Masukkan rating kedua pemain untuk melihat poin yang didapat atau hilang. Rumusnya sama
-          dengan pertandingan sungguhan: lawan seimbang ±{MPR_POINT_SWING}, selisih rating membuat
-          angkanya dinamis.
+          Masukkan MPR kedua pemain dan skor game. Kalkulator memakai rumus yang sama dengan
+          pertandingan sungguhan: MPR lawan + (persentase game − 0,5) × 4.000.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -148,28 +147,46 @@ export function RatingCalculator({
               </Badge>
             </p>
             <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Rating MPR
+              MPR saat ini
             </label>
             <input
               type="number"
               inputMode="numeric"
-              min={RATING_MIN}
-              max={RATING_MAX}
+              min={MPR_MIN_RATING}
+              max={MPR_MAX_RATING}
               value={ratingA}
               onChange={(event) => onChangeA(clampRating(Number(event.target.value)))}
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-900 focus:border-matchpoin-navy focus:outline-none"
             />
-            <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Pertandingan selesai
-            </label>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={matchesA}
-              onChange={(event) => onChangeMatchesA(clampMatches(Number(event.target.value)))}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-matchpoin-navy focus:outline-none"
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Game menang
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={99}
+                  value={gamesA}
+                  onChange={(event) => setGamesA(clampGames(Number(event.target.value)))}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-matchpoin-navy focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Laga valid
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={matchesA}
+                  onChange={(event) => onChangeMatchesA(clampMatches(Number(event.target.value)))}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-matchpoin-navy focus:outline-none"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="space-y-2 rounded-xl border border-slate-200 p-3">
@@ -180,93 +197,95 @@ export function RatingCalculator({
               </Badge>
             </p>
             <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Rating MPR
+              MPR saat ini
             </label>
             <input
               type="number"
               inputMode="numeric"
-              min={RATING_MIN}
-              max={RATING_MAX}
+              min={MPR_MIN_RATING}
+              max={MPR_MAX_RATING}
               value={ratingB}
               onChange={(event) => onChangeB(clampRating(Number(event.target.value)))}
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-900 focus:border-matchpoin-navy focus:outline-none"
             />
-            <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Pertandingan selesai
-            </label>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={matchesB}
-              onChange={(event) => onChangeMatchesB(clampMatches(Number(event.target.value)))}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-matchpoin-navy focus:outline-none"
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Game menang
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={99}
+                  value={gamesB}
+                  onChange={(event) => setGamesB(clampGames(Number(event.target.value)))}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-matchpoin-navy focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Laga valid
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={matchesB}
+                  onChange={(event) => onChangeMatchesB(clampMatches(Number(event.target.value)))}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-matchpoin-navy focus:outline-none"
+                />
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-          Selisih rating:{" "}
-          <strong className={diff === 0 ? "text-slate-800" : diff > 0 ? "text-rose-600" : "text-emerald-600"}>
-            {diff > 0 ? "+" : ""}
-            {diff}
-          </strong>{" "}
-          ({diff === 0 ? "seimbang" : diff > 0 ? "B lebih tinggi" : "A lebih tinggi"}). Peluang A
-          menang menurut rumus: <strong>{Math.round(result.playerA.expected * 100)}%</strong>.
-        </div>
-
-        <div className="space-y-2">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Jika A menang
-          </p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <OutcomeRow
-              label="A menang"
-              delta={result.playerA.delta}
-              ratingBefore={result.playerA.oldRating}
-              ratingAfter={result.playerA.newRating}
-              matchesPlayed={matchesA}
-              tone={result.playerA.delta >= 0 ? "emerald" : "rose"}
-            />
-            <OutcomeRow
-              label="B kalah"
-              delta={result.playerB.delta}
-              ratingBefore={result.playerB.oldRating}
-              ratingAfter={result.playerB.newRating}
-              matchesPlayed={matchesB}
-              tone={result.playerB.delta >= 0 ? "emerald" : "rose"}
-            />
+        {winnerSide === null ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+            Skor tidak boleh seri. Pertandingan tenis selalu punya pemenang; isi skor game
+            yang berbeda.
           </div>
-        </div>
+        ) : result ? (
+          <div className="space-y-3">
+            <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+              Total game <strong>{result.totalGames}</strong>. Pemenang:{" "}
+              <strong>Pemain {winnerSide === 1 ? "A" : "B"}</strong>.
+              {result.validation.counted ? (
+                <> Laga valid dan dihitung untuk MPR.</>
+              ) : (
+                <> Laga tidak dihitung: {result.validation.exclusionReason}.</>
+              )}
+            </div>
 
-        <div className="space-y-2">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Jika B menang
-          </p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <OutcomeRow
-              label="A kalah"
-              delta={bWin.playerA.delta}
-              ratingBefore={bWin.playerA.oldRating}
-              ratingAfter={bWin.playerA.newRating}
-              matchesPlayed={matchesA}
-              tone={bWin.playerA.delta >= 0 ? "emerald" : "rose"}
-            />
-            <OutcomeRow
-              label="B menang"
-              delta={bWin.playerB.delta}
-              ratingBefore={bWin.playerB.oldRating}
-              ratingAfter={bWin.playerB.newRating}
-              matchesPlayed={matchesB}
-              tone={bWin.playerB.delta >= 0 ? "emerald" : "rose"}
-            />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <PerfRow
+                label="MPR laga Pemain A"
+                rating={ratingA}
+                performanceRating={result.side1.performanceRating}
+                gamePercentage={result.side1.gamePercentage}
+                validMatches={matchesA}
+              />
+              <PerfRow
+                label="MPR laga Pemain B"
+                rating={ratingB}
+                performanceRating={result.side2.performanceRating}
+                gamePercentage={result.side2.gamePercentage}
+                validMatches={matchesB}
+              />
+            </div>
+
+            {result.validation.isUpset && (
+              <p className="text-[11px] font-semibold text-emerald-700">
+                Upset: pemain berating lebih rendah menang dengan selisih ≥ 2.000.
+              </p>
+            )}
           </div>
-        </div>
+        ) : null}
 
         <p className="text-[10px] leading-relaxed text-slate-400">
-          Kalibrasi: {MPR_CALIBRATION_MATCHES} pertandingan pertama setiap pemain baru (mulai MPR{" "}
-          {MPR_STARTING_RATING}). Rating tetap bergerak selama kalibrasi, tetapi baru menjadi
-          ranking resmi setelah kalibrasi selesai.
+          MPR akhir pemain bukan MPR laga tunggal, melainkan rata-rata tertimbang maksimal 30
+          laga valid terbaru (12 bulan). Status menjadi Terpercaya setelah{" "}
+          {MPR_RELIABLE_MATCHES} laga valid.
         </p>
       </CardContent>
     </Card>

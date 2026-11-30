@@ -34,6 +34,7 @@ export interface PublicPlayer {
   peakRating: number | null;
   isProvisional: boolean;
   matchesPlayed: number | null;
+  validMatchCount: number | null;
   wins: number | null;
   losses: number | null;
   winRate: number;
@@ -79,6 +80,7 @@ interface PublicPlayerRow {
   current_rating: number | string | null;
   peak_rating: number | string | null;
   matches_played: number | null;
+  valid_match_count: number | null;
   wins: number | null;
   losses: number | null;
   draws: number | null;
@@ -129,6 +131,7 @@ function arrayValue(value: unknown): string[] {
 
 function mapPublicPlayer(row: PublicPlayerRow): PublicPlayer {
   const matchesPlayed = Number(row.matches_played ?? 0);
+  const validMatchCount = Number(row.valid_match_count ?? 0);
   const wins = Number(row.wins ?? 0);
   return {
     userId: row.user_id,
@@ -150,8 +153,9 @@ function mapPublicPlayer(row: PublicPlayerRow): PublicPlayer {
     preferredTimes: arrayValue(row.preferred_times),
     currentRating: row.current_rating === null ? null : Number(row.current_rating),
     peakRating: row.peak_rating === null ? null : Number(row.peak_rating),
-    isProvisional: mprIsCalibrating(matchesPlayed),
+    isProvisional: mprIsCalibrating(validMatchCount),
     matchesPlayed: row.matches_played === null ? null : matchesPlayed,
+    validMatchCount: row.valid_match_count === null ? null : validMatchCount,
     wins: row.wins === null ? null : wins,
     losses: row.losses === null ? null : Number(row.losses),
     winRate: matchesPlayed > 0 ? Math.round((wins / matchesPlayed) * 100) : 0,
@@ -166,7 +170,7 @@ function mapPublicPlayer(row: PublicPlayerRow): PublicPlayer {
 }
 
 const PUBLIC_PLAYER_COLUMNS =
-  "user_id, display_name, full_name, avatar_url, gender, city_id, city_name, province, bio, preferred_hand, backhand, play_frequency, preferred_categories, preferred_times, self_assessed_level, playing_since, completion_score, allow_invites, show_rating, current_rating, peak_rating, matches_played, wins, losses, draws, is_verified_player, last_seen_at";
+  "user_id, display_name, full_name, avatar_url, gender, city_id, city_name, province, bio, preferred_hand, backhand, play_frequency, preferred_categories, preferred_times, self_assessed_level, playing_since, completion_score, allow_invites, show_rating, current_rating, peak_rating, matches_played, valid_match_count, wins, losses, draws, is_verified_player, last_seen_at";
 
 /** Sama seperti di atas tanpa `last_seen_at` (sebelum migration 00035). */
 const PUBLIC_PLAYER_COLUMNS_LEGACY = PUBLIC_PLAYER_COLUMNS.replace(", last_seen_at", "");

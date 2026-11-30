@@ -463,10 +463,12 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
     const parsedMin = minRating.trim() === "" ? null : Number(minRating);
     const parsedMax = maxRating.trim() === "" ? null : Number(maxRating);
     if (
-      (parsedMin !== null && (!Number.isFinite(parsedMin) || parsedMin < 0)) ||
-      (parsedMax !== null && (!Number.isFinite(parsedMax) || parsedMax < 0))
+      (parsedMin !== null &&
+        (!Number.isFinite(parsedMin) || parsedMin < 1000 || parsedMin > 16500)) ||
+      (parsedMax !== null &&
+        (!Number.isFinite(parsedMax) || parsedMax < 1000 || parsedMax > 16500))
     ) {
-      setError("Rentang MPR harus berupa angka 0 atau lebih.");
+      setError("Rentang MPR harus berupa angka 1.000–16.500.");
       return;
     }
     if (parsedMin !== null && parsedMax !== null && parsedMin > parsedMax) {

@@ -16,7 +16,7 @@ const fontSans = Plus_Jakarta_Sans({
 
 const SITE_TITLE = "MATCHPOIN — Track Your Rating and Improve";
 const SITE_DESCRIPTION =
-  "Track Your Rating and Improve. Temukan lawan tanding tenis seimbang, jadwalkan pertandingan, dan pantau MPR (MatchPoin Rating) 0–2000+ di Makassar.";
+  "Pantau rating, temukan lawan tanding tenis seimbang, jadwalkan pertandingan, dan pantau MPR – MatchPoin Rating (1.000–16.500) di Makassar.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

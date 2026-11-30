@@ -27,27 +27,27 @@ export default function HomePage() {
   // filter level di /players dan /leaderboard.
   const ratingLevels = [
     {
-      category: "Beginner",
+      category: "Pemula",
       range: RATING_TIER_RANGES.beginner,
-      desc: "Baru memulai olahraga tenis, membiasakan teknik pukulan dasar dan servis.",
+      desc: "Pemain pemula, junior muda, serta sebagian besar pemain klub rekreasional atau tingkat masuk.",
       color: "bg-blue-50 text-blue-800 border-blue-200",
     },
     {
-      category: "Intermediate",
+      category: "Menengah",
       range: RATING_TIER_RANGES.intermediate,
-      desc: "Konsisten melakukan rally pukulan sedang, memahami penempatan posisi lapangan.",
+      desc: "Pemain klub tingkat menengah hingga mahir dan pemain junior kompetitif.",
       color: "bg-emerald-50 text-emerald-800 border-emerald-200",
     },
     {
-      category: "Advanced",
+      category: "Mahir",
       range: RATING_TIER_RANGES.advanced,
-      desc: "Menguasai variasi spin, kontrol kedalaman bola, serta ritme pertandingan kompetitif.",
+      desc: "Pemain tingkat perguruan, junior level tinggi, dan profesional wanita.",
       color: "bg-amber-50 text-amber-800 border-amber-200",
     },
     {
-      category: "Expert",
+      category: "Elite",
       range: RATING_TIER_RANGES.expert,
-      desc: "Pemain turnamen tingkat tinggi dengan konsistensi luar biasa dan strategi level lanjut.",
+      desc: "Pemain perguruan elite Divisi I dan profesional pria yang bertanding di tur dunia.",
       color: "bg-rose-50 text-rose-800 border-rose-200",
     },
   ];
@@ -70,7 +70,7 @@ export default function HomePage() {
             </div>
 
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight font-heading leading-tight">
-              Track Your Rating and Improve.
+              Pantau Rating, Tingkatkan Permainan.
             </h1>
 
             <p className="text-lg sm:text-xl text-slate-300 max-w-2xl leading-relaxed">
@@ -177,7 +177,10 @@ export default function HomePage() {
               Kategori MPR (MatchPoin Rating)
             </h2>
             <p className="text-slate-600 mt-2 text-sm sm:text-base">
-              Sistem rating MATCHPOIN adalah metrik independen internal yang objektif. Semua pemain baru mulai dari MPR 1000, lalu bergerak pada skala 0 hingga 2000+ berdasarkan hasil pertandingan nyata. Rating terbuka untuk dilihat semua pemain.
+              MPR adalah rating internal Matchpoin pada skala 1.000–16.500. Rating menilai
+              persentase game yang Anda menangkan, bukan sekadar menang atau kalah, dan
+              bergerak berdasarkan hasil pertandingan yang valid. Rating terbuka untuk
+              dilihat semua pemain.
             </p>
           </div>
 
@@ -202,7 +205,9 @@ export default function HomePage() {
             <div className="flex items-center gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <p className="text-xs sm:text-sm text-slate-700">
-                Semua pemain terdaftar mulai dengan MPR 1000 dan berkembang sesuai performa match nyata: menang lawan seimbang +40, kalah lawan seimbang -40.
+                Rating awal mengikuti level yang Anda pilih saat mendaftar (MPR 1.500–5.500).
+                Setelah itu MPR bergerak dari persentase game pada pertandingan valid, dan
+                statusnya menjadi Terpercaya setelah 3 pertandingan valid.
               </p>
             </div>
             <Link href="/register">
@@ -288,7 +293,7 @@ export default function HomePage() {
               </div>
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Rating awal MPR 1000</span>
+                <span>Rating awal sesuai level</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Users className="w-4 h-4 text-matchpoin-tennis" />

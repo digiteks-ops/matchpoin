@@ -4,7 +4,8 @@ import test from "node:test";
 
 import {
   MPR_CALIBRATION_MATCHES,
-  MPR_POINT_SWING,
+  MPR_DIFF_SCALE,
+  MPR_RELIABLE_MATCHES,
   mprCalibrationRemaining,
   mprIsCalibrating,
 } from "../../src/lib/rating/mpr-core.mjs";
@@ -43,19 +44,21 @@ test("hasil pertandingan menandai pemenang dan skor kedua tim", () => {
   assert.match(service, /score: result\?\.team2_score/);
 });
 
-test("kalibrasi 2 pertandingan tampil di UI sebagai status, bukan ranking resmi", () => {
-  assert.equal(MPR_CALIBRATION_MATCHES, 2);
-  assert.equal(mprIsCalibrating(1), true);
-  assert.equal(mprIsCalibrating(2), false);
-  assert.equal(mprCalibrationRemaining(0), 2);
-  assert.equal(mprCalibrationRemaining(1), 1);
+test("status keandalan MPR (Estimasi/Sementara/Terpercaya) tampil di UI", () => {
+  assert.equal(MPR_CALIBRATION_MATCHES, 3);
+  assert.equal(MPR_RELIABLE_MATCHES, 3);
+  assert.equal(mprIsCalibrating(2), true);
+  assert.equal(mprIsCalibrating(3), false);
+  assert.equal(mprCalibrationRemaining(0), 3);
+  assert.equal(mprCalibrationRemaining(2), 1);
 
   assert.match(leaderboardPage, /mprIsCalibrating/);
-  assert.match(leaderboardPage, /Kalibrasi/);
-  assert.match(leaderboardPage, /dua\s+pertandingan pertama adalah/i);
+  assert.match(leaderboardPage, /Sementara/);
+  assert.match(leaderboardPage, /Terpercaya/);
   assert.match(playerCard, /player\.isProvisional/);
+  assert.match(playerCard, /MPR Sementara/);
 });
 
-test("sistem poin seimbang memakai +40 / -40", () => {
-  assert.equal(MPR_POINT_SWING, 40);
+test("satu laga seimbang menggeser MPR hingga 4.000 poin game", () => {
+  assert.equal(MPR_DIFF_SCALE, 4000);
 });

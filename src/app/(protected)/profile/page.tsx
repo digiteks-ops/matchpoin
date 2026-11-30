@@ -28,7 +28,12 @@ import {
   Users,
 } from "lucide-react";
 import type { DbUser, PlayerProfile, PlayerRating, City } from "@/types/database.types";
-import { MPR_STARTING_RATING, mprCategoryLabel } from "@/lib/rating/mpr-core.mjs";
+import {
+  MPR_STARTING_RATING,
+  mprCategoryLabel,
+  mprReliabilityDescription,
+  mprReliabilityLabel,
+} from "@/lib/rating/mpr-core.mjs";
 
 type MyCommunityItem = {
   id: string;
@@ -186,6 +191,7 @@ export default function ProfilePage() {
 
   const completion = calculateProfileCompletion(user, profile);
   const currentRating = Number(rating?.current_rating ?? MPR_STARTING_RATING);
+  const validMatches = Number(rating?.valid_match_count ?? 0);
 
   const handLabel = profile?.preferred_hand === "left" ? "Kiri (Left-Handed)" : "Kanan (Right-Handed)";
   const backhandLabel = profile?.backhand === "one_handed" ? "Satu Tangan (One-Handed)" : "Dua Tangan (Two-Handed)";
@@ -280,11 +286,11 @@ export default function ProfilePage() {
             <Card className="border-slate-200">
               <CardHeader className="pb-2">
                 <CardDescription className="text-xs uppercase font-bold text-slate-500">
-                  MPR Rating
+                  MPR – MatchPoin Rating
                 </CardDescription>
                 <div className="flex items-baseline justify-between mt-1">
                   <div className="text-3xl font-extrabold font-heading text-matchpoin-navy">
-                    {Math.round(currentRating)}
+                    {currentRating.toLocaleString("id-ID")}
                   </div>
                   <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200">
                     {mprCategoryLabel(currentRating)}
@@ -293,9 +299,22 @@ export default function ProfilePage() {
               </CardHeader>
               <CardContent className="space-y-3 pt-2">
                 <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">
+                  <span>Keandalan MPR:</span>
+                  <span
+                    className="font-semibold text-slate-800"
+                    title={mprReliabilityDescription(validMatches)}
+                  >
+                    {mprReliabilityLabel(validMatches)}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">
+                  <span>Laga valid:</span>
+                  <span className="font-bold text-slate-800">{validMatches}</span>
+                </div>
+                <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">
                   <span>Rating Tertinggi (Peak):</span>
                   <span className="font-bold text-slate-800">
-                    {Math.round(rating?.peak_rating || currentRating)}
+                    {Number(rating?.peak_rating || currentRating).toLocaleString("id-ID")}
                   </span>
                 </div>
                 <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">

@@ -23,11 +23,11 @@ import { logError } from "@/lib/errors";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import type { DbUser, PlayerProfile, PlayerRating } from "@/types/database.types";
 import {
-  MPR_CALIBRATION_MATCHES,
+  MPR_RELIABLE_MATCHES,
   MPR_STARTING_RATING,
-  mprCalibrationRemaining,
   mprCategoryLabel,
-  mprIsCalibrating,
+  mprReliabilityDescription,
+  mprReliabilityLabel,
 } from "@/lib/rating/mpr-core.mjs";
 import {
   Activity,
@@ -109,13 +109,12 @@ export default async function PlayerDashboardPage() {
   const [userResult, profileResult, ratingResult] = await Promise.all([
     supabase.from("users").select("full_name, email, avatar_url").eq("id", authUser.id).maybeSingle(),
     supabase.from("player_profiles").select("display_name, completion_score").eq("user_id", authUser.id).maybeSingle(),
-    supabase.from("player_ratings").select("current_rating, peak_rating, matches_played, wins, losses").eq("user_id", authUser.id).maybeSingle(),
+    supabase.from("player_ratings").select("current_rating, peak_rating, matches_played, wins, losses, valid_match_count").eq("user_id", authUser.id).maybeSingle(),
   ]);
 
   const [stats, myMatches, invites, myCommunities] = await Promise.all([
     getPlayerStats(authUser.id).catch((err) => {
-      logError("dashboard.stats", err, { userId: authUser.id });
-      return null;
+      logError("dashboard.stats", err, { userId: authUser.id });      return null;
     }),
     getMyMatches(authUser.id, 5).catch((err) => {
       logError("dashboard.matches", err, { userId: authUser.id });
@@ -134,15 +133,26 @@ export default async function PlayerDashboardPage() {
   const dbUser = userResult.data as Pick<DbUser, "full_name" | "email" | "avatar_url"> | null;
   const profile = profileResult.data as Pick<PlayerProfile, "display_name" | "completion_score"> | null;
   const rating = ratingResult.data as
-    | Pick<PlayerRating, "current_rating" | "peak_rating" | "matches_played" | "wins" | "losses">
+    | Pick<
+        PlayerRating,
+        "current_rating" | "peak_rating" | "matches_played" | "wins" | "losses" | "valid_match_count"
+      >
     | null;
 
   const currentRating = Number(rating?.current_rating ?? MPR_STARTING_RATING);
+  const validMatches = Number(rating?.valid_match_count ?? 0);
   const matchesPlayed = rating?.matches_played ?? stats?.totalMatches ?? 0;
   const matchesWon = rating?.wins ?? stats?.wins ?? 0;
   const winRate = matchesPlayed > 0 ? Math.round((matchesWon / matchesPlayed) * 100) : 0;
   const displayName = dbUser?.full_name || profile?.display_name || "Pemain";
   const recent = stats?.recentMatches ?? [];
+  const reliabilityLabel = mprReliabilityLabel(validMatches);
+  const reliabilityClass =
+    validMatches >= MPR_RELIABLE_MATCHES
+      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+      : validMatches > 0
+      ? "border-amber-200 bg-amber-50 text-amber-700"
+      : "border-slate-200 bg-slate-50 text-slate-600";
 
   return (
     <div className="flex-1 bg-slate-50 py-8">
@@ -200,21 +210,23 @@ export default async function PlayerDashboardPage() {
           <Card className="border-slate-200">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Rating</span>
-                {mprIsCalibrating(matchesPlayed) && (
-                  <Badge
-                    variant="outline"
-                    className="border-amber-200 bg-amber-50 text-[10px] text-amber-700"
-                    title={`Rating resmi setelah ${MPR_CALIBRATION_MATCHES} pertandingan`}
-                  >
-                    Kalibrasi {mprCalibrationRemaining(matchesPlayed)}x
-                  </Badge>
-                )}
+                <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  MPR – MatchPoin Rating
+                </span>
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] ${reliabilityClass}`}
+                  title={mprReliabilityDescription(validMatches)}
+                >
+                  {reliabilityLabel}
+                </Badge>
               </div>
               <p className="mt-1 text-2xl font-extrabold font-heading text-matchpoin-navy">
-                {Math.round(currentRating)}
+                {currentRating.toLocaleString("id-ID")}
               </p>
-              <p className="text-[11px] text-slate-500">{mprCategoryLabel(currentRating)}</p>
+              <p className="text-[11px] text-slate-500">
+                {mprCategoryLabel(currentRating)} · {validMatches} laga valid
+              </p>
             </CardContent>
           </Card>
 
@@ -232,7 +244,7 @@ export default async function PlayerDashboardPage() {
             <CardContent className="p-4">
               <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Win Rate</span>
               <p className="mt-1 text-2xl font-extrabold font-heading text-emerald-600">{winRate}%</p>
-              <p className="text-[11px] text-slate-500">Peak {Math.round(Number(rating?.peak_rating ?? currentRating))}</p>
+              <p className="text-[11px] text-slate-500">Peak {Number(rating?.peak_rating ?? currentRating).toLocaleString("id-ID")}</p>
             </CardContent>
           </Card>
         </div>
@@ -420,7 +432,7 @@ export default async function PlayerDashboardPage() {
                   </Button>
                 </Link>
                 <p className="text-[10px] leading-relaxed text-slate-400">
-                  Hasil pertandingan berlaku setelah dikonfirmasi lawan atau melewati batas 48 jam.
+                  Hasil pertandingan berlaku setelah dikonfirmasi lawan atau melewati batas 24 jam.
                 </p>
               </CardContent>
             </Card>

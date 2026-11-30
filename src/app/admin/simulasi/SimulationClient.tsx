@@ -73,9 +73,9 @@ export default function SimulationClient() {
     [variant]
   );
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  // Kalkulator rating: contoh default A 1000 vs B 1300.
-  const [calcA, setCalcA] = useState(1000);
-  const [calcB, setCalcB] = useState(1300);
+  // Kalkulator rating: contoh default A 3000 vs B 3500.
+  const [calcA, setCalcA] = useState(3000);
+  const [calcB, setCalcB] = useState(3500);
   const [calcMatchesA, setCalcMatchesA] = useState(0);
   const [calcMatchesB, setCalcMatchesB] = useState(0);
 
@@ -167,11 +167,11 @@ export default function SimulationClient() {
         <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="space-y-1">
-            <p className="font-semibold">MPR — MatchPoin Rating (Modified Elo, K tetap 80).</p>
+            <p className="font-semibold">MPR – MatchPoin Rating v3 (berbasis persentase game).</p>
             <p>
-              Rating awal 1000 untuk semua pemain, tanpa batas minimum. Lawan selevel: menang +40, kalah −40.
-              Mengalahkan lawan berating lebih tinggi → kenaikan lebih besar. Kalah dari lawan
-              berating lebih rendah → pengurangan lebih besar.
+              Skala integer 1.000–16.500. MPR laga = MPR lawan + (persentase game − 0,5) × 4.000.
+              MPR pemain adalah rata-rata tertimbang maksimal 30 laga valid terbaru dalam 12
+              bulan, dengan jangkar kalibrasi untuk 1–2 laga pertama.
             </p>
           </div>
         </div>

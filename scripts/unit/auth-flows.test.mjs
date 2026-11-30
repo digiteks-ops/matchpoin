@@ -104,21 +104,26 @@ test("recovery links use the fragment, so the callback must not treat them as er
   assert.match(page, /window\.location\.hash/);
 });
 
-test("Google sign-up tidak lagi meminta kategori awal", async () => {
+test("Google sign-up mengarah ke pemilihan level awal MPR", async () => {
   const callback = await read("src/app/auth/callback/route.ts");
+  const register = await read("src/app/(auth)/register/page.tsx");
+  const page = await read("src/app/(auth)/pilih-kategori/page.tsx");
 
-  // Fitur penilaian level sendiri dihapus: callback tidak memeriksa penanda
-  // kategori awal dan langsung membuat profil + rating 1000.
-  assert.doesNotMatch(callback, /needsStartingRating/);
-  assert.doesNotMatch(callback, /pilih-kategori/);
+  // Pendaftaran email mengirim level sebagai jangkar kalibrasi; OAuth diarahkan
+  // ke halaman pemilihan level karena formulir registrasi tidak dijalankan.
+  assert.match(register, /redirectTo="\/pilih-kategori"/);
+  assert.match(register, /starting_level: level/);
+  assert.match(page, /MPR_PLAYER_LEVELS/);
+  assert.match(page, /\/api\/profile\/starting-level/);
   assert.match(callback, /ensurePlayerRecordsServer/);
-  assert.match(callback, /Tidak ada kategori awal yang perlu dipilih/);
+  assert.doesNotMatch(callback, /needsStartingRating/);
 
   // Route kategori awal tetap ada dan tetap menolak pilihan kedua.
   const route = await read("src/app/api/profile/starting-level/route.ts");
   assert.match(route, /Kategori awal sudah pernah ditetapkan/);
   assert.match(route, /\.is\("starting_rating_set_at", null\)/);
   assert.match(route, /\.eq\("matches_played", 0\)/);
+  assert.match(route, /mprInitialRating/);
 });
 
 test("OAuth redirect goes through the server callback so `next` is honoured", async () => {

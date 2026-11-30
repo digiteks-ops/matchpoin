@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/errors";
-import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
+import { mprInitialRating } from "@/lib/rating/mpr-core.mjs";
 import type { SkillLevel } from "@/types/database.types";
 
 export interface PlayerSyncResult {
@@ -56,9 +56,9 @@ export async function ensurePlayerRecords(
   const existingProfile = profileResult.data;
   const existingRating = ratingResult.data;
 
-  // Rating awal selalu 1000 untuk semua pemain baru. Kategori tidak lagi
-  // dipilih saat mendaftar, jadi startingLevel tidak memengaruhi rating.
-  const startingRating = MPR_STARTING_RATING;
+  // Level saat mendaftar menjadi jangkar kalibrasi MPR; tanpa level, rating
+  // awal default 3000 dan bisa ditetapkan lewat halaman pilih-kategori.
+  const startingRating = mprInitialRating(startingLevel);
 
   const writes: Promise<unknown>[] = [];
 
@@ -88,7 +88,7 @@ export async function ensurePlayerRecords(
           preferred_hand: "right",
           backhand: "two_handed",
           play_frequency: "weekly",
-          self_assessed_level: "beginner",
+          self_assessed_level: startingLevel ?? null,
           completion_score: 40,
         });
         if (profileError) logError("onboarding.insert_profile", profileError, { userId });
@@ -103,24 +103,34 @@ export async function ensurePlayerRecords(
           user_id: userId,
           current_rating: startingRating,
           peak_rating: startingRating,
+          initial_rating: startingRating,
           matches_played: 0,
           wins: 0,
           losses: 0,
           draws: 0,
-          starting_rating_set_at: new Date().toISOString(),
+          valid_match_count: 0,
+          starting_rating_set_at: startingLevel ? new Date().toISOString() : null,
         });
         if (ratingError) logError("onboarding.insert_rating", ratingError, { userId });
       })()
     );
   } else if (existingRating.matches_played === 0 && !existingRating.starting_rating_set_at) {
-    // Baris lama bisa dibuat trigger signup tanpa penanda kategori.
-    // Rating pemain lama TIDAK ditimpa; cukup tandai agar tidak ada
-    // permintaan memilih kategori awal lagi.
+    // Baris lama bisa dibuat trigger signup tanpa penanda level. Bila level
+    // tersedia, jadikan jangkar; selain itu biarkan rating apa adanya.
     writes.push(
       (async () => {
         const { error: ratingError } = await admin
           .from("player_ratings")
-          .update({ starting_rating_set_at: new Date().toISOString() })
+          .update(
+            startingLevel
+              ? {
+                  initial_rating: startingRating,
+                  current_rating: startingRating,
+                  peak_rating: startingRating,
+                  starting_rating_set_at: new Date().toISOString(),
+                }
+              : { starting_rating_set_at: new Date().toISOString() }
+          )
           .eq("user_id", userId)
           .is("starting_rating_set_at", null)
           .eq("matches_played", 0);

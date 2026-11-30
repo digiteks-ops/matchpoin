@@ -15,7 +15,8 @@ import { recordLastSeen } from "@/lib/services/last-seen";
 import { mapSignUpError } from "@/lib/auth/auth-errors-core.mjs";
 import { buildAuthCallbackUrl } from "@/lib/auth/callback-url.mjs";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
-import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
+import { MPR_PLAYER_LEVELS } from "@/lib/rating/mpr-core.mjs";
+import type { SkillLevel } from "@/types/database.types";
 import {
   isReferralCode,
   normalizeReferralCode,
@@ -26,8 +27,8 @@ import {
 } from "@/lib/notifications/whatsapp-core.mjs";
 import { AlertCircle, ArrowLeft, Loader2, CheckCircle2, ShieldCheck } from "lucide-react";
 
-// Tidak ada lagi pilihan self rating saat mendaftar: semua pemain baru
-// mulai dari MPR 1000 dan kategori ditentukan dari hasil pertandingan.
+// Level saat mendaftar menjadi jangkar kalibrasi MPR awal. Kategori tampilan
+// (Pemula/Menengah/Mahir/Elite) tetap ditentukan dari hasil pertandingan.
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -37,8 +38,9 @@ export default function RegisterPage() {
   const [whatsapp, setWhatsapp] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [accountRole, setAccountRole] = useState<"player" | "host">("player");
+  const [accountRole, setAccountRole] = useState<"player" | "host">("player");
   const [referralCode, setReferralCode] = useState("");
+  const [level, setLevel] = useState<SkillLevel>("beginner");
 
   useEffect(() => {
     const ref = new URLSearchParams(window.location.search).get("ref");
@@ -97,6 +99,7 @@ export default function RegisterPage() {
             full_name: fullName.trim(),
             role: accountRole,
             whatsapp_number: normalizedWhatsapp,
+            starting_level: level,
             ...(referralCode ? { referral_code: referralCode } : {}),
           },
         },
@@ -113,7 +116,8 @@ export default function RegisterPage() {
           await ensurePlayerRecords(
             data.user.id,
             data.user.email || email,
-            fullName.trim()
+            fullName.trim(),
+            level
           );
         } catch (e) {
           console.warn("Player sync on register:", e);
@@ -228,7 +232,7 @@ export default function RegisterPage() {
               {/* Daftar akun baru. Pemain yang sudah punya akun memakai
                   halaman Masuk (tautan di bawah), bukan formulir ini. */}
               <OAuthButtons
-                redirectTo="/player"
+                redirectTo="/pilih-kategori"
                 mode="signup"
                 referralCode={referralCode}
               />
@@ -361,20 +365,51 @@ export default function RegisterPage() {
                 />
               </div>
 
-              {/* Tidak ada pilihan self rating: semua pemain baru mulai dari MPR 1000. */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <p className="flex items-center justify-between text-sm font-bold text-slate-900">
-                  Rating awal Anda
-                  <span className="font-semibold text-matchpoin-navy">MPR {MPR_STARTING_RATING}</span>
-                </p>
-                <p className="mt-1 text-[11px] leading-snug text-slate-500">
-                  Semua pemain baru mulai dari MPR {MPR_STARTING_RATING}. Kategori Anda
-                  ditentukan otomatis dari hasil pertandingan, bukan dari pilihan saat
-                  mendaftar.
-                </p>
-                <p className="mt-1 text-[11px] leading-snug text-slate-400">
-                  Dua pertandingan pertama adalah masa kalibrasi sebelum rating menjadi ranking
-                  resmi.
+              {/* Level awal menjadi jangkar kalibrasi; bisa berubah setelah
+                  cukup banyak pertandingan valid. */}
+              <div className="space-y-2">
+                <Label>Level Bermain Saat Ini</Label>
+                <div className="space-y-1.5">
+                  {MPR_PLAYER_LEVELS.map((option) => (
+                    <label
+                      key={option.key}
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
+                        level === option.key
+                          ? "border-matchpoin-navy bg-slate-50 ring-1 ring-matchpoin-navy"
+                          : "border-slate-200 hover:border-slate-300"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="level"
+                        value={option.key}
+                        checked={level === option.key}
+                        onChange={() => setLevel(option.key as SkillLevel)}
+                        className="mt-0.5"
+                        disabled={isLoading}
+                      />
+                      <span className="flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-slate-900">
+                            {option.labelId}{" "}
+                            <span className="font-normal text-slate-400">
+                              ({option.label})
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-xs font-semibold text-matchpoin-navy">
+                            MPR {option.initialRating.toLocaleString("id-ID")}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">
+                          {option.description}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="text-[11px] leading-snug text-slate-500">
+                  Level ini hanya jangkar awal. MPR Anda bergerak berdasarkan performa
+                  game di setiap pertandingan valid.
                 </p>
               </div>
             </CardContent>

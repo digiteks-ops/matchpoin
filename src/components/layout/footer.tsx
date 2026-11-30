@@ -127,7 +127,7 @@ export async function Footer() {
             <Link href="/privacy#hapus-data" className="hover:text-matchpoin-tennis transition-colors">
               Hapus Data
             </Link>
-            <span className="hidden sm:inline text-slate-600">Track Your Rating and Improve.</span>
+            <span className="hidden sm:inline text-slate-600">Pantau Rating, Tingkatkan Permainan.</span>
           </div>
         </div>
       </div>

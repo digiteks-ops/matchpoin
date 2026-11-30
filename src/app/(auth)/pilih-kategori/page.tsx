@@ -6,16 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Logo } from "@/components/layout/logo";
 import { createClient } from "@/lib/supabase/client";
-import { MPR_CALIBRATION_MATCHES, MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
+import { MPR_PLAYER_LEVELS, MPR_RELIABLE_MATCHES } from "@/lib/rating/mpr-core.mjs";
+import type { SkillLevel } from "@/types/database.types";
 import { AlertCircle, Loader2, Sparkles } from "lucide-react";
 
 /**
- * Konfirmasi rating awal untuk pemain yang mendaftar lewat OAuth (Google).
- *
- * Dulu halaman ini meminta pemain memilih Beginner atau Intermediate. Pilihan
- * itu dihapus: semua pemain baru mulai dari MPR 1000 dan kategori ditentukan
- * otomatis dari hasil pertandingan. Halaman ini sekarang hanya menginformasikan
- * rating awal dan melanjutkan ke tujuan — tidak ada pilihan yang perlu dibuat.
+ * Penetapan jangkar MPR awal untuk pemain yang mendaftar lewat OAuth (Google),
+ * di mana formulir registrasi tidak sempat menanyakan level. Pemain memilih
+ * satu level; rating awal mengikuti level tersebut. Bila jangkar sudah
+ * ditetapkan (mis. dari formulir registrasi), halaman hanya menampilkan MPR.
  */
 export default function StartingRatingPage() {
   return (
@@ -38,9 +37,14 @@ function StartingRatingInfo() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = searchParams.get("next") || "/player";
+  const safeNext = next.startsWith("/") ? next : "/player";
 
   const [isChecking, setIsChecking] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [alreadySet, setAlreadySet] = useState(false);
+  const [currentRating, setCurrentRating] = useState<number | null>(null);
+  const [level, setLevel] = useState<SkillLevel>("beginner");
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +60,19 @@ function StartingRatingInfo() {
           router.replace("/login");
           return;
         }
-        if (!cancelled) setIsChecking(false);
+
+        const { data: rating } = await supabase
+          .from("player_ratings")
+          .select("current_rating, matches_played, starting_rating_set_at")
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+        if (cancelled) return;
+        if (rating?.starting_rating_set_at || Number(rating?.matches_played ?? 0) > 0) {
+          setAlreadySet(true);
+          setCurrentRating(Number(rating?.current_rating ?? 0) || null);
+        }
+        setIsChecking(false);
       } catch {
         if (!cancelled) setIsChecking(false);
       }
@@ -69,10 +85,38 @@ function StartingRatingInfo() {
   }, [router]);
 
   const handleContinue = () => {
-    setErrorMessage(null);
-    const safeNext = next.startsWith("/") ? next : "/player";
     router.replace(safeNext);
     router.refresh();
+  };
+
+  const handleSave = async () => {
+    setErrorMessage(null);
+    setIsSaving(true);
+    try {
+      const response = await fetch("/api/profile/starting-level", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ level }),
+      });
+      const result = (await response.json()) as {
+        success?: boolean;
+        message?: string;
+        startingRating?: number;
+      };
+      if (!response.ok || !result.success) {
+        setErrorMessage(result.message || "Gagal menetapkan level awal.");
+        setIsSaving(false);
+        return;
+      }
+      setCurrentRating(result.startingRating ?? null);
+      setAlreadySet(true);
+      setIsSaving(false);
+      router.replace(safeNext);
+      router.refresh();
+    } catch {
+      setErrorMessage("Terjadi kesalahan jaringan. Coba lagi.");
+      setIsSaving(false);
+    }
   };
 
   if (isChecking) {
@@ -94,10 +138,12 @@ function StartingRatingInfo() {
             <Logo showText={false} />
           </div>
           <CardTitle className="text-xl font-bold font-heading text-matchpoin-navy">
-            Akun Anda Siap
+            {alreadySet ? "Akun Anda Siap" : "Pilih Level Bermain Anda"}
           </CardTitle>
           <CardDescription>
-            Tidak ada kategori yang perlu dipilih. Semua pemain baru mulai dari rating yang sama.
+            {alreadySet
+              ? "MPR awal sudah ditetapkan. Kategori dan rating bergerak dari hasil pertandingan."
+              : "Level ini menjadi jangkar kalibrasi MPR awal Anda."}
           </CardDescription>
         </CardHeader>
 
@@ -109,32 +155,83 @@ function StartingRatingInfo() {
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <p className="flex items-center justify-between text-sm font-bold text-slate-900">
-              Rating awal Anda
-              <span className="text-matchpoin-navy">MPR {MPR_STARTING_RATING}</span>
-            </p>
-            <p className="mt-1 text-[11px] leading-snug text-slate-500">
-              Kategori Anda ditentukan otomatis dari rating hasil pertandingan, bukan
-              dari penilaian sendiri.
-            </p>
-          </div>
+          {alreadySet ? (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="flex items-center justify-between text-sm font-bold text-slate-900">
+                MPR saat ini
+                <span className="text-matchpoin-navy">
+                  {currentRating ? `MPR ${currentRating.toLocaleString("id-ID")}` : "—"}
+                </span>
+              </p>
+              <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                Rating dihitung dari persentase game pada pertandingan valid. Semakin
+                banyak pertandingan valid, semakin terpercaya MPR Anda.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                {MPR_PLAYER_LEVELS.map((option) => (
+                  <label
+                    key={option.key}
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
+                      level === option.key
+                        ? "border-matchpoin-navy bg-slate-50 ring-1 ring-matchpoin-navy"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="level"
+                      value={option.key}
+                      checked={level === option.key}
+                      onChange={() => setLevel(option.key as SkillLevel)}
+                      className="mt-0.5"
+                      disabled={isSaving}
+                    />
+                    <span className="flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-slate-900">
+                          {option.labelId}{" "}
+                          <span className="font-normal text-slate-400">({option.label})</span>
+                        </span>
+                        <span className="shrink-0 text-xs font-semibold text-matchpoin-navy">
+                          MPR {option.initialRating.toLocaleString("id-ID")}
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">
+                        {option.description}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
 
-          <p className="text-[11px] text-slate-500">
-            {MPR_CALIBRATION_MATCHES} pertandingan pertama adalah masa kalibrasi. Rating tetap
-            bergerak selama kalibrasi, lalu menjadi ranking resmi setelahnya.
-          </p>
+              <p className="text-[11px] text-slate-500">
+                Status MPR menjadi <strong>Terpercaya</strong> setelah {MPR_RELIABLE_MATCHES}{" "}
+                pertandingan valid. Sebelum itu, rating berstatus Sementara atau Estimasi.
+              </p>
+            </>
+          )}
 
           <Button
             type="button"
             variant="tennis"
             className="w-full text-matchpoin-navy font-bold"
-            onClick={handleContinue}
+            onClick={alreadySet ? handleContinue : handleSave}
+            disabled={isSaving}
           >
-            <span className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4" />
-              Lanjut ke MATCHPOIN
-            </span>
+            {isSaving ? (
+              <span className="flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Menyimpan...
+              </span>
+            ) : (
+              <span className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4" />
+                {alreadySet ? "Lanjut ke MATCHPOIN" : "Simpan & Lanjut"}
+              </span>
+            )}
           </Button>
         </CardContent>
       </Card>

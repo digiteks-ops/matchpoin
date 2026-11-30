@@ -3,39 +3,47 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
+  MPR_ANCHOR_WEIGHTS,
   MPR_CALIBRATION_MATCHES,
-  MPR_POINT_SWING,
+  MPR_DIFF_SCALE,
+  MPR_MAX_RATING,
+  MPR_MIN_RATING,
+  MPR_RELIABLE_MATCHES,
   MPR_STARTING_RATING,
+  MPR_WINDOW_MATCHES,
+  MPR_WINDOW_MONTHS,
   mprCalibrationRemaining,
   mprIsCalibrating,
-  mprRatingStatus,
+  mprReliabilityLabel,
 } from "../../src/lib/rating/mpr-core.mjs";
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
-test("pengguna baru mulai dari MPR 1000", () => {
-  assert.equal(MPR_STARTING_RATING, 1000);
+test("MPR v3 memakai skala 1.000–16.500", () => {
+  assert.equal(MPR_MIN_RATING, 1000);
+  assert.equal(MPR_MAX_RATING, 16500);
+  assert.equal(MPR_DIFF_SCALE, 4000);
+  assert.equal(MPR_STARTING_RATING, 3000);
 });
 
-test("lawan seimbang memberi +40 / -40", () => {
-  assert.equal(MPR_POINT_SWING, 40);
-});
-
-test("kalibrasi selesai setelah 2 pertandingan", () => {
-  assert.equal(MPR_CALIBRATION_MATCHES, 2);
+test("status keandalan dan istilah kalibrasi", () => {
+  assert.equal(MPR_RELIABLE_MATCHES, 3);
+  assert.equal(MPR_CALIBRATION_MATCHES, 3);
   assert.equal(mprIsCalibrating(0), true);
-  assert.equal(mprIsCalibrating(1), true);
-  assert.equal(mprIsCalibrating(2), false);
-  assert.equal(mprIsCalibrating(50), false);
-  assert.equal(mprCalibrationRemaining(0), 2);
-  assert.equal(mprCalibrationRemaining(1), 1);
-  assert.equal(mprCalibrationRemaining(2), 0);
-  assert.equal(mprRatingStatus(0), "kalibrasi");
-  assert.equal(mprRatingStatus(2), "resmi");
-  // Nilai rusak tidak boleh membuat pemain "resmi" tanpa bertanding.
-  assert.equal(mprIsCalibrating(null), true);
-  assert.equal(mprIsCalibrating(Number.NaN), true);
-  assert.equal(mprCalibrationRemaining("1"), 1);
+  assert.equal(mprIsCalibrating(2), true);
+  assert.equal(mprIsCalibrating(3), false);
+  assert.equal(mprCalibrationRemaining(0), 3);
+  assert.equal(mprCalibrationRemaining(2), 1);
+  assert.equal(mprCalibrationRemaining(3), 0);
+  assert.equal(mprReliabilityLabel(0), "Estimasi");
+  assert.equal(mprReliabilityLabel(1), "Sementara");
+  assert.equal(mprReliabilityLabel(3), "Terpercaya");
+});
+
+test("jangkar kalibrasi dan jendela penilaian", () => {
+  assert.deepEqual(MPR_ANCHOR_WEIGHTS, { 1: 0.8, 2: 0.4 });
+  assert.equal(MPR_WINDOW_MATCHES, 30);
+  assert.equal(MPR_WINDOW_MONTHS, 12);
 });
 
 test("/matches menampilkan aktivitas pertandingan untuk semua pemain", async () => {
@@ -53,24 +61,24 @@ test("/matches menampilkan aktivitas pertandingan untuk semua pemain", async () 
   assert.match(service, /\.eq\("status", "confirmed"\)/);
 });
 
-test("kalibrasi memakai 2 pertandingan, bukan 10 seperti kode lama", async () => {
+test("mesin rating tidak lagi memakai Elo/K-factor", async () => {
   const engine = await read("src/lib/rating/rating-engine.ts");
-  assert.match(engine, /provisionalMatchThreshold: MPR_CALIBRATION_MATCHES/);
-  assert.match(engine, /return mprIsCalibrating\(matchesPlayed\)/);
-  assert.doesNotMatch(engine, /<= 10/);
+  assert.match(engine, /evaluateMatchForMpr/);
+  assert.match(engine, /recalculateFromHistory/);
+  assert.doesNotMatch(engine, /MPR_K_FACTOR/);
+  assert.doesNotMatch(engine, /mprKFactor/);
 });
 
-test("kalkulator rating ada di menu simulasi admin", async () => {
+test("kalkulator rating ada di menu simulasi admin dan memakai rumus v3", async () => {
   const client = await read("src/app/admin/simulasi/SimulationClient.tsx");
   const calculator = await read("src/app/admin/simulasi/rating-calculator.tsx");
 
   assert.match(client, /<RatingCalculator/);
   assert.match(client, /import \{ RatingCalculator \} from "\.\/rating-calculator"/);
-  // Kalkulator memakai rumus produksi, bukan rumus terpisah.
-  assert.match(calculator, /calculateMprSingles/);
-  // Menampilkan kedua kemungkinan hasil.
-  assert.match(calculator, /Jika A menang/);
-  assert.match(calculator, /Jika B menang/);
+  // Kalkulator memakai fungsi produksi, bukan rumus terpisah.
+  assert.match(calculator, /calculateMatchRatings/);
+  assert.match(calculator, /MPR laga/);
+  assert.doesNotMatch(calculator, /Modified Elo/);
 });
 
 test("batas 24 peserta turnamen dihapus", async () => {

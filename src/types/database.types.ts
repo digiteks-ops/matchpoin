@@ -10,7 +10,7 @@ export type Gender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
 export type PreferredHand = 'right' | 'left';
 export type BackhandStyle = 'one_handed' | 'two_handed';
 export type PlayFrequency = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'occasional';
-export type SkillLevel = 'beginner' | 'intermediate' | 'advanced' | 'expert';
+export type SkillLevel = 'newbie' | 'beginner' | 'intermediate' | 'advanced' | 'competitive' | 'expert';
 export type ProfileVisibility = 'public' | 'friends_only' | 'private';
 
 export interface Database {
@@ -196,6 +196,8 @@ export interface Database {
           user_id: string;
           current_rating: number;
           peak_rating: number;
+          initial_rating: number;
+          valid_match_count: number;
           matches_played: number;
           wins: number;
           losses: number;
@@ -215,6 +217,8 @@ export interface Database {
           user_id: string;
           current_rating?: number;
           peak_rating?: number;
+          initial_rating?: number;
+          valid_match_count?: number;
           matches_played?: number;
           wins?: number;
           losses?: number;
@@ -234,6 +238,8 @@ export interface Database {
           user_id?: string;
           current_rating?: number;
           peak_rating?: number;
+          initial_rating?: number;
+          valid_match_count?: number;
           matches_played?: number;
           wins?: number;
           losses?: number;
@@ -332,6 +338,7 @@ export interface FullPlayerProfile {
   peakRating: number;
   isProvisional: boolean;
   matchesPlayed: number;
+  validMatchCount?: number;
   wins: number;
   losses: number;
   winRate: number;

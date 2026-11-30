@@ -6,15 +6,22 @@ import {
   SIMULATION_ROUNDS,
   SIMULATION_START_RATING,
 } from "../../src/lib/tournaments/simulation-core.mjs";
+import {
+  MPR_DEFAULT_RATING,
+  MPR_DIFF_SCALE,
+  mprClampRating,
+} from "../../src/lib/rating/mpr-core.mjs";
 
 const players = simulateCategory(24);
 
-test("simulation uses 24 players starting at MPR 1000", () => {
+test("simulation uses 24 players starting at MPR 3000", () => {
   assert.equal(players.length, 24);
-  assert.equal(SIMULATION_START_RATING, 1000);
+  assert.equal(SIMULATION_START_RATING, MPR_DEFAULT_RATING);
+  assert.equal(SIMULATION_START_RATING, 3000);
   for (const player of players) {
-    assert.equal(player.startRating, 1000);
+    assert.equal(player.startRating, 3000);
     assert.equal(player.matchesPlayed, SIMULATION_ROUNDS);
+    assert.equal(player.ratingChange, player.finalRating - 3000);
   }
 });
 
@@ -36,6 +43,49 @@ test("the top 8 by rating qualify and the table is sorted by rating", () => {
   }
 });
 
+test("MPR laga mengikuti persentase game, bukan sekadar menang/kalah", () => {
+  const all = players.flatMap((player) => player.matches);
+  assert.ok(all.length > 0);
+  assert.ok(all.every((match) => match.counted));
+
+  // MPR_laga = MPR lawan sebelum laga + (persentase game - 0.5) x 4000, dijepit.
+  for (const match of all) {
+    const expected = mprClampRating(
+      match.opponentRatingBefore + (match.gamePercentage - 0.5) * MPR_DIFF_SCALE
+    );
+    assert.ok(
+      Math.abs(match.performanceRating - expected) <= 3,
+      `performanceRating ${match.performanceRating} != ${expected}`
+    );
+  }
+
+  const wins = all.filter((match) => match.result === "win");
+  const losses = all.filter((match) => match.result === "loss");
+  assert.ok(wins.length > 0 && losses.length > 0);
+  assert.ok(wins.every((match) => match.gamePercentage > 0.5));
+  assert.ok(losses.every((match) => match.gamePercentage < 0.5));
+});
+
+test("rating berubah dari performa game: menang sempit bisa turun", () => {
+  const wins = players.flatMap((player) =>
+    player.matches
+      .filter((match) => match.result === "win")
+      .map((match) => ({ player, match }))
+  );
+  const losses = players.flatMap((player) =>
+    player.matches
+      .filter((match) => match.result === "loss")
+      .map((match) => ({ player, match }))
+  );
+
+  assert.ok(wins.some(({ match }) => match.delta > 0));
+  assert.ok(losses.some(({ match }) => match.delta < 0));
+  // Di MPR v3, menang tipis atas lawan lebih lemah dan kalah tipis atas lawan
+  // jauh lebih kuat sama-sama bisa menggeser rating ke arah yang tidak terduga.
+  assert.ok(wins.some(({ match }) => match.delta < 0), "narrow win vs weaker player");
+  assert.ok(losses.some(({ match }) => match.delta > 0), "close loss vs stronger player");
+});
+
 test("rating changes depend on opponent strength", () => {
   const wins = players.flatMap((player) =>
     player.matches
@@ -48,13 +98,6 @@ test("rating changes depend on opponent strength", () => {
       .map((match) => ({ player, match }))
   );
 
-  assert.ok(wins.length > 0);
-  assert.ok(wins.some(({ match }) => match.delta > 0));
-  assert.ok(losses.length > 0);
-  assert.ok(losses.some(({ match }) => match.delta < 0));
-  assert.ok(wins.every(({ match }) => match.delta >= 0));
-  assert.ok(losses.every(({ match }) => match.delta <= 0));
-
   const upsetWin = wins.find(({ match }) => match.opponentRatingBefore > match.ratingBefore);
   const expectedWin = wins.find(({ match }) => match.opponentRatingBefore < match.ratingBefore);
   const badLoss = losses.find(({ match }) => match.opponentRatingBefore < match.ratingBefore);
@@ -66,4 +109,11 @@ test("rating changes depend on opponent strength", () => {
   assert.ok(upsetWin.match.expected < 0.5);
   assert.ok(expectedWin.match.expected > 0.5);
   assert.ok(badLoss.match.expected > 0.5);
+});
+
+test("kategori MPR memakai label Bahasa Indonesia", () => {
+  const labels = new Set(players.map((player) => player.category));
+  for (const label of labels) {
+    assert.ok(["Pemula", "Menengah", "Mahir", "Elite"].includes(label), label);
+  }
 });

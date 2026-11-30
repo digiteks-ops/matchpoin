@@ -1,10 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Connection, RowDataPacket } from "mysql2/promise";
 import {
-  calculateDoublesMatchRating,
-  calculateSinglesMatchRating,
-  type PlayerRatingState,
-  type RatingChangeResult,
+  MPR_DEFAULT_RATING,
+  evaluateMatchForMpr,
 } from "@/lib/rating/rating-engine";
 import { recomputeLeagueStandings } from "@/lib/mysql/competition-service";
 import { MatchWorkflowError } from "@/lib/mysql/match-workflow-service";
@@ -510,49 +508,62 @@ async function applyMySqlVerifiedRatings(
     throw new MatchWorkflowError("Peserta pertandingan belum lengkap.");
   }
 
-  const ratingFor = (player: PlayerRow): PlayerRatingState => ({
-    userId: player.user_id,
-    currentRating: Number(player.current_rating ?? 1),
-    matchesPlayed: Number(player.matches_played ?? 0),
-  });
-  const ratingChanges: Array<{
-    change: RatingChangeResult;
-    opponentId: string | null;
-    opponentRating: number;
-    outcome: "win" | "loss";
-    player: PlayerRow;
-  }> = [];
   const winner = result.winner_team === 2 ? 2 : 1;
+  const evaluation = evaluateMatchForMpr({
+    matchType: category,
+    matchDate: new Date().toISOString(),
+    side1: {
+      players: team1.map((player) => ({
+        userId: player.user_id,
+        rating: Number(player.current_rating ?? MPR_DEFAULT_RATING),
+        validMatches: 0,
+      })),
+      games: result.team1_score,
+    },
+    side2: {
+      players: team2.map((player) => ({
+        userId: player.user_id,
+        rating: Number(player.current_rating ?? MPR_DEFAULT_RATING),
+        validMatches: 0,
+      })),
+      games: result.team2_score,
+    },
+    winnerSide: winner,
+    isWalkover: result.is_walkover === true,
+  });
 
-  if (singles) {
-    const player1 = ratingFor(team1[0]);
-    const player2 = ratingFor(team2[0]);
-    const calculated = calculateSinglesMatchRating(player1, player2, winner === 1 ? "A" : "B");
-    ratingChanges.push(
-      { change: calculated.playerA, opponentId: player2.userId, opponentRating: player2.currentRating, outcome: winner === 1 ? "win" : "loss", player: team1[0] },
-      { change: calculated.playerB, opponentId: player1.userId, opponentRating: player1.currentRating, outcome: winner === 2 ? "win" : "loss", player: team2[0] }
-    );
-  } else {
-    const team1States = [ratingFor(team1[0]), ratingFor(team1[1])] as [PlayerRatingState, PlayerRatingState];
-    const team2States = [ratingFor(team2[0]), ratingFor(team2[1])] as [PlayerRatingState, PlayerRatingState];
-    const calculated = calculateDoublesMatchRating(team1States, team2States, winner);
-    calculated.team1Results.forEach((change, index) =>
-      ratingChanges.push({ change, opponentId: null, opponentRating: calculated.team2Avg, outcome: winner === 1 ? "win" : "loss", player: team1[index] })
-    );
-    calculated.team2Results.forEach((change, index) =>
-      ratingChanges.push({ change, opponentId: null, opponentRating: calculated.team1Avg, outcome: winner === 2 ? "win" : "loss", player: team2[index] })
-    );
+  // Skema MySQL legacy masih decimal(4,2) (maks 99.99) dan tidak memiliki kolom
+  // MPR v3. Supabase adalah sumber kebenaran MPR; bila nilai MPR v3 di luar
+  // jangkauan kolom legacy, jangan menulis agar data tidak rusak.
+  const LEGACY_MAX_RATING = 99.99;
+  const rows = evaluation.outcomes.map((outcome) => {
+    const player = [...team1, ...team2].find((item) => item.user_id === outcome.userId);
+    const currentRating = Number(player?.current_rating ?? 1);
+    const newRating =
+      outcome.counted && outcome.performanceRating !== null
+        ? outcome.performanceRating
+        : currentRating;
+    return { outcome, player, currentRating, newRating };
+  });
+
+  if (rows.some((row) => row.newRating > LEGACY_MAX_RATING)) {
+    return {
+      success: true,
+      message:
+        "MPR v3 disimpan di Supabase. Skema MySQL legacy tidak dapat menyimpan skala 1.000–16.500.",
+      isDuplicate: false,
+      results: [],
+    };
   }
 
-  for (const item of ratingChanges) {
-    const currentRating = Number(item.player.current_rating ?? 1);
-    const oldRating = currentRating;
-    const newRating = item.change.newRating;
+  for (const item of rows) {
+    if (!item.player) continue;
     const matchesPlayed = Number(item.player.matches_played ?? 0) + 1;
-    const wins = Number(item.player.wins ?? 0) + (item.outcome === "win" ? 1 : 0);
-    const losses = Number(item.player.losses ?? 0) + (item.outcome === "loss" ? 1 : 0);
+    const wins = Number(item.player.wins ?? 0) + (item.outcome.matchResult === "win" ? 1 : 0);
+    const losses =
+      Number(item.player.losses ?? 0) + (item.outcome.matchResult === "loss" ? 1 : 0);
     const draws = Number(item.player.draws ?? 0);
-    const peak = Math.max(Number(item.player.peak_rating ?? currentRating), newRating);
+    const peak = Math.max(Number(item.player.peak_rating ?? item.currentRating), item.newRating);
     await connection.execute(
       `INSERT INTO rating_history
        (id, user_id, match_id, old_rating, new_rating, change_reason, match_result, opponent_id, opponent_rating)
@@ -561,12 +572,16 @@ async function applyMySqlVerifiedRatings(
         randomUUID(),
         item.player.user_id,
         match.id,
-        oldRating,
-        newRating,
-        item.change.changeReason.slice(0, 50),
-        item.outcome,
-        item.opponentId,
-        item.opponentRating,
+        item.currentRating,
+        item.newRating,
+        (
+          item.outcome.counted
+            ? `MPR laga ${Math.round((item.outcome.gamePercentage ?? 0) * 100)}%`
+            : "Tidak dihitung untuk MPR."
+        ).slice(0, 50),
+        item.outcome.matchResult,
+        item.outcome.userId === team1[0]?.user_id ? team2[0]?.user_id ?? null : team1[0]?.user_id ?? null,
+        item.outcome.opponentRating ?? item.currentRating,
       ]
     );
     await connection.execute(
@@ -575,7 +590,7 @@ async function applyMySqlVerifiedRatings(
            losses = ?, draws = ?, last_match_at = UTC_TIMESTAMP(),
            last_rating_change_at = UTC_TIMESTAMP()
        WHERE user_id = ?`,
-      [newRating, peak, matchesPlayed, wins, losses, draws, item.player.user_id]
+      [item.newRating, peak, matchesPlayed, wins, losses, draws, item.player.user_id]
     );
   }
 
@@ -590,11 +605,11 @@ async function applyMySqlVerifiedRatings(
     success: true,
     message: "MPR berhasil diperbarui dan dicatat dalam histori pertandingan.",
     isDuplicate: false,
-    results: ratingChanges.map((item) => ({
-      userId: item.change.userId,
-      oldRating: item.change.oldRating,
-      newRating: item.change.newRating,
-      delta: item.change.ratingDelta,
+    results: rows.map((item) => ({
+      userId: item.outcome.userId,
+      oldRating: item.currentRating,
+      newRating: item.newRating,
+      delta: item.newRating - item.currentRating,
     })),
   };
 }

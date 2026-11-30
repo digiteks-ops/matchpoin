@@ -88,15 +88,15 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
               className={`px-2.5 py-1 rounded-lg border text-xs font-black font-heading tracking-tight ${getRatingBadgeColor(
                 player.currentRating
               )}`}
-              title="MPR (MatchPoin Rating) — rating setiap pemain terbuka untuk semua pemain"
+              title="MPR – MatchPoin Rating"
             >
-              {Math.round(player.currentRating)}
+              {player.currentRating.toLocaleString("id-ID")}
               {player.isProvisional && (
                 <span
                   className="ml-1 text-[9px] font-normal text-amber-700"
-                  title="Masih kalibrasi: 2 pertandingan pertama"
+                  title="MPR Sementara: kurang dari 3 pertandingan valid"
                 >
-                  (K)
+                  (S)
                 </span>
               )}
             </div>

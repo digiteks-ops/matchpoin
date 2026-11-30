@@ -21,6 +21,7 @@ export interface SupabasePublicPlayer {
   peakRating: number | null;
   isProvisional: boolean;
   matchesPlayed: number | null;
+  validMatchCount: number | null;
   wins: number | null;
   losses: number | null;
   winRate: number;

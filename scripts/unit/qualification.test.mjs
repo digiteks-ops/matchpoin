@@ -142,12 +142,12 @@ test("ganda hanya dihitung bila kedua pemain berada di entry yang sama", () => {
 
 test("kelas kualifikasi memakai tiga filter; expert masuk advanced", () => {
   assert.equal(qualificationClassOfRating(null), "beginner");
-  assert.equal(qualificationClassOfRating(1099), "beginner");
-  assert.equal(qualificationClassOfRating(1100), "intermediate");
-  assert.equal(qualificationClassOfRating(1599), "intermediate");
-  assert.equal(qualificationClassOfRating(1600), "advanced");
+  assert.equal(qualificationClassOfRating(3999), "beginner");
+  assert.equal(qualificationClassOfRating(4000), "intermediate");
+  assert.equal(qualificationClassOfRating(7999), "intermediate");
+  assert.equal(qualificationClassOfRating(8000), "advanced");
   // Expert digabung ke Advanced supaya filter hanya tiga pilihan.
-  assert.equal(qualificationClassOfRating(2500), "advanced");
+  assert.equal(qualificationClassOfRating(14000), "advanced");
 });
 
 test("slot Main Event: 8 besar Beginner + 8 besar Intermediate per kategori", () => {
@@ -158,10 +158,10 @@ test("slot Main Event: 8 besar Beginner + 8 besar Intermediate per kategori", ()
     })),
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
       entryId: `i${n}`,
-      rating: 1100,
+      rating: 4000,
     })),
-    { entryId: "a1", rating: 1700 },
-    { entryId: "a2", rating: 2100 },
+    { entryId: "a1", rating: 9000 },
+    { entryId: "a2", rating: 14500 },
   ];
 
   const qualified = selectQualificationSlots(rows);
@@ -185,7 +185,7 @@ test("slot bisa dibatasi dan baris rusak tidak membuat crash", () => {
     { entryId: "b1", rating: 1000 },
     { entryId: "b2", rating: 1000 },
     { entryId: "b3", rating: 1000 },
-    { entryId: "i1", rating: 1200 },
+    { entryId: "i1", rating: 4000 },
     null,
     { entryId: "", rating: 1000 },
   ];

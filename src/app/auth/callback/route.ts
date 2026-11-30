@@ -78,8 +78,8 @@ export async function GET(request: Request) {
     const fullName =
       (data.user.user_metadata?.full_name as string | undefined) ||
       (data.user.user_metadata?.name as string | undefined);
-    // Tidak ada kategori awal yang perlu dipilih: semua pemain baru mulai
-    // dari MPR 1000 dan kategori ditentukan dari hasil pertandingan.
+    // Level awal (bila dipilih saat mendaftar) menjadi jangkar MPR; tanpa
+    // level, rating default 3000 dan halaman /pilih-kategori menetapkannya.
     await ensurePlayerRecordsServer(data.user.id, data.user.email, fullName);
   } catch (err) {
     console.error("OAuth player sync error:", err);

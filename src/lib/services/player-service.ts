@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { assertValidImageFile, compressImage } from "@/lib/utils/image";
-import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
+import { mprInitialRating } from "@/lib/rating/mpr-core.mjs";
 import { normalizeWhatsappNumber } from "@/lib/notifications/whatsapp-core.mjs";
 import type { DbUser, PlayerProfile, PlayerRating, SkillLevel } from "@/types/database.types";
 
@@ -109,7 +109,7 @@ export async function ensurePlayerRecordsWithClient(
       preferred_hand: "right",
       backhand: "two_handed",
       play_frequency: "weekly",
-      self_assessed_level: "beginner",
+      self_assessed_level: startingLevel ?? null,
       completion_score: 40,
     });
     if (profileError) {
@@ -123,32 +123,41 @@ export async function ensurePlayerRecordsWithClient(
     .eq("user_id", userId)
     .maybeSingle();
 
-  // Rating awal selalu 1000 untuk semua pemain baru. Kategori tidak lagi
-  // dipilih saat mendaftar, jadi startingLevel tidak memengaruhi rating.
-  const startingRating = MPR_STARTING_RATING;
+  // Level saat mendaftar adalah jangkar kalibrasi MPR. Tanpa level (mis. OAuth),
+  // rating awal default 3000 dan halaman pilih-kategori masih bisa menetapkannya.
+  const startingRating = mprInitialRating(startingLevel);
 
   if (!existingRating) {
     const { error: ratingError } = await supabase.from("player_ratings").insert({
       user_id: userId,
       current_rating: startingRating,
       peak_rating: startingRating,
+      initial_rating: startingRating,
       matches_played: 0,
       wins: 0,
       losses: 0,
       draws: 0,
-      // Ditandai sudah ditetapkan supaya tidak ada permintaan memilih
-      // kategori awal di alur mana pun.
-      starting_rating_set_at: new Date().toISOString(),
+      valid_match_count: 0,
+      starting_rating_set_at: startingLevel ? new Date().toISOString() : null,
     });
     if (ratingError) {
       throw new Error(`Gagal menyiapkan rating pemain: ${ratingError.message}`);
     }
   } else if (existingRating.matches_played === 0 && !existingRating.starting_rating_set_at) {
-    // Baris lama dibuat sebelum kategori dihapus: tandai saja, jangan
-    // menimpa rating pemain yang sudah ada.
+    // Baris lama dibuat sebelum level dipilih: jangan menimpa rating pemain
+    // yang sudah ada, cukup catat jangkar bila level tersedia.
     const { error: ratingError } = await supabase
       .from("player_ratings")
-      .update({ starting_rating_set_at: new Date().toISOString() })
+      .update(
+        startingLevel
+          ? {
+              initial_rating: startingRating,
+              current_rating: startingRating,
+              peak_rating: startingRating,
+              starting_rating_set_at: new Date().toISOString(),
+            }
+          : { starting_rating_set_at: new Date().toISOString() }
+      )
       .eq("user_id", userId)
       .is("starting_rating_set_at", null)
       .eq("matches_played", 0);

@@ -3,15 +3,20 @@ import { getCurrentUser } from "@/lib/auth/supabase-session";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/errors";
-import { mprStartingRating } from "@/lib/rating/mpr-core.mjs";
+import { mprInitialRating } from "@/lib/rating/mpr-core.mjs";
 
 export const dynamic = "force-dynamic";
 
-// Self rating saat mendaftar hanya dua pilihan (lihat formulir registrasi).
-// Kategori tidak lagi menentukan rating: semua pemain baru mulai dari MPR 1000.
-// advanced & expert tetap dikenali agar akun lama tidak rusak, tapi tidak
-// ditawarkan lagi di UI.
-const LEVELS = ["beginner", "intermediate", "advanced", "expert"] as const;
+// Level saat mendaftar (termasuk level baru MPR v3). `expert` dipertahankan
+// agar akun lama tetap valid.
+const LEVELS = [
+  "newbie",
+  "beginner",
+  "intermediate",
+  "advanced",
+  "competitive",
+  "expert",
+] as const;
 type Level = (typeof LEVELS)[number];
 
 function parseLevel(value: unknown): Level | null {
@@ -21,10 +26,9 @@ function parseLevel(value: unknown): Level | null {
 }
 
 /**
- * Picks the starting MPR category exactly once. The database trigger enforces
- * the "once" rule (player_ratings.starting_rating_set_at); the rating itself is
- * always 1000, so this route only records the chosen category for the OAuth
- * path (where the registration form never ran).
+ * Menetapkan jangkar MPR awal tepat satu kali. Nilai rating berasal dari level
+ * yang dipilih (Newbie 1500 … Competitive 5500, default 3000). Trigger database
+ * menjaga aturan "sekali" lewat player_ratings.starting_rating_set_at.
  */
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -79,7 +83,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const startingRating = mprStartingRating(level);
+  const startingRating = mprInitialRating(level);
   const admin = createAdminClient();
   const writer = admin ?? supabase;
 
@@ -102,6 +106,7 @@ export async function POST(request: Request) {
     .update({
       current_rating: startingRating,
       peak_rating: startingRating,
+      initial_rating: startingRating,
       starting_rating_set_at: new Date().toISOString(),
     })
     .eq("user_id", user.id)

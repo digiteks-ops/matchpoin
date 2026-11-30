@@ -28,10 +28,10 @@ test("skala UTR/DTR desimal tidak lagi dikonversi", () => {
   assert.match(migration, /peak_rating <= 10/);
 });
 
-test("tagline mengutamakan Track Your Rating and Improve", () => {
-  assert.match(landing, /Track Your Rating and Improve\./);
-  assert.doesNotMatch(landing, /Find Your Match\. Play Your Best\./);
-  assert.match(layout, /Track Your Rating and Improve/);
-  assert.match(layout, /track your rating/);
-  assert.match(footer, /Track Your Rating and Improve\./);
+test("tagline berbahasa Indonesia dan memakai skala MPR v3", () => {
+  assert.match(landing, /Pantau Rating, Tingkatkan Permainan\./);
+  assert.doesNotMatch(landing, /Track Your Rating/);
+  assert.match(layout, /MPR – MatchPoin Rating/);
+  assert.match(layout, /1\.000–16\.500/);
+  assert.match(footer, /Pantau Rating, Tingkatkan Permainan\./);
 });

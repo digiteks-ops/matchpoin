@@ -27,7 +27,8 @@ import type { User } from "@supabase/supabase-js";
 import {
   MPR_STARTING_RATING,
   mprCategoryLabel,
-  mprIsCalibrating,
+  mprReliabilityDescription,
+  mprReliabilityLabel,
 } from "@/lib/rating/mpr-core.mjs";
 
 interface PublicPlayerProfile {
@@ -45,7 +46,9 @@ interface PublicPlayerProfile {
 
 interface PublicPlayerRating {
   current_rating: number | null;
+  peak_rating?: number | null;
   matches_played: number | null;
+  valid_match_count?: number | null;
   wins: number | null;
   losses: number | null;
 }
@@ -88,7 +91,9 @@ export default function PublicPlayerProfilePage() {
           });
           setRating({
             current_rating: publicPlayer.currentRating,
+            peak_rating: publicPlayer.peakRating,
             matches_played: publicPlayer.matchesPlayed,
+            valid_match_count: publicPlayer.validMatchCount,
             wins: publicPlayer.wins,
             losses: publicPlayer.losses,
           });
@@ -136,7 +141,7 @@ export default function PublicPlayerProfilePage() {
 
         const { data: ratingData, error: ratingError } = await supabase
           .from("player_ratings")
-          .select("current_rating,matches_played,wins,losses")
+          .select("current_rating,peak_rating,matches_played,valid_match_count,wins,losses")
           .eq("user_id", playerId)
           .maybeSingle();
         if (ratingError) throw ratingError;
@@ -195,6 +200,7 @@ export default function PublicPlayerProfilePage() {
   }
 
   const currentRating = Number(rating?.current_rating ?? MPR_STARTING_RATING);
+  const validMatches = Number(rating?.valid_match_count ?? 0);
   const isSelf = currentUser?.id === playerId;
   const displayName = profile.display_name || "Pemain MATCHPOIN";
 
@@ -274,11 +280,11 @@ export default function PublicPlayerProfilePage() {
             <Card className="border-slate-200">
                 <CardHeader className="pb-2">
                   <CardDescription className="text-xs uppercase font-bold text-slate-500">
-                    MPR Rating
+                    MPR – MatchPoin Rating
                   </CardDescription>
                   <div className="flex items-baseline justify-between mt-1">
                     <div className="text-4xl font-extrabold font-heading text-matchpoin-navy">
-                      {Math.round(currentRating)}
+                      {currentRating.toLocaleString("id-ID")}
                     </div>
                     <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-800 border-emerald-300 font-bold">
                       {mprCategoryLabel(currentRating)}
@@ -287,14 +293,23 @@ export default function PublicPlayerProfilePage() {
                 </CardHeader>
                 <CardContent className="space-y-3 pt-3">
                   <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">
-                    <span>Status Rating:</span>
-                    <span className="font-semibold text-slate-800">
-                      {mprIsCalibrating(rating?.matches_played) ? "Kalibrasi" : "Resmi"}
+                    <span>Keandalan MPR:</span>
+                    <span
+                      className="font-semibold text-slate-800"
+                      title={mprReliabilityDescription(validMatches)}
+                    >
+                      {mprReliabilityLabel(validMatches)}
                     </span>
                   </div>
                   <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">
-                    <span>Pertandingan:</span>
-                    <span className="font-bold text-slate-800">{rating?.matches_played ?? 0}</span>
+                    <span>Laga valid:</span>
+                    <span className="font-bold text-slate-800">{validMatches}</span>
+                  </div>
+                  <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">
+                    <span>Puncak MPR:</span>
+                    <span className="font-bold text-slate-800">
+                      {Number(rating?.peak_rating ?? currentRating).toLocaleString("id-ID")}
+                    </span>
                   </div>
                   <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">
                     <span>Menang:</span>

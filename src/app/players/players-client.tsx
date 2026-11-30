@@ -48,6 +48,7 @@ function normalizeSort(value: string | null): PlayerSort {
 
 function mapPublicPlayer(player: SupabasePublicPlayer): FullPlayerProfile {
   const matchesPlayed = player.matchesPlayed ?? 0;
+  const validMatchCount = player.validMatchCount ?? 0;
   const wins = player.wins ?? 0;
   const losses = player.losses ?? 0;
   return {
@@ -64,14 +65,15 @@ function mapPublicPlayer(player: SupabasePublicPlayer): FullPlayerProfile {
     preferredHand: player.preferredHand,
     backhand: player.backhand,
     playFrequency: player.playFrequency ?? "weekly",
-    selfAssessedLevel: player.selfAssessedLevel ?? "beginner",
+    selfAssessedLevel: (player.selfAssessedLevel ?? "beginner") as FullPlayerProfile["selfAssessedLevel"],
     playingSince: player.playingSince,
     preferredCategories: player.preferredCategories,
     preferredTimes: player.preferredTimes,
     currentRating: player.currentRating ?? MPR_STARTING_RATING,
     peakRating: player.peakRating ?? player.currentRating ?? MPR_STARTING_RATING,
-    isProvisional: mprIsCalibrating(matchesPlayed),
+    isProvisional: mprIsCalibrating(validMatchCount),
     matchesPlayed,
+    validMatchCount,
     wins,
     losses,
     winRate: matchesPlayed > 0 ? Math.round((wins / matchesPlayed) * 100) : 0,
@@ -447,7 +449,7 @@ export default function PlayersDirectoryClient() {
               className="h-10 w-full md:w-40 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
               aria-label="Filter level"
             >
-              {/* Beginner 0–1099, Intermediate 1100–1599, Advanced 1600–1999, Expert 2000+ */}
+              {/* Pemula 1.000–3.999, Menengah 4.000–7.999, Mahir 8.000–13.999, Elite 14.000+ */}
               {RATING_TIER_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}

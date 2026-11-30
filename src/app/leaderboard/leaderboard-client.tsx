@@ -33,6 +33,7 @@ interface LeaderboardRow {
   rating: number;
   peakRating: number;
   matchesPlayed: number;
+  validMatchCount: number;
   wins: number;
   losses: number;
   winRate: number;
@@ -72,6 +73,7 @@ interface LeaderboardResponse {
 
 function leaderboardRow(player: SupabasePublicPlayer): LeaderboardRow {
   const matchesPlayed = player.matchesPlayed ?? 0;
+  const validMatchCount = player.validMatchCount ?? 0;
   const wins = player.wins ?? 0;
   return {
     userId: player.userId,
@@ -79,14 +81,15 @@ function leaderboardRow(player: SupabasePublicPlayer): LeaderboardRow {
     rating: player.currentRating ?? MPR_STARTING_RATING,
     peakRating: player.peakRating ?? player.currentRating ?? MPR_STARTING_RATING,
     matchesPlayed,
+    validMatchCount,
     wins,
     losses: player.losses ?? 0,
     winRate: matchesPlayed > 0 ? Math.round((wins / matchesPlayed) * 100) : 0,
     province: player.province || "",
     cityName: player.cityName || "Makassar",
     cityId: player.cityId,
-    // Kalibrasi = 2 pertandingan pertama; sesudahnya rating jadi ranking resmi.
-    isProvisional: mprIsCalibrating(matchesPlayed),
+    // Status Sementara sampai 3 pertandingan valid (lihat mpr-core).
+    isProvisional: mprIsCalibrating(validMatchCount),
     selfAssessedLevel: player.selfAssessedLevel,
   };
 }
@@ -328,10 +331,10 @@ export default function LeaderboardClient() {
               Peringkat berdasarkan MPR (MatchPoin Rating) dari pertandingan yang telah dikonfirmasi.
             </p>
             <p className="text-[11px] text-slate-500 max-w-xl leading-relaxed">
-              Rating MPR setiap pemain terpublish: semua pemain yang sudah mendaftar langsung
-              tampil di sini, termasuk yang belum pernah bertanding (MPR awal 1000). Dua
-              pertandingan pertama adalah <strong>kalibrasi</strong>; sesudahnya rating menjadi
-              ranking resmi.
+              MPR setiap pemain terpublish, termasuk pemain yang belum pernah bertanding
+              (MPR awal sesuai level, default 3.000). Status <strong>Estimasi</strong> berarti
+              belum ada laga valid, <strong>Sementara</strong> setelah 1–2 laga valid, dan{" "}
+              <strong>Terpercaya</strong> setelah 3 laga valid.
             </p>
           </div>
           <div className="flex gap-2">
@@ -559,7 +562,7 @@ export default function LeaderboardClient() {
                               </Link>
                               <span className="block truncate text-[10px] text-slate-400">
                                 {p.wins}W {p.losses}L
-                                {p.isProvisional ? " · Kalibrasi" : ""}
+                                {p.isProvisional ? " · Sementara" : ""}
                               </span>
                             </div>
                           </div>
