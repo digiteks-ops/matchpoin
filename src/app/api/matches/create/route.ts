@@ -41,6 +41,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: 'Permintaan tidak valid.' }, { status: 400 });
   }
 
+  // Phase 2: pertandingan hanya dibuat host komunitas (admin ke atas juga
+  // boleh). Pengecualian: tantangan pribadi ke satu pemain tertentu — pemain
+  // tetap boleh menantang lawan dari halaman profil, tetapi tidak dapat membuka
+  // slot pertandingan baru. Pemain lain bergabung lewat pengajuan slot.
+  const isPersonalChallenge = payload.inviteOpponent === true;
+  if (!hasRole(roles, 'host') && !isPersonalChallenge) {
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          'Hanya host komunitas yang dapat membuat pertandingan. Anda dapat mengajukan slot pada pertandingan terbuka.',
+      },
+      { status: 403 }
+    );
+  }
+
   const hasCourt = Boolean(payload.courtId || (payload.courtName && payload.courtName.trim()));
   if (
     !payload.title ||

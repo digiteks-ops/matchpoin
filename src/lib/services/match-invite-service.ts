@@ -21,6 +21,7 @@ import {
 import { getWhatsappProviderKind } from "@/lib/notifications/whatsapp-sender";
 import { createNotification } from "@/lib/notifications/notification-service";
 import { requestJoinOpenMatch } from "@/lib/services/match-service";
+import { matchesGender } from "@/lib/matches/host-match-core.mjs";
 
 /**
  * Undangan pemain berdasarkan rating target (target +/- 100).
@@ -247,12 +248,45 @@ export async function previewInvitations(input: {
   creatorId: string;
   targetRating: unknown;
   communityOnly?: boolean;
+  /**
+   * Phase 2 "Carikan Lawan": pakai rentang MPR pertandingan (min–max) alih-alih
+   * target ± 100. Bila diisi, targetRating diabaikan untuk pencarian kandidat.
+   */
+  minRating?: number | null;
+  maxRating?: number | null;
+  gender?: string | null;
 }): Promise<InvitePreview> {
   const match = await assertCreator(input.matchId, input.creatorId);
-  const target = clampTarget(input.targetRating);
-  const minRating = Math.max(MPR_MIN, target - INVITE_RATING_RANGE);
-  const maxRating = target + INVITE_RATING_RANGE;
+  const rangeMin =
+    input.minRating === null || input.minRating === undefined
+      ? null
+      : Math.round(Number(input.minRating));
+  const rangeMax =
+    input.maxRating === null || input.maxRating === undefined
+      ? null
+      : Math.round(Number(input.maxRating));
+  const usesRange =
+    (rangeMin !== null && Number.isFinite(rangeMin)) ||
+    (rangeMax !== null && Number.isFinite(rangeMax));
+
+  const target = usesRange
+    ? Math.round(((rangeMin ?? MPR_MIN) + (rangeMax ?? MPR_MAX)) / 2)
+    : clampTarget(input.targetRating);
+  const minRating = usesRange
+    ? Math.max(MPR_MIN, Number.isFinite(rangeMin) ? (rangeMin as number) : MPR_MIN)
+    : Math.max(MPR_MIN, target - INVITE_RATING_RANGE);
+  const maxRating = usesRange
+    ? Math.min(MPR_MAX, Number.isFinite(rangeMax) ? (rangeMax as number) : MPR_MAX)
+    : target + INVITE_RATING_RANGE;
   const communityOnly = Boolean(input.communityOnly);
+  const genderFilter =
+    typeof input.gender === "string" && ["male", "female"].includes(input.gender)
+      ? input.gender
+      : null;
+
+  if (minRating > maxRating) {
+    throw new Error("Rentang MPR pertandingan tidak valid.");
+  }
 
   if (communityOnly && !match.community_id) {
     throw new Error("Pertandingan ini tidak terhubung ke komunitas.");
@@ -268,7 +302,7 @@ export async function previewInvitations(input: {
 
   const { data, error } = await admin()
     .from("public_players")
-    .select("user_id, display_name, full_name, current_rating")
+    .select("user_id, display_name, full_name, gender, current_rating")
     .gte("current_rating", minRating)
     .lte("current_rating", maxRating)
     .order("current_rating", { ascending: true })
@@ -280,6 +314,7 @@ export async function previewInvitations(input: {
     user_id: string;
     display_name: string | null;
     full_name: string | null;
+    gender: string | null;
     current_rating: number | string | null;
   }>).filter((row) => row.current_rating !== null);
 
@@ -302,6 +337,8 @@ export async function previewInvitations(input: {
       continue;
     }
     if (communityMembers && !communityMembers.has(userId)) continue;
+    // "Carikan Lawan" menghormati batas gender pertandingan.
+    if (genderFilter && !matchesGender(genderFilter, row.gender)) continue;
     eligible.push({
       userId,
       displayName: row.display_name || row.full_name || "Pemain MATCHPOIN",
@@ -400,6 +437,9 @@ export async function sendMatchInvitations(input: {
   targetRating: unknown;
   selectedUserIds: string[];
   communityOnly?: boolean;
+  minRating?: number | null;
+  maxRating?: number | null;
+  gender?: string | null;
 }): Promise<SendInvitationsResult> {
   const match = await assertCreator(input.matchId, input.creatorId);
   if (match.status !== "open") {
@@ -411,6 +451,9 @@ export async function sendMatchInvitations(input: {
     creatorId: input.creatorId,
     targetRating: input.targetRating,
     communityOnly: input.communityOnly,
+    minRating: input.minRating,
+    maxRating: input.maxRating,
+    gender: input.gender,
   });
 
   const selected = new Set(

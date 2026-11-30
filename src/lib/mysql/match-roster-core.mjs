@@ -97,6 +97,38 @@ export function buildExplicitTeamRoster(input) {
   };
 }
 
+/**
+ * Roster untuk pertandingan yang dibuat host tanpa ikut bermain
+ * (`host_role = 'host_only'`). Host hanya mengelola, sehingga seluruh slot
+ * pemain terbuka dan diisi lewat permohonan/undangan.
+ */
+export function buildHostOnlyRoster(input) {
+  const category = input?.category;
+  if (!VALID_CATEGORIES.has(category)) {
+    throw new MatchRosterError("Kategori pertandingan tidak valid.");
+  }
+
+  const matchType = input?.matchType ?? "open";
+  if (matchType !== "open") {
+    throw new MatchRosterError(
+      "Pertandingan tanpa host bermain harus terbuka agar pemain lain dapat mengisi slot."
+    );
+  }
+
+  const logicalPlayers = logicalRosterSize(category);
+  return {
+    category,
+    matchType,
+    isPrivate: false,
+    // matches.max_players punya batas bawah 2, termasuk untuk sesi coaching.
+    maxPlayers: Math.max(2, logicalPlayers),
+    currentPlayers: 0,
+    status: "open",
+    participants: [],
+    playerIdsToVerify: [],
+  };
+}
+
 export function buildMatchRoster(input) {
   const category = input?.category;
   if (!VALID_CATEGORIES.has(category)) {

@@ -50,3 +50,11 @@ export interface ExplicitTeamRosterInput {
 }
 
 export function buildExplicitTeamRoster(input: ExplicitTeamRosterInput): MatchRoster;
+
+export interface HostOnlyRosterInput {
+  category: MatchCategory | string;
+  matchType?: MatchType | string | null;
+}
+
+/** Roster untuk pertandingan "host hanya mengelola" (tanpa baris host). */
+export function buildHostOnlyRoster(input: HostOnlyRosterInput): MatchRoster;

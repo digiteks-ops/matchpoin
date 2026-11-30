@@ -17,6 +17,7 @@ import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import { PlayerName } from "@/components/players/player-name";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import type { OpenMatchDetail } from "@/lib/services/match-service";
+import { HOST_ROLE_LABELS, MATCH_GENDER_LABELS } from "@/lib/matches/constants";
 import type { MatchRatingChangeRow, MatchResultView } from "@/lib/services/rating-service";
 import { addMinutesToTime, formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { normalizeImageUrl } from "@/lib/utils/image";
@@ -484,6 +485,18 @@ export function MatchDetailClient({
                 <div>
                   <h1 className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900">{match.title}</h1>
                   <p className="text-sm text-slate-500 mt-1">{match.categoryLabel}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {match.gender && match.gender !== "any" && (
+                      <Badge variant="outline" className="text-[10px]">
+                        {MATCH_GENDER_LABELS[match.gender]}
+                      </Badge>
+                    )}
+                    {match.hostRole === "host_only" && (
+                      <Badge variant="secondary" className="text-[10px]">
+                        {HOST_ROLE_LABELS.host_only}
+                      </Badge>
+                    )}
+                  </div>
                   {viewer.isAdmin && (
                     <a
                       href={`/admin/matches/${match.id}/result`}

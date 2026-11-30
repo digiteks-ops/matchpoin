@@ -4,7 +4,9 @@ import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { hasRole } from "@/lib/auth/roles";
 import { CreateMatchForm, type CityOption } from "@/components/matches/create-match-form";
 import { VALID_CATEGORIES, type MatchCategory } from "@/lib/matches/constants";
-import { ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowLeft, ShieldAlert, Users } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -50,12 +52,63 @@ export default async function NewMatchPage({
   }));
 
   let isAdmin = false;
+  let canCreate = false;
   if (user?.id) {
     try {
-      isAdmin = hasRole(await getUserRoles(user.id), "admin");
+      const roles = await getUserRoles(user.id);
+      isAdmin = hasRole(roles, "admin");
+      canCreate = hasRole(roles, "host");
     } catch {
       isAdmin = false;
+      canCreate = false;
     }
+  }
+
+  // Phase 2: pembuatan pertandingan terbuka hanya untuk host komunitas. Pemain
+  // biasa tetap boleh memakai halaman ini untuk menantang satu pemain tertentu
+  // (tautan "Undang Bertanding" dari profil/leaderboard membawa `?invite=`).
+  if (!canCreate && !inviteUserId) {
+    return (
+      <div className="flex-1 bg-slate-50 py-8 md:py-12">
+        <div className="container mx-auto max-w-3xl space-y-6 px-4 sm:px-6">
+          <Link
+            href="/matches"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-matchpoin-navy"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Kembali ke Pertandingan
+          </Link>
+
+          <Card className="border-slate-200">
+            <CardHeader className="pb-3">
+              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100">
+                <ShieldAlert className="h-4 w-4 text-slate-600" />
+              </div>
+              <CardTitle className="text-lg">Hanya Host yang Dapat Membuat Pertandingan</CardTitle>
+              <CardDescription className="text-xs leading-relaxed">
+                Pertandingan terbuka kini dibuat host komunitas. Sebagai pemain, Anda dapat
+                mengajukan slot pada pertandingan terbuka, menerima undangan host, menantang satu
+                pemain dari halaman profilnya, atau mengajukan diri menjadi host.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2 sm:flex-row">
+              <Button asChild variant="tennis" size="sm" className="gap-1.5 font-bold text-matchpoin-navy">
+                <Link href="/matches">
+                  <Users className="h-3.5 w-3.5" />
+                  Cari Pertandingan Terbuka
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm" className="gap-1.5">
+                <Link href="/jadi-host">
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  Ajukan Menjadi Host
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
   }
 
   return (

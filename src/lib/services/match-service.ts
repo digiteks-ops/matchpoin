@@ -13,12 +13,19 @@ import {
 } from "@/lib/utils";
 import {
   buildExplicitTeamRoster,
+  buildHostOnlyRoster,
   buildMatchRoster,
   MatchRosterError,
 } from "@/lib/mysql/match-roster-core.mjs";
 import {
+  buildMatchDates,
+  validateHostMatchOptions,
+  type HostMatchOptions,
+} from "@/lib/matches/host-match-core.mjs";
+import {
   MATCH_CATEGORY_LABELS,
   VALID_CATEGORIES,
+  categoryForHostMatch,
   logicalMaxPlayers,
   maxParticipantRows,
   type CreateOpenMatchInput,
@@ -227,6 +234,24 @@ function normalizeCategory(category: string): MatchCategory {
 
 function normalizeStatus(status: string | null | undefined): MatchStatus {
   return VALID_STATUSES.includes(status as MatchStatus) ? (status as MatchStatus) : "open";
+}
+
+/**
+ * Kapasitas pemain inti sebuah pertandingan.
+ *
+ * Pertandingan Phase 2 menyimpan `match_kind` (single/double/coaching) di
+ * kolomnya sendiri, sedangkan data lama hanya punya `metadata.category`.
+ * Sesi coaching hanya memuat 1 pemain.
+ */
+function logicalPlayerCap(
+  meta: MatchMetadata,
+  category: MatchCategory,
+  matchKind?: string | null
+): number {
+  const kind = matchKind ?? (typeof meta.match_kind === "string" ? meta.match_kind : null);
+  if (kind === "coaching") return 1;
+  if (kind === "double") return 4;
+  return logicalMaxPlayers(category);
 }
 
 interface RosterParticipant {
@@ -563,6 +588,40 @@ export async function createOpenMatch(
   const communityId = await resolveMatchCommunityId(supabase, userId, input.communityId);
   const ratingRange = normalizeRatingRange(input.minRating, input.maxRating);
   const inviteOpponent = input.inviteOpponent === true;
+
+  // Phase 2: pilihan host (jenis, gender, peran host, "Carikan Lawan").
+  // Divalidasi di modul murni supaya aturannya bisa diuji tanpa database.
+  // Form lama tidak mengirim `matchKind`, jadi jenisnya diturunkan dari kategori
+  // agar perilaku form yang sudah ada tidak berubah.
+  let hostOptions: HostMatchOptions;
+  try {
+    hostOptions = validateHostMatchOptions({
+      matchKind:
+        input.matchKind ?? (input.category.includes("doubles") ? "double" : "single"),
+      gender: input.gender,
+      hostRole: input.hostRole,
+      minRating: input.minRating,
+      maxRating: input.maxRating,
+      openSlots: input.openSlots,
+      isPrivate: input.matchType === "private",
+      matchFinder: input.matchFinder,
+      repeat: input.repeat,
+    });
+  } catch (error) {
+    throw new Error(
+      error instanceof Error ? error.message : "Pilihan pertandingan tidak valid."
+    );
+  }
+  // Privasi berasal dari input asli (bukan `isPrivate` pada modul aturan, yang
+  // hanya menyalin matchType) agar pertandingan privat tidak tampil di daftar
+  // terbuka.
+  const isPrivateMatch =
+    input.isPrivate === true || (input.isPrivate === undefined && input.matchType === "private");
+  const hostRole = hostOptions.hostRole;
+  const matchKind = hostOptions.matchKind;
+  if (inviteOpponent && hostRole === "host_only") {
+    throw new Error("Tantangan pribadi mengharuskan host ikut bermain.");
+  }
   if (inviteOpponent && tournamentId) {
     throw new Error("Tantangan tidak dapat dibuat di dalam turnamen.");
   }
@@ -580,6 +639,12 @@ export async function createOpenMatch(
         category: input.category,
         team1UserIds: explicitTeam1,
         team2UserIds: explicitTeam2,
+      }) as BuiltRoster;
+    } else if (hostRole === "host_only") {
+      // Host hanya mengelola: seluruh slot pemain terbuka dan diisi pemain lain.
+      roster = buildHostOnlyRoster({
+        category: input.category,
+        matchType: "open",
       }) as BuiltRoster;
     } else {
       const isDoublesCategory = input.category.includes("doubles");
@@ -606,11 +671,9 @@ export async function createOpenMatch(
   const remainingSlots = Math.max(0, roster.maxPlayers - roster.currentPlayers);
   let openSlots: number | null = null;
   if (matchType === "open" && remainingSlots > 0) {
-    const requestedSlots = Number(input.openSlots);
-    openSlots =
-      Number.isFinite(requestedSlots) && requestedSlots >= 1
-        ? Math.min(Math.floor(requestedSlots), remainingSlots)
-        : remainingSlots;
+    // Slot yang dibuka host dibatasi kapasitas pertandingan yang tersisa.
+    openSlots = Math.min(hostOptions.openSlots, remainingSlots);
+    if (openSlots < 1) openSlots = remainingSlots;
   }
   const playerIds = Array.from(new Set(roster.participants.map((participant) => participant.userId)));
   const referencedPlayers = playerIds.filter((id) => id !== userId);
@@ -719,7 +782,43 @@ export async function createOpenMatch(
     court_address: manualCourtName
       ? [manualCourtName, manualCity, manualProvince].filter(Boolean).join(", ")
       : null,
+    // Phase 2: pilihan host disimpan juga di metadata supaya terbaca tanpa
+    // perubahan skema dan mudah ditampilkan di kartu pertandingan.
+    match_kind: matchKind,
+    gender: hostOptions.gender,
+    host_role: hostRole,
+    match_finder: hostOptions.matchFinder,
+    repeat: hostOptions.repeat,
   };
+
+  // Rangkaian pertandingan berulang: satu baris match_series untuk seluruh
+  // pertemuan, lalu setiap pertemuan dibuat sebagai match sendiri.
+  let seriesId = input.seriesId ?? null;
+  const matchDates =
+    hostOptions.repeat.occurrences > 1
+      ? buildMatchDates(input.matchDate, hostOptions.repeat)
+      : [input.matchDate];
+
+  if (hostOptions.repeat.occurrences > 1 && !seriesId) {
+    const { data: series, error: seriesError } = await supabase
+      .from("match_series")
+      .insert({
+        organizer_id: userId,
+        community_id: communityId,
+        starts_on: input.matchDate,
+        days_of_week: hostOptions.repeat.daysOfWeek,
+        weekly: hostOptions.repeat.weekly,
+        occurrences: hostOptions.repeat.occurrences,
+      })
+      .select("id")
+      .single();
+
+    if (seriesError || !series) {
+      logError("match.series.create", seriesError, { userId });
+      throw new Error("Jadwal berulang gagal disimpan. Coba lagi.");
+    }
+    seriesId = series.id;
+  }
 
   const { data: matchData, error: matchError } = await supabase
     .from("matches")
@@ -734,11 +833,19 @@ export async function createOpenMatch(
       max_players: roster.maxPlayers,
       current_players: 0,
       status: isChallenge ? "open" : roster.status,
-      is_private: isChallenge ? true : roster.isPrivate,
+      // Privasi terpisah dari tipe pertandingan: pertandingan host selalu
+      // terbuka untuk pengajuan slot, tetapi dapat disembunyikan dari daftar
+      // terbuka bila host memilih "Privat".
+      is_private: isChallenge || isPrivateMatch || roster.isPrivate,
       tournament_id: tournamentId,
       is_league_challenge: Boolean(tournamentId),
       is_challenge: isChallenge,
       level: input.level ?? "all",
+      match_kind: matchKind,
+      gender: hostOptions.gender,
+      host_role: hostRole,
+      match_finder: hostOptions.matchFinder,
+      series_id: seriesId,
       metadata,
     })
     .select("id")
@@ -829,7 +936,127 @@ export async function createOpenMatch(
     );
   }
 
+  // Pertemuan berikutnya dari jadwal berulang. Match pertama sudah dibuat di
+  // atas; sisanya dibuat dengan salinan pengaturan yang sama. Kegagalan salah
+  // satu pertemuan tidak membatalkan pertemuan yang sudah tersimpan.
+  const followUpDates = matchDates.filter((date) => date !== input.matchDate);
+  if (followUpDates.length > 0) {
+    await createSeriesOccurrences({
+      supabase,
+      organizerId: userId,
+      base: {
+        title,
+        description: input.description?.trim() || null,
+        courtId: resolvedCourtId,
+        matchDate: input.matchDate,
+        startTime,
+        duration,
+        maxPlayers: roster.maxPlayers,
+        isPrivate: isPrivateMatch || roster.isPrivate,
+        status: isChallenge ? "open" : roster.status,
+        tournamentId,
+        level: input.level ?? "all",
+        matchKind,
+        gender: hostOptions.gender,
+        hostRole,
+        matchFinder: hostOptions.matchFinder,
+        seriesId,
+        metadata,
+        participants: roster.participants,
+      },
+      dates: followUpDates,
+    });
+  }
+
   return matchData.id;
+}
+
+/**
+ * Membuat pertemuan lanjutan untuk jadwal berulang. Dipisah dari
+ * `createOpenMatch` supaya alur utama tetap terbaca dan kegagalan satu
+ * pertemuan hanya dicatat, bukan menggagalkan seluruh rangkaian.
+ */
+async function createSeriesOccurrences(input: {
+  supabase: ReturnType<typeof createClient>;
+  organizerId: string;
+  base: {
+    title: string;
+    description: string | null;
+    courtId: string | null;
+    matchDate: string;
+    startTime: string;
+    duration: number;
+    maxPlayers: number;
+    isPrivate: boolean;
+    status: MatchStatus;
+    tournamentId: string | null;
+    level: string;
+    matchKind: string;
+    gender: string;
+    hostRole: string;
+    matchFinder: boolean;
+    seriesId: string | null;
+    metadata: MatchMetadata;
+    participants: RosterParticipant[];
+  };
+  dates: string[];
+}): Promise<void> {
+  for (const date of input.dates) {
+    const { data, error } = await input.supabase
+      .from("matches")
+      .insert({
+        title: input.base.title,
+        description: input.base.description,
+        court_id: input.base.courtId,
+        organizer_id: input.organizerId,
+        match_date: date,
+        start_time: input.base.startTime,
+        duration_minutes: input.base.duration,
+        max_players: input.base.maxPlayers,
+        current_players: 0,
+        status: input.base.status,
+        is_private: input.base.isPrivate,
+        tournament_id: input.base.tournamentId,
+        is_league_challenge: Boolean(input.base.tournamentId),
+        is_challenge: false,
+        level: input.base.level,
+        match_kind: input.base.matchKind,
+        gender: input.base.gender,
+        host_role: input.base.hostRole,
+        match_finder: input.base.matchFinder,
+        series_id: input.base.seriesId,
+        metadata: { ...input.base.metadata, series_date: date },
+      })
+      .select("id")
+      .single();
+
+    if (error || !data) {
+      logError("match.series.insert", error, { organizerId: input.organizerId, date });
+      continue;
+    }
+
+    if (input.base.participants.length > 0) {
+      const rows = input.base.participants.map((participant) => ({
+        match_id: data.id,
+        user_id: participant.userId,
+        is_organizer: participant.isOrganizer,
+        team: participant.team,
+        metadata: { status: "confirmed", role: participant.role, added_by: input.organizerId },
+        confirmed_at: new Date().toISOString(),
+      }));
+      const { error: participantError } = await input.supabase
+        .from("match_participants")
+        .insert(rows);
+      if (participantError) {
+        logError("match.series.participants", participantError, {
+          matchId: data.id,
+          organizerId: input.organizerId,
+        });
+      }
+    }
+
+    await resyncPlayerCount(input.supabase, data.id);
+  }
 }
 
 /**
@@ -989,16 +1216,18 @@ export async function acceptParticipantRequest(
 
   const { data: match } = await supabase
     .from("matches")
-    .select("max_players, status, metadata")
+    .select("max_players, status, metadata, match_kind")
     .eq("id", matchId)
     .single();
 
   if (!match) throw new Error("Pertandingan tidak ditemukan.");
   if (match.status !== "open") throw new Error("Pendaftaran pertandingan ini sudah ditutup.");
 
-  const category = normalizeCategory(asMetadata(match.metadata).category ?? "mens_singles");
+  const meta = asMetadata(match.metadata);
+  const category = normalizeCategory(meta.category ?? "mens_singles");
+  const logicalPlayers = logicalPlayerCap(meta, category, match.match_kind);
   const confirmed = await countConfirmedPlayers(supabase, matchId);
-  if (confirmed >= logicalMaxPlayers(category)) {
+  if (confirmed >= logicalPlayers) {
     throw new Error("Slot pertandingan sudah penuh.");
   }
 
@@ -1023,15 +1252,19 @@ export async function acceptParticipantRequest(
   const confirmedRoster = (roster ?? []).filter(
     (entry) => entry.is_organizer || asParticipantMetadata(entry.metadata).status === "confirmed"
   );
-  const logicalPlayers = logicalMaxPlayers(category);
-  const playersPerTeam = Math.ceil(logicalPlayers / 2);
+  const playersPerTeam = Math.max(1, Math.ceil(logicalPlayers / 2));
   const team1Count = confirmedRoster.filter((entry) => teamOf(entry.team) === 1).length;
   const team2Count = confirmedRoster.filter((entry) => teamOf(entry.team) === 2).length;
+  const hasHostRow = confirmedRoster.some((entry) => Boolean(entry.is_organizer));
   const preferredTeam =
     participant.team === 1 ? 1 : participant.team === 2 ? 2 : null;
   let team: 1 | 2;
-  if (logicalPlayers <= 2) {
-    team = 2;
+  if (logicalPlayers <= 1) {
+    // Sesi coaching: satu pemain, tidak ada tim lawan.
+    team = 1;
+  } else if (logicalPlayers <= 2) {
+    // Tanpa host bermain, pemain pertama boleh mengisi Tim 1.
+    team = hasHostRow ? 2 : preferredTeam ?? (team1Count < 1 ? 1 : 2);
   } else if (preferredTeam) {
     const teamCount = preferredTeam === 1 ? team1Count : team2Count;
     if (teamCount >= playersPerTeam) {
@@ -1084,7 +1317,7 @@ export async function acceptParticipantRequest(
     }
   }
 
-  const newStatus: MatchStatus = confirmed + 1 >= logicalMaxPlayers(category) ? "full" : "open";
+  const newStatus: MatchStatus = confirmed + 1 >= logicalPlayers ? "full" : "open";
 
   const { error: matchUpdateError } = await supabase
     .from("matches")
@@ -1680,7 +1913,10 @@ function buildMatchDetail(
   const meta = asMetadata(match.metadata);
   const category = normalizeCategory(meta.category ?? "mens_singles");
   const court = Array.isArray(match.tennis_courts) ? match.tennis_courts[0] : match.tennis_courts;
-  const maxPlayers = logicalMaxPlayers(category);
+  // Sesi coaching hanya memuat 1 pemain, jadi kapasitasnya tidak boleh memakai
+  // angka kategori (2/4). `match_kind` tersimpan di metadata untuk semua match
+  // Phase 2 dan di kolom tersendiri pada match baru.
+  const maxPlayers = logicalPlayerCap(meta, category);
 
   const rawAll = participants
     .filter((p) => p.is_organizer || isActiveParticipantStatus(asParticipantMetadata(p.metadata).status))
@@ -1825,7 +2061,19 @@ function buildMatchDetail(
         ? Number(meta.open_slots)
         : null,
     category,
-    categoryLabel: MATCH_CATEGORY_LABELS[category],
+    categoryLabel:
+      meta.match_kind === "coaching"
+        ? "Coaching / Latihan"
+        : MATCH_CATEGORY_LABELS[category],
+    matchKind:
+      meta.match_kind === "double" || meta.match_kind === "coaching"
+        ? meta.match_kind
+        : "single",
+    gender:
+      meta.gender === "male" || meta.gender === "female" || meta.gender === "mixed"
+        ? meta.gender
+        : "any",
+    hostRole: meta.host_role === "host_only" ? "host_only" : "host_and_play",
     umpireOption: meta.umpire_option === "dengan_wasit" ? "dengan_wasit" : "tanpa_wasit",
     umpireName: meta.umpire_name ?? null,
     minRating: Number(meta.min_rating ?? MPR_STARTING_RATING),

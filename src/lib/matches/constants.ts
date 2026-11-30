@@ -7,6 +7,24 @@ export type MatchCategory =
 
 export type MatchType = "private" | "open";
 
+/** Jenis pertandingan yang dibuat host (Phase 2). */
+export type MatchKind = "single" | "double" | "coaching";
+
+/** Batas gender peserta yang dipilih host saat membuat pertandingan. */
+export type MatchGender = "male" | "female" | "mixed" | "any";
+
+/** Apakah host ikut bermain atau hanya mengelola pertandingan. */
+export type HostRole = "host_and_play" | "host_only";
+
+/** Aturan pengulangan jadwal pertandingan host. */
+export interface MatchRepeat {
+  weekly: boolean;
+  /** 1 = Senin ... 7 = Minggu. Kosong bila memakai pengulangan mingguan. */
+  daysOfWeek: number[];
+  /** Jumlah pertemuan yang dibuat (1-52). */
+  occurrences: number;
+}
+
 export type UmpirePreference = "dengan_wasit" | "tanpa_wasit";
 
 export type MatchStatus =
@@ -79,6 +97,24 @@ export interface CreateOpenMatchInput {
   inviteOpponent?: boolean;
   /** Komunitas tempat pertandingan dibuat; hanya komunitas yang diikuti pembuat. */
   communityId?: string | null;
+  /** Phase 2: jenis pertandingan yang dipilih host (tunggal/ganda/coaching). */
+  matchKind?: MatchKind;
+  /** Phase 2: batas gender peserta. */
+  gender?: MatchGender;
+  /** Phase 2: host ikut bermain atau hanya mengelola. */
+  hostRole?: HostRole;
+  /** Phase 2: aktifkan "Carikan Lawan" (undangan otomatis sesuai rentang MPR). */
+  matchFinder?: boolean;
+  /** Phase 2: pengulangan jadwal (hari tertentu atau mingguan). */
+  repeat?: MatchRepeat;
+  /** Phase 2: rangkaian pertandingan berulang yang menaungi match ini. */
+  seriesId?: string | null;
+  /**
+   * Phase 2: privasi pertandingan terpisah dari `matchType`. Pertandingan "host
+   * hanya mengelola" selalu bertipe `open` (slot harus dapat diajukan) tetapi
+   * tetap bisa disembunyikan dari daftar terbuka lewat flag ini.
+   */
+  isPrivate?: boolean;
 }
 
 export interface MatchParticipantInfo {
@@ -118,6 +154,12 @@ export interface OpenMatchDetail {
   openSlots?: number | null;
   category: MatchCategory;
   categoryLabel: string;
+  /** Phase 2: jenis pertandingan yang dipilih host. */
+  matchKind?: MatchKind;
+  /** Phase 2: batas gender peserta. */
+  gender?: MatchGender;
+  /** Phase 2: host ikut bermain atau hanya mengelola. */
+  hostRole?: HostRole;
   umpireOption: UmpirePreference;
   umpireName: string | null;
   minRating: number;
@@ -149,6 +191,53 @@ export const MATCH_CATEGORY_LABELS: Record<MatchCategory, string> = {
 };
 
 export const VALID_CATEGORIES = Object.keys(MATCH_CATEGORY_LABELS) as MatchCategory[];
+
+/** Label pilihan host, dipakai form dan ringkasan (Bahasa Indonesia). */
+export const MATCH_KIND_LABELS: Record<MatchKind, string> = {
+  single: "Tunggal (1 vs 1)",
+  double: "Ganda (2 vs 2)",
+  coaching: "Coaching / Latihan",
+};
+
+export const MATCH_GENDER_LABELS: Record<MatchGender, string> = {
+  male: "Putra",
+  female: "Putri",
+  mixed: "Campuran",
+  any: "Semua",
+};
+
+export const HOST_ROLE_LABELS: Record<HostRole, string> = {
+  host_and_play: "Host ikut bermain",
+  host_only: "Host hanya mengelola",
+};
+export const REPEAT_DAY_LABELS = [
+  "Senin",
+  "Selasa",
+  "Rabu",
+  "Kamis",
+  "Jumat",
+  "Sabtu",
+  "Minggu",
+] as const;
+
+/** Pemain inti per jenis pertandingan (sesi coaching hanya 1 pemain). */
+export function logicalPlayersForKind(kind: MatchKind): number {
+  return kind === "double" ? 4 : kind === "coaching" ? 1 : 2;
+}
+
+/**
+ * Kategori tersimpan (dipakai kapasitas & label daftar) diturunkan dari jenis
+ * pertandingan dan batas gender yang dipilih host.
+ */
+export function categoryForHostMatch(kind: MatchKind, gender: MatchGender): MatchCategory {
+  if (kind === "double") {
+    if (gender === "female") return "womens_doubles";
+    if (gender === "mixed") return "mixed_doubles";
+    return "mens_doubles";
+  }
+  if (kind === "single" && gender === "female") return "womens_singles";
+  return "mens_singles";
+}
 
 /**
  * Number of players that actually play the match.
