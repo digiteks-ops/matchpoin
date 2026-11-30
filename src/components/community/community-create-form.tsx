@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ERROR_GENERIC, ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
-import { AlertCircle, Loader2, Plus } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Plus } from "lucide-react";
 
 export function CommunityCreateForm() {
   const router = useRouter();
@@ -15,10 +15,12 @@ export function CommunityCreateForm() {
   const [adminPhone, setAdminPhone] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
+    setNotice(null);
     if (isOffline()) {
       setError(ERROR_NETWORK);
       return;
@@ -44,6 +46,10 @@ export function CommunityCreateForm() {
       setName("");
       setCity("");
       setAdminPhone("");
+      setNotice(
+        json.message ||
+          "Pendaftaran komunitas terkirim dan menunggu persetujuan Super Admin."
+      );
       router.refresh();
     } catch (err) {
       logError("community.create.ui", err);
@@ -91,12 +97,18 @@ export function CommunityCreateForm() {
       </div>
       <p className="text-[11px] leading-relaxed text-slate-500">
         Nomor WhatsApp dipakai tombol Chat Admin di halaman komunitas. Bisa
-        diubah nanti.
+        diubah nanti. Komunitas baru aktif setelah disetujui Super Admin.
       </p>
       {error && (
         <p className="flex items-start gap-1.5 text-xs text-rose-600">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {error}
+        </p>
+      )}
+      {notice && (
+        <p className="flex items-start gap-1.5 text-xs text-emerald-600">
+          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {notice}
         </p>
       )}
       <Button
@@ -110,7 +122,7 @@ export function CommunityCreateForm() {
         ) : (
           <Plus className="h-4 w-4" />
         )}
-        Buat Komunitas
+        Daftarkan Komunitas
       </Button>
     </form>
   );

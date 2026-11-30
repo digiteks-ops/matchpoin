@@ -38,6 +38,7 @@ import {
   PlusCircle,
   Send,
   Settings,
+  ShieldCheck,
   Sparkles,
   Trophy,
   Users,
@@ -181,6 +182,14 @@ export default async function PlayerDashboardPage() {
                 <Button variant="outline" size="sm" className="gap-1.5 text-xs">
                   <Users className="h-4 w-4" />
                   Cari Lawan
+                </Button>
+              </Link>
+            )}
+            {!isHostAccount && (
+              <Link href="/jadi-host">
+                <Button variant="ghost" size="sm" className="gap-1.5 text-xs">
+                  <ShieldCheck className="h-4 w-4" />
+                  Jadi Host
                 </Button>
               </Link>
             )}

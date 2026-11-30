@@ -20,6 +20,8 @@ export type NotificationType =
   | "community_join_decision"
   | "community_invite"
   | "community_invite_decision"
+  | "community_host_request"
+  | "community_host_decision"
   | "admin_announcement";
 
 export interface NotificationPayload {
@@ -443,6 +445,99 @@ export async function notifyCommunityInviteDecision(
       : `${playerName} menolak undangan bergabung dengan "${communityName}".`,
     data: { communityId, communityName, playerName, accepted },
     referenceId: communityId,
+  });
+}
+
+/**
+ * Beri tahu host utama bahwa ada pemain yang mengajukan menjadi host di
+ * komunitasnya.
+ */
+export async function notifyCommunityHostRequest(
+  mainHostId: string,
+  communityId: string,
+  communityName: string,
+  playerName: string
+): Promise<void> {
+  await createNotification(mainHostId, {
+    type: "community_host_request",
+    title: "Pengajuan Menjadi Host",
+    message: `${playerName} mengajukan diri sebagai host di "${communityName}".`,
+    data: { communityId, communityName, playerName, kind: "join" },
+    referenceId: communityId,
+  });
+}
+
+/** Beri tahu Super Admin bahwa ada pendaftaran komunitas baru menunggu. */
+export async function notifySuperAdminsHostRequest(input: {
+  requestId: string;
+  communityName: string;
+  applicantName: string;
+}): Promise<void> {
+  const { data, error } = await admin()
+    .from("user_roles")
+    .select("user_id, roles!inner(code)")
+    .is("revoked_at", null)
+    .eq("roles.code", "super_admin");
+  if (error) {
+    console.error("Failed to load super admins for notification:", error.message);
+    return;
+  }
+
+  const ids = Array.from(
+    new Set((data ?? []).map((row) => row.user_id as string).filter(Boolean))
+  );
+  if (ids.length === 0) return;
+
+  await createNotificationsForUsers(ids, {
+    type: "community_host_request",
+    title: "Pendaftaran Komunitas Baru",
+    message: `${input.applicantName} mendaftarkan komunitas "${input.communityName}" dan menunggu persetujuan.`,
+    data: {
+      requestId: input.requestId,
+      communityName: input.communityName,
+      kind: "new",
+    },
+    referenceId: input.requestId,
+  });
+}
+
+/** Beri tahu pemain tentang keputusan pengajuan host-nya. */
+export async function notifyCommunityHostDecision(input: {
+  userId: string;
+  approved: boolean;
+  kind: "join" | "new";
+  communityName: string;
+  communityId: string | null;
+  note?: string | null;
+}): Promise<void> {
+  const approvedNew = input.approved && input.kind === "new";
+  const approvedJoin = input.approved && input.kind === "join";
+  const title = approvedNew
+    ? "Komunitas Disetujui"
+    : approvedJoin
+    ? "Pengajuan Host Disetujui"
+    : input.kind === "new"
+    ? "Pendaftaran Komunitas Ditolak"
+    : "Pengajuan Host Ditolak";
+  const message = approvedNew
+    ? `Komunitas "${input.communityName}" telah disetujui. Anda kini host utama komunitas tersebut.`
+    : approvedJoin
+    ? `Anda kini menjadi host di "${input.communityName}".`
+    : `Pengajuan Anda untuk "${input.communityName}" ditolak.${
+        input.note ? ` Catatan: ${input.note}` : ""
+      }`;
+
+  await createNotification(input.userId, {
+    type: "community_host_decision",
+    title,
+    message,
+    data: {
+      kind: input.kind,
+      approved: input.approved,
+      communityId: input.communityId,
+      communityName: input.communityName,
+    },
+    referenceId: input.communityId ?? undefined,
   });
 }
 

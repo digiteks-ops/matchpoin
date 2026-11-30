@@ -74,7 +74,10 @@ test("players can create matches but cannot record walkovers", async () => {
 
 test("hosts cannot manage another host's community", async () => {
   const service = await read("src/lib/supabase/community-service.ts");
-  assert.match(service, /data\.admin_id !== hostId/);
+  // Phase 1: komunitas dikelola host utama DAN host tambahan (community_hosts),
+  // sehingga pengecekan kepemilikan kini memakai kedua jalur tersebut.
+  assert.match(service, /if \(data\.admin_id === hostId\) return supabase;/);
+  assert.match(service, /\.from\("community_hosts"\)/);
   assert.match(service, /Komunitas tidak ditemukan atau bukan milik Anda/);
   for (const path of [
     "src/app/api/communities/[id]/route.ts",

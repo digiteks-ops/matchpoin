@@ -24,6 +24,7 @@ import {
   normalizeWhatsappContact,
   whatsappContactUrl,
 } from "@/lib/notifications/whatsapp-core.mjs";
+import { requestNewCommunity } from "@/lib/supabase/community-host-service";
 
 export interface CommunityRecord {
   id: string;
@@ -152,7 +153,21 @@ async function ownedCommunity(hostId: string, communityId: string) {
     .maybeSingle();
 
   if (error) throw new CommunityError("Gagal memuat komunitas.");
-  if (!data || data.admin_id !== hostId) {
+  if (!data) {
+    throw new CommunityError("Komunitas tidak ditemukan atau bukan milik Anda.");
+  }
+  if (data.admin_id === hostId) return supabase;
+
+  // Komunitas boleh dikelola semua host-nya (host utama maupun host tambahan).
+  const { data: hostRow, error: hostError } = await supabase
+    .from("community_hosts")
+    .select("user_id")
+    .eq("community_id", communityId)
+    .eq("user_id", hostId)
+    .maybeSingle();
+
+  if (hostError) throw new CommunityError("Gagal memeriksa akses host.");
+  if (!hostRow) {
     throw new CommunityError("Komunitas tidak ditemukan atau bukan milik Anda.");
   }
   return supabase;
@@ -216,15 +231,37 @@ export async function listHostCommunities(
   hostId: string
 ): Promise<CommunityWithMeta[]> {
   const supabase = createClient();
-  const { data, error } = await supabase
-    .from("communities")
-    .select(COMMUNITY_COLUMNS)
-    .eq("admin_id", hostId)
-    .order("created_at", { ascending: true });
 
-  if (error) throw new CommunityError("Gagal memuat komunitas.");
+  // Host dapat mengelola beberapa komunitas: yang ia pimpin (admin_id) dan
+  // komunitas tempat ia menjadi host tambahan (community_hosts).
+  const [managedResult, hostedResult] = await Promise.all([
+    supabase
+      .from("communities")
+      .select(COMMUNITY_COLUMNS)
+      .eq("admin_id", hostId),
+    supabase.from("community_hosts").select("community_id").eq("user_id", hostId),
+  ]);
 
-  const communities = (data ?? []) as CommunityRecord[];
+  if (managedResult.error) throw new CommunityError("Gagal memuat komunitas.");
+
+  const managed = (managedResult.data ?? []) as CommunityRecord[];
+  const hostedIds = ((hostedResult.data ?? []) as { community_id: string }[])
+    .map((row) => row.community_id)
+    .filter((id) => !managed.some((community) => community.id === id));
+
+  let hosted: CommunityRecord[] = [];
+  if (hostedIds.length > 0) {
+    const { data, error } = await supabase
+      .from("communities")
+      .select(COMMUNITY_COLUMNS)
+      .in("id", hostedIds);
+    if (error) throw new CommunityError("Gagal memuat komunitas.");
+    hosted = (data ?? []) as CommunityRecord[];
+  }
+
+  const communities = [...managed, ...hosted].sort((a, b) =>
+    a.created_at.localeCompare(b.created_at)
+  );
   if (communities.length === 0) return [];
 
   const ids = communities.map((community) => community.id);
@@ -353,35 +390,23 @@ export async function listCommunityMembers(
   });
 }
 
+/**
+ * Komunitas baru kini wajib disetujui Super Admin (Phase 1). Fungsi ini
+ * mencatat pendaftaran sebagai pengajuan; komunitas baru benar-benar dibuat
+ * saat Super Admin menyetujui pengajuan tersebut.
+ */
 export async function createCommunity(
   hostId: string,
   input: CommunityInput
-): Promise<CommunityRecord> {
-  const supabase = createClient();
-  const { count, error: countError } = await supabase
-    .from("communities")
-    .select("id", { count: "exact", head: true })
-    .eq("admin_id", hostId);
-
-  if (countError) throw new CommunityError("Gagal memeriksa komunitas.");
-  if ((count ?? 0) > 0) {
-    throw new CommunityError("Anda sudah memiliki komunitas.");
-  }
-
-  const { data, error } = await supabase
-    .from("communities")
-    .insert({
-      name: input.name.trim(),
-      description: input.description?.trim() || null,
-      city: input.city?.trim() || null,
-      admin_phone: input.adminPhone?.trim() || null,
-      admin_id: hostId,
-    })
-    .select(COMMUNITY_COLUMNS)
-    .single();
-
-  if (error) throw new CommunityError("Gagal membuat komunitas.");
-  return data as CommunityRecord;
+): Promise<{ pending: true }> {
+  await requestNewCommunity({
+    userId: hostId,
+    communityName: input.name,
+    city: input.city ?? null,
+    description: input.description ?? null,
+    adminPhone: input.adminPhone ?? null,
+  });
+  return { pending: true };
 }
 
 export async function updateCommunity(

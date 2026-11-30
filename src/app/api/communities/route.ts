@@ -52,12 +52,20 @@ export async function POST(request: Request) {
   }
 
   try {
-    const community = await createCommunity(guard.session.user.id, {
+    // Komunitas baru kini berstatus pengajuan: menunggu persetujuan Super Admin.
+    await createCommunity(guard.session.user.id, {
       name,
       city,
       adminPhone,
     });
-    return NextResponse.json({ success: true, community }, { status: 201 });
+    return NextResponse.json(
+      {
+        success: true,
+        pending: true,
+        message: "Pendaftaran komunitas terkirim dan menunggu persetujuan Super Admin.",
+      },
+      { status: 201 }
+    );
   } catch (error) {
     logError("communities.create", error, { userId: guard.session.user.id });
     return NextResponse.json(

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requirePageRole } from "@/lib/auth/guards";
 import { hasRole } from "@/lib/auth/roles";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
-import { ShieldCheck, LayoutDashboard, Settings, ArrowLeft, FlaskConical, Share2, UserCheck, ShieldAlert, MessageCircle } from "lucide-react";
+import { ShieldCheck, LayoutDashboard, Settings, ArrowLeft, FlaskConical, Share2, UserCheck, ShieldAlert, MessageCircle, Building2 } from "lucide-react";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   // Server-side gate for the whole admin area. Every admin page also calls
@@ -19,6 +19,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin/whatsapp", label: "Status WhatsApp", icon: MessageCircle },
     ...(isSuperAdmin
       ? [
+          { href: "/admin/communities", label: "Pendaftaran Komunitas", icon: Building2 },
           { href: "/admin/hosts", label: "Persetujuan Host", icon: UserCheck },
           { href: "/admin/referral", label: "Referral Host", icon: Share2 },
         ]
