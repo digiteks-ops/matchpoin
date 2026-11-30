@@ -62,7 +62,8 @@ export async function login(page: Page, email: string, password: string) {
   await page.getByRole("main").getByRole("button", { name: /^masuk$/i }).click();
   // Wait until the session cookie is written and the app navigates away;
   // otherwise the next page.goto() can race ahead as a guest.
-  await page.waitForURL(/\/(dashboard|admin)/, { timeout: 25_000 });
+  // Players land on /player; the legacy /dashboard route redirects there.
+  await page.waitForURL(/\/(player|dashboard|admin)/, { timeout: 25_000 });
 }
 
 export async function serviceRest(pathname: string, init: RequestInit = {}) {
@@ -155,7 +156,11 @@ export async function createOpenMatchViaUi(page: Page, title: string) {
   await citySelect
     .selectOption({ label: "Makassar" })
     .catch(async () => citySelect.selectOption({ index: 1 }));
-  const submit = page.getByRole("button", { name: /buat open match/i });
+  // Open matches default to the MPR starting range (3000-9999) in the WIP v3
+  // rules. Widen it so any test account can join.
+  await page.locator("#minRating").fill("1000").catch(() => undefined);
+  await page.locator("#maxRating").fill("16500").catch(() => undefined);
+  const submit = page.getByRole("button", { name: /^buat pertandingan/i });
   if (!(await submit.isEnabled())) {
     // City options can still be repopulating after the province change.
     await page.waitForTimeout(800);

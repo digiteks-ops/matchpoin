@@ -15,6 +15,7 @@ import { MatchInvitePanel } from "@/components/matches/match-invite-panel";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import { PlayerName } from "@/components/players/player-name";
+import { openChatWidget } from "@/components/chat/floating-chat-events";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import type { OpenMatchDetail } from "@/lib/services/match-service";
 import { HOST_ROLE_LABELS, MATCH_GENDER_LABELS } from "@/lib/matches/constants";
@@ -281,13 +282,14 @@ export function MatchDetailClient({
   };
 
   /**
-   * Membuka chat lalu pindah ke halamannya. `body` menentukan jenis percakapan:
-   * { matchId } untuk grup seluruh peserta, { userId } untuk chat pribadi.
+   * Opens the conversation in the floating chat widget. `body` determines the
+   * conversation kind: { matchId } for the whole match group, { userId } for a
+   * private chat.
    */
   const handleOpenChat = async (body: { matchId: string } | { userId: string }) => {
     const json = await callApi("/api/chat", body);
     const conversationId = typeof json?.conversationId === "string" ? json.conversationId : null;
-    if (conversationId) router.push(`/chat/${conversationId}`);
+    if (conversationId) openChatWidget({ conversationId });
   };
 
   const handleAccept = async (participantUserId: string) => {

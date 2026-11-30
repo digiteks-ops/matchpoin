@@ -55,6 +55,8 @@ export interface ChatConversationSummary {
   lastMessagePreview: string | null;
   lastMessageAt: string | null;
   memberCount: number;
+  /** True when the latest message arrived after this player last read it. */
+  hasUnread: boolean;
 }
 
 export interface ChatConversationDetail extends ChatConversationSummary {
@@ -424,32 +426,60 @@ async function loadPlayerNames(
   const result = new Map<string, { name: string; rating: number | null; avatarUrl: string | null }>();
   if (userIds.length === 0) return result;
 
-  const [{ data: userRows }, { data: profileRows }, ratings] = await Promise.all([
-    supabase.from("users").select("id, full_name, avatar_url").in("id", userIds),
-    supabase.from("player_profiles").select("user_id, display_name").in("user_id", userIds),
-    getPlayerRatings(userIds),
-  ]);
+  const [{ data: userRows }, { data: profileRows }, { data: publicRows }, ratings] =
+    await Promise.all([
+      supabase.from("users").select("id, full_name, avatar_url").in("id", userIds),
+      supabase.from("player_profiles").select("user_id, display_name").in("user_id", userIds),
+      // `users`/`player_profiles` are hidden by RLS for other players, so fall
+      // back to the public directory view to keep DM titles human readable.
+      supabase.from("public_players").select("user_id, display_name").in("user_id", userIds),
+      getPlayerRatings(userIds),
+    ]);
 
   const displayNameById = new Map(
     (profileRows ?? []).map((row) => [row.user_id, row.display_name as string | null])
   );
+  const publicNameById = new Map(
+    (publicRows ?? []).map((row) => [row.user_id, row.display_name as string | null])
+  );
 
   for (const row of userRows ?? []) {
     result.set(row.id, {
-      name: displayNameById.get(row.id) || row.full_name || "Pemain",
+      name:
+        displayNameById.get(row.id) || publicNameById.get(row.id) || row.full_name || "Pemain",
       rating: ratings.get(row.id) ?? null,
       avatarUrl: row.avatar_url ?? null,
     });
   }
 
-  // Profil tanpa baris `users` tetap diberi nama default supaya UI tidak kosong.
+  // RLS can hide the `users` row too; fill the remaining ids from the public
+  // directory before falling back to the generic label.
   for (const userId of userIds) {
     if (!result.has(userId)) {
-      result.set(userId, { name: "Pemain", rating: ratings.get(userId) ?? null, avatarUrl: null });
+      result.set(userId, {
+        name: publicNameById.get(userId) || "Pemain",
+        rating: ratings.get(userId) ?? null,
+        avatarUrl: null,
+      });
     }
   }
 
   return result;
+}
+
+/**
+ * True when a message arrived after the player last read the conversation.
+ * The message trigger stamps `last_read_at` for the sender, so a conversation
+ * whose last message is yours never counts as unread.
+ */
+function isUnread(lastMessageAt: string | null, lastReadAt: string | null): boolean {
+  if (!lastMessageAt) return false;
+  const arrived = new Date(lastMessageAt).getTime();
+  if (Number.isNaN(arrived)) return false;
+  if (!lastReadAt) return true;
+  const read = new Date(lastReadAt).getTime();
+  if (Number.isNaN(read)) return true;
+  return arrived > read;
 }
 
 function formatShortDate(matchDate: string | null, startTime: string | null): string | null {
@@ -474,7 +504,7 @@ export async function getMyChats(userId: string, limit = 50): Promise<ChatConver
 
   const { data: memberships, error: membershipError } = await supabase
     .from("conversation_members")
-    .select("conversation_id")
+    .select("conversation_id, last_read_at")
     .eq("user_id", userId)
     .limit(200);
 
@@ -485,6 +515,14 @@ export async function getMyChats(userId: string, limit = 50): Promise<ChatConver
 
   const conversationIds = (memberships ?? []).map((row) => row.conversation_id);
   if (conversationIds.length === 0) return [];
+
+  // Waktu baca terakhir per percakapan; dipakai untuk menandai "belum dibaca".
+  const lastReadById = new Map<string, string | null>(
+    (memberships ?? []).map((row) => [
+      row.conversation_id as string,
+      (row.last_read_at as string | null) ?? null,
+    ])
+  );
 
   const { data: conversationRows, error } = await supabase
     .from("conversations")
@@ -548,6 +586,7 @@ export async function getMyChats(userId: string, limit = 50): Promise<ChatConver
         lastMessagePreview: row.last_message_preview ?? null,
         lastMessageAt: row.last_message_at ?? null,
         memberCount: 0,
+        hasUnread: isUnread(row.last_message_at, lastReadById.get(row.id) ?? null),
       };
     }
 
@@ -565,6 +604,7 @@ export async function getMyChats(userId: string, limit = 50): Promise<ChatConver
       lastMessagePreview: row.last_message_preview ?? null,
       lastMessageAt: row.last_message_at ?? null,
       memberCount: 2,
+      hasUnread: isUnread(row.last_message_at, lastReadById.get(row.id) ?? null),
     };
   });
 
@@ -607,7 +647,7 @@ export async function getConversation(
   const [{ data: memberRows }, matchResult, messageRows] = await Promise.all([
     supabase
       .from("conversation_members")
-      .select("user_id")
+      .select("user_id, last_read_at")
       .eq("conversation_id", conversationId),
     conversation.match_id
       ? supabase
@@ -625,6 +665,11 @@ export async function getConversation(
 
   const memberIds = (memberRows ?? []).map((row) => row.user_id);
   const nameById = await loadPlayerNames(supabase, memberIds);
+
+  const viewerMembership = (memberRows ?? []).find((row) => row.user_id === userId);
+  const viewerLastReadAt =
+    (viewerMembership as { last_read_at?: string | null } | undefined)?.last_read_at ?? null;
+  const hasUnread = isUnread(conversation.last_message_at, viewerLastReadAt);
 
   const members: ChatMember[] = memberIds.map((memberId) => ({
     userId: memberId,
@@ -650,6 +695,7 @@ export async function getConversation(
       lastMessagePreview: conversation.last_message_preview ?? null,
       lastMessageAt: conversation.last_message_at ?? null,
       memberCount: members.length,
+      hasUnread,
       members,
       messages,
     };
@@ -668,9 +714,47 @@ export async function getConversation(
     lastMessagePreview: conversation.last_message_preview ?? null,
     lastMessageAt: conversation.last_message_at ?? null,
     memberCount: members.length,
+    hasUnread,
     members,
     messages,
   };
+}
+
+/**
+ * Marks a conversation as read for the current player.
+ *
+ * Prefers the `mark_conversation_read` RPC from migration 00010. When that
+ * migration has not been applied yet, updates the player's own membership row
+ * instead (RLS already allows a member to update their own row).
+ */
+export async function markConversationRead(conversationId: string): Promise<void> {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { error } = await supabase.rpc("mark_conversation_read", {
+    p_conversation_id: conversationId,
+  });
+
+  if (!error) return;
+
+  // PGRST202 = function not found (migration 00010 not applied yet).
+  if (error.code !== "PGRST202") {
+    logError("chat.mark_read", error, { conversationId, userId: user.id });
+    return;
+  }
+
+  const { error: updateError } = await supabase
+    .from("conversation_members")
+    .update({ last_read_at: new Date().toISOString() })
+    .eq("conversation_id", conversationId)
+    .eq("user_id", user.id);
+
+  if (updateError) {
+    logError("chat.mark_read.fallback", updateError, { conversationId, userId: user.id });
+  }
 }
 
 /**

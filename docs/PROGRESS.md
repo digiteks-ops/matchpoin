@@ -323,3 +323,27 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - `npm run test:unit` **279/279** lulus (termasuk `scripts/unit/community-join-flow.test.mjs` dan `scripts/unit/community-logo.test.mjs`).
 - `npx tsc --noEmit` bersih, `npm run lint` bersih, dan `npm run build` sukses (exit code 0; hanya peringatan deprecation Node 20 dari `@supabase/supabase-js`).
 - **Belum diterapkan ke Supabase live:** migrasi `00056_community_join_requests.sql` dan `00057_community_logo.sql`. REST live masih melaporkan `community_members.status does not exist`, `communities.logo_key does not exist`, dan bucket `community-logos` tidak ada, sehingga fitur Phase 3 akan gagal di database live sampai kedua migrasi dijalankan di Supabase SQL Editor (idempoten).
+
+## Phase 3 - Widget Chat Mengambang & Pencarian Pemain/Host (2026-11-30)
+
+### Widget di semua halaman
+- `src/components/chat/floating-chat-widget.tsx` dipasang lewat root `src/app/layout.tsx` menggunakan `floating-chat-loader.tsx` (`dynamic` + `ssr: false`) agar bundel awal tidak bertambah dan widget baru dimuat setelah hidrasi.
+- Tombol launcher mengambang di atas tombol WhatsApp; panel berisi daftar percakapan, pencarian, dan thread pesan. Tinggi panel dibatasi `calc(100vh - 16rem)` supaya tidak menabrak navbar sticky pada layar pendek.
+- Navbar dan tombol chat di detail pertandingan sekarang membuka widget lewat event `matchpoin:open-chat` (`floating-chat-events.ts`). Halaman penuh `/chat` dan `/chat/[conversationId]` tetap ada sebagai fallback dan bisa dibuka lewat ikon maximize.
+
+### Cari pemain atau host
+- Endpoint baru `GET /api/chat/search?q=&role=all|host&limit=` hanya untuk sesi aktif. Pencarian memakai direktori publik (`queryPublicPlayerPage`), jadi profil privat dan akun admin tetap tidak muncul.
+- Badge **Host** diambil dari `user_roles` lewat service role (RLS hanya membuka role milik sendiri). Minimal 2 huruf, maksimal 30 hasil.
+- Memilih hasil langsung membuat/membuka DM lewat `POST /api/chat` dengan `{ userId }`, lalu thread tampil di widget tanpa berpindah halaman.
+- Judul DM kini memakai nama dari view `public_players` sebagai fallback karena RLS menyembunyikan baris `users`/`player_profiles` milik pemain lain; sebelumnya header hanya menampilkan "Pemain (rating)".
+
+### Status belum dibaca
+- `chat-service.ts` menghitung `hasUnread` dari `conversation_members.last_read_at` vs `last_message_at` dan menyediakan `markConversationRead()` lewat RPC `mark_conversation_read` (fallback update membership bila migrasi lama belum ada).
+- `GET /api/chat/[conversationId]/messages` hanya menulis read receipt saat memang ada pesan belum dibaca, sehingga polling 5 detik tidak menulis terus-menerus. Daftar percakapan di-poll setiap 45 detik hanya saat tab terlihat.
+- Tamu tidak melihat launcher sama sekali; widget mengikuti `supabase.auth.onAuthStateChange`.
+
+### Verifikasi
+- `npm run test:unit` **373/373** lulus (termasuk `scripts/unit/floating-chat.test.mjs`, 11 tes).
+- `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` sukses (exit code 0).
+- Playwright: `tests/e2e/floating-chat.spec.ts` (3 tes) dan `tests/e2e/match-chat.spec.ts` (2 tes) lulus. Helper e2e diperbarui untuk redirect login ke `/player`, label tombol "Buat Pertandingan Terbuka", dan rentang MPR open match 1000-16500 agar akun uji bisa bergabung.
+- Migrasi database tidak diperlukan untuk fitur ini; RPC `mark_conversation_read` dan kolom `last_read_at` sudah ada di Supabase live.

@@ -8,6 +8,7 @@ import { Logo } from "./logo";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { recordLastSeen } from "@/lib/services/last-seen";
+import { openChatWidget } from "@/components/chat/floating-chat-events";
 import {
   Menu,
   X,
@@ -115,7 +116,6 @@ export function Navbar() {
 
   const dashboardHref = "/player";
   const profileHref = "/profile";
-  const chatHref = "/chat";
   const loginHref = "/login";
   const registerHref = "/register";
   const navLinks = [
@@ -195,16 +195,15 @@ export function Navbar() {
                     </Button>
                   </Link>
 
-                  <Link href={chatHref}>
-                    <Button
-                      variant={pathname.startsWith(chatHref) ? "secondary" : "ghost"}
-                      size="sm"
-                      className="gap-2 text-slate-700"
-                    >
-                      <MessageSquare className="w-4 h-4 text-slate-600" />
-                      Chat
-                    </Button>
-                  </Link>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openChatWidget()}
+                    className="gap-2 text-slate-700"
+                  >
+                    <MessageSquare className="w-4 h-4 text-slate-600" />
+                    Chat
+                  </Button>
                 </>
               )}
 
@@ -302,12 +301,17 @@ export function Navbar() {
                   </Button>
                 </Link>
                 {!isAdmin && (
-                  <Link href={chatHref} onClick={() => setIsOpen(false)}>
-                    <Button variant="outline" className="w-full justify-start gap-2 text-sm">
-                      <MessageSquare className="w-4 h-4" />
-                      Chat
-                    </Button>
-                  </Link>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setIsOpen(false);
+                      openChatWidget();
+                    }}
+                    className="w-full justify-start gap-2 text-sm"
+                  >
+                    <MessageSquare className="w-4 h-4" />
+                    Chat
+                  </Button>
                 )}
                 <Button
                   variant="ghost"

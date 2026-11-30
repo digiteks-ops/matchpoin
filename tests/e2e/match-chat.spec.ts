@@ -105,7 +105,8 @@ test("chat grup pertandingan bisa dibuka host dan dipakai semua peserta", async 
   const { matchId, context2, page2 } = await createMatchWithChallenger(page, browser, "group");
   await challengerBecomesParticipant(page, page2, matchId);
 
-  // Host membuka chat grup (semua peserta) dari halaman pertandingan.
+  // Host membuka chat grup (semua peserta) dari halaman pertandingan. Sejak
+  // Phase 3 chat terbuka di widget mengambang, tanpa berpindah halaman.
   await page.goto(`/matches/${matchId}`);
   await expect(page.getByRole("button", { name: /chat semua peserta/i })).toBeVisible({
     timeout: 30_000,
@@ -114,23 +115,27 @@ test("chat grup pertandingan bisa dibuka host dan dipakai semua peserta", async 
     (response) => response.url().endsWith("/api/chat") && response.request().method() === "POST"
   );
   await page.getByRole("button", { name: /chat semua peserta/i }).click();
-  expect((await openResponse).status()).toBe(200);
-
-  await page.waitForURL(/\/chat\/[0-9a-f-]{36}/, { timeout: 25_000 });
-  const conversationId = page.url().match(/\/chat\/([0-9a-f-]{36})/)?.[1];
+  const opened = await openResponse;
+  expect(opened.status()).toBe(200);
+  const openedPayload = (await opened.json()) as { conversationId?: string };
+  const conversationId = openedPayload.conversationId;
   expect(conversationId).toBeTruthy();
+
+  const widget = page.getByRole("dialog", { name: "Chat" });
+  await expect(widget).toBeVisible({ timeout: 25_000 });
+  await expect(page).toHaveURL(new RegExp(`/matches/${matchId}`));
 
   // Host mengirim pesan pertama.
   const greeting = `${PREFIX} halo semua`;
-  await page.getByLabel("Pesan").fill(greeting);
+  await widget.getByRole("textbox", { name: "Pesan" }).fill(greeting);
   const sendResponse = page.waitForResponse(
     (response) =>
       response.url().includes(`/api/chat/${conversationId}/messages`) &&
       response.request().method() === "POST"
   );
-  await page.getByRole("button", { name: /kirim/i }).click();
+  await widget.getByRole("button", { name: "Kirim pesan" }).click();
   expect((await sendResponse).status()).toBe(200);
-  await expect(page.getByText(greeting)).toBeVisible({ timeout: 20_000 });
+  await expect(widget.getByText(greeting)).toBeVisible({ timeout: 20_000 });
 
   // Peserta lain melihat percakapan beserta pesan terbarunya di daftar chat.
   await page2.goto("/chat");
@@ -165,7 +170,7 @@ test("orang di luar pertandingan tidak bisa membuka chat pertandingan", async ({
 }) => {
   const { matchId, context2, page2 } = await createMatchWithChallenger(page, browser, "forbidden");
 
-  // Host membuat percakapan grup lebih dulu.
+  // Host membuat percakapan grup lebih dulu; widget terbuka di tempat.
   await page.goto(`/matches/${matchId}`);
   await expect(page.getByRole("button", { name: /chat semua peserta/i })).toBeVisible({
     timeout: 30_000,
@@ -174,10 +179,12 @@ test("orang di luar pertandingan tidak bisa membuka chat pertandingan", async ({
     (response) => response.url().endsWith("/api/chat") && response.request().method() === "POST"
   );
   await page.getByRole("button", { name: /chat semua peserta/i }).click();
-  expect((await openResponse).status()).toBe(200);
-  await page.waitForURL(/\/chat\/[0-9a-f-]{36}/, { timeout: 25_000 });
-  const conversationId = page.url().match(/\/chat\/([0-9a-f-]{36})/)?.[1];
+  const opened = await openResponse;
+  expect(opened.status()).toBe(200);
+  const openedPayload = (await opened.json()) as { conversationId?: string };
+  const conversationId = openedPayload.conversationId;
   expect(conversationId).toBeTruthy();
+  await expect(page.getByRole("dialog", { name: "Chat" })).toBeVisible({ timeout: 25_000 });
 
   // Pemain kedua belum mengajukan/menerima slot, jadi bukan peserta: chat grup
   // pertandingan ditolak, dan percakapan orang lain tidak terbaca.

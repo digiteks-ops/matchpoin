@@ -4,6 +4,7 @@ import "./globals.css";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { WhatsappFloat } from "@/components/layout/whatsapp-float";
+import { FloatingChatLoader } from "@/components/chat/floating-chat-loader";
 import { SITE_NAME, SITE_URL } from "@/lib/site-config";
 
 // Variable font: satu berkas untuk seluruh rentang berat (400–800), bukan lima
@@ -60,6 +61,7 @@ export default function RootLayout({
         <main className="flex-1 flex flex-col">{children}</main>
         <Footer />
         <WhatsappFloat />
+        <FloatingChatLoader />
       </body>
     </html>
   );

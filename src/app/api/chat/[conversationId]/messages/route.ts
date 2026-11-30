@@ -8,7 +8,7 @@
 // isi percakapan.
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getConversation, sendChatMessage } from "@/lib/services/chat-service";
+import { getConversation, markConversationRead, sendChatMessage } from "@/lib/services/chat-service";
 import { ERROR_GENERIC, logError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +51,20 @@ export async function GET(
         { status: 404 }
       );
     }
-    return NextResponse.json({ success: true, conversation });
+    // Opening the conversation (page or floating widget) counts as reading it.
+    // Skipped when nothing is unread so the widget's polling does not write a
+    // read receipt on every request. Best effort either way.
+    if (conversation.hasUnread) {
+      try {
+        await markConversationRead(params.conversationId);
+      } catch (readError) {
+        logError("chat.messages.read", readError, {
+          conversationId: params.conversationId,
+          userId: user.id,
+        });
+      }
+    }
+    return NextResponse.json({ success: true, conversation: { ...conversation, hasUnread: false } });
   } catch (err) {
     logError("chat.messages.list", err, { conversationId: params.conversationId, userId: user.id });
     return NextResponse.json(
