@@ -3,8 +3,19 @@
 import React from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Users, Calendar, AlertTriangle, Activity, FlaskConical } from "lucide-react";
+import { Pagination } from "@/components/ui/pagination";
+import {
+  Users,
+  Calendar,
+  AlertTriangle,
+  Activity,
+  FlaskConical,
+  CheckCircle2,
+  XCircle,
+} from "lucide-react";
+import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 
 interface StatCardProps {
   icon: React.ReactNode;
@@ -35,18 +46,66 @@ function StatCard({ icon, label, value, href, color }: StatCardProps) {
   );
 }
 
+interface ActivityItem {
+  id: string;
+  action: string;
+  previousStatus: string;
+  newStatus: string;
+  reason: string | null;
+  createdAt: string;
+  actor: { id: string; name: string | null; email: string };
+  tournamentName: string;
+}
+
 interface AdminDashboardClientProps {
   initialStats: {
     totalUsers: number;
     activePlayers: number;
     totalMatches: number;
   };
+  initialActivity: ActivityItem[];
+  activityPage: number;
+  activityPageSize: number;
+  activityTotal: number;
   errorMessage?: string | null;
   errorDetail?: string | null;
 }
 
-export default function AdminDashboardClient({ initialStats, errorMessage = null, errorDetail = null }: AdminDashboardClientProps) {
+export default function AdminDashboardClient({
+  initialStats,
+  initialActivity,
+  activityPage,
+  activityPageSize,
+  activityTotal,
+  errorMessage = null,
+  errorDetail = null,
+}: AdminDashboardClientProps) {
   const stats = initialStats;
+  const activity = initialActivity;
+  const activityTotalPages = Math.max(
+    1,
+    Math.ceil(activityTotal / Math.max(1, activityPageSize))
+  );
+
+  const getStatusBadge = (action: string) => {
+    if (action === "approved") {
+      return (
+        <Badge variant="success" className="gap-1">
+          <CheckCircle2 className="w-3 h-3" />
+          Disetujui
+        </Badge>
+      );
+    }
+    return (
+      <Badge variant="destructive" className="gap-1">
+        <XCircle className="w-3 h-3" />
+        Ditolak
+      </Badge>
+    );
+  };
+
+  const activityHrefForPage = (target: number) =>
+    target <= 1 ? "/admin" : `/admin?activityPage=${target}`;
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
@@ -111,6 +170,71 @@ export default function AdminDashboardClient({ initialStats, errorMessage = null
             color="amber"
           />
         </div>
+
+        <Card className="border-slate-200">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="w-5 h-5 text-matchpoin-navy" />
+              Aktivitas Persetujuan Terbaru
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {activity.length === 0 ? (
+              <p className="py-4 text-sm text-slate-500">
+                Belum ada aktivitas persetujuan turnamen.
+              </p>
+            ) : (
+              <>
+                <div className="divide-y divide-slate-100">
+                  {activity.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex items-center gap-3">
+                        {getStatusBadge(item.action)}
+                        <div>
+                          <p className="font-medium text-slate-900">{item.tournamentName}</p>
+                          <p className="text-xs text-slate-500">
+                            {item.actor.name || item.actor.email} •{" "}
+                            {formatIndonesianDate(item.createdAt, {
+                              weekday: "short",
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}{" "}
+                            {formatIndonesianTime(item.createdAt)} WITA
+                          </p>
+                          {item.reason && (
+                            <p className="mt-1 text-xs italic text-slate-600">
+                              Alasan: {item.reason}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right sm:text-left">
+                        <p className="text-xs text-slate-500">
+                          {item.previousStatus === "pending" && item.newStatus === "confirmed"
+                            ? "Status: Menunggu → Disetujui"
+                            : item.previousStatus === "pending" && item.newStatus === "rejected"
+                              ? "Status: Menunggu → Ditolak"
+                              : `Status: ${item.previousStatus} → ${item.newStatus}`}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="border-t border-slate-100 pt-4">
+                  <Pagination
+                    page={activityPage}
+                    totalPages={activityTotalPages}
+                    hrefForPage={activityHrefForPage}
+                  />
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
 
         <Card className="border-slate-200">
           <CardHeader>

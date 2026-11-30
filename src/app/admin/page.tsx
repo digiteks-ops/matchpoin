@@ -1,5 +1,11 @@
 import { requirePageRole } from "@/lib/auth/guards";
-import { getAdminDashboard, type AdminDashboardStats } from "@/lib/supabase/admin-service";
+import {
+  ADMIN_ACTIVITY_PAGE_SIZE,
+  getAdminDashboard,
+  type AdminActivityItem,
+  type AdminDashboardStats,
+} from "@/lib/supabase/admin-service";
+import { parsePageParam } from "@/lib/players/pagination";
 import { logError } from "@/lib/errors";
 import AdminDashboardClient from "./AdminDashboardClient";
 
@@ -14,16 +20,30 @@ const EMPTY_STATS: AdminDashboardStats = {
   confirmedRegistrations: 0,
 };
 
-export default async function AdminDashboardPage() {
+export default async function AdminDashboardPage({
+  searchParams,
+}: {
+  searchParams?: { activityPage?: string };
+}) {
   await requirePageRole("admin", "/admin");
 
+  const requestedActivityPage = parsePageParam(searchParams?.activityPage);
+
   let stats = EMPTY_STATS;
+  let activity: AdminActivityItem[] = [];
+  let activityPage = requestedActivityPage;
+  let activityPageSize = ADMIN_ACTIVITY_PAGE_SIZE;
+  let activityTotal = 0;
   let loadError: string | null = null;
   let loadDetail: string | null = null;
 
   try {
-    const data = await getAdminDashboard();
+    const data = await getAdminDashboard({ activityPage: requestedActivityPage });
     stats = data.stats;
+    activity = data.activity;
+    activityPage = data.activityPage;
+    activityPageSize = data.activityPageSize;
+    activityTotal = data.activityTotal;
   } catch (error) {
     logError("admin.dashboard", error);
     const message = error instanceof Error ? error.message : "";
@@ -39,6 +59,10 @@ export default async function AdminDashboardPage() {
   return (
     <AdminDashboardClient
       initialStats={stats}
+      initialActivity={activity}
+      activityPage={activityPage}
+      activityPageSize={activityPageSize}
+      activityTotal={activityTotal}
       errorMessage={loadError}
       errorDetail={loadDetail}
     />

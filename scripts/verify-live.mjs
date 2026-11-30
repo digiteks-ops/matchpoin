@@ -28,7 +28,7 @@ const RAW_SUPABASE_URL = env("NEXT_PUBLIC_SUPABASE_URL");
 const SUPABASE_URL = RAW_SUPABASE_URL.replace(/\/rest\/v1\/?$/i, "").replace(/\/$/, "");
 const ANON = env("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 const SERVICE = env("SUPABASE_SERVICE_ROLE_KEY");
-const APP_URL = env("LIGHTHOUSE_BASE_URL") || env("PLAYWRIGHT_BASE_URL") || env("NEXT_PUBLIC_APP_URL");
+const APP_URL = env("LIGHTHOUSE_BASE_URL") || env("PLAYWRIGHT_BASE_URL") || env("NEXT_PUBLIC_SITE_URL");
 
 const results = [];
 const add = (step, status, detail) => results.push({ step, status, detail });

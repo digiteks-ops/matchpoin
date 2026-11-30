@@ -25,7 +25,7 @@ import {
   type SupabasePublicPlayer,
   type SupabasePlayerCity,
 } from "@/lib/players/public-player-client";
-import { PLAYERS_PAGE_SIZE, parsePageParam } from "@/lib/players/pagination";
+import { LEADERBOARD_PAGE_SIZE, parsePageParam } from "@/lib/players/pagination";
 
 interface LeaderboardRow {
   userId: string;
@@ -113,7 +113,7 @@ export default function LeaderboardClient() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [dataPage, setDataPage] = useState(1);
-  const [pageSize, setPageSize] = useState(PLAYERS_PAGE_SIZE);
+  const [pageSize, setPageSize] = useState(LEADERBOARD_PAGE_SIZE);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState(search);
@@ -145,7 +145,7 @@ export default function LeaderboardClient() {
     if (locationParam !== null || defaultLocationApplied.current) return;
 
     let active = true;
-    fetchPublicPlayerPage({ page: 1, pageSize: PLAYERS_PAGE_SIZE, order: "rating" })
+    fetchPublicPlayerPage({ page: 1, pageSize: LEADERBOARD_PAGE_SIZE, order: "rating" })
       .then((result) => {
         if (!active) return;
         defaultLocationApplied.current = true;
@@ -184,7 +184,7 @@ export default function LeaderboardClient() {
     setCommunityRankings(result.communities ?? []);
     setTotal(result.total ?? (result.players ?? []).length);
     setTotalPages(result.totalPages ?? 1);
-    setPageSize(result.pageSize ?? PLAYERS_PAGE_SIZE);
+    setPageSize(result.pageSize ?? LEADERBOARD_PAGE_SIZE);
     setDataPage(result.page ?? 1);
   }, []);
 
@@ -200,7 +200,7 @@ export default function LeaderboardClient() {
       try {
         const params = new URLSearchParams();
         params.set("page", String(page));
-        params.set("limit", String(PLAYERS_PAGE_SIZE));
+        params.set("limit", String(LEADERBOARD_PAGE_SIZE));
         if (search) params.set("search", search);
         if (province && province !== "all") params.set("province", province);
         if (selectedCity && selectedCity !== "all") params.set("city", selectedCity);

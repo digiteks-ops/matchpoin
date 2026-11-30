@@ -96,7 +96,7 @@ test("tournament list reads quota counts from the aggregate RPC, not raw rows", 
 });
 
 test("admin pages degrade gracefully instead of hitting the error boundary", () => {
-  assert.match(dashboardPage, /try \{[\s\S]*?getAdminDashboard\(\)[\s\S]*?\} catch \(error\)/);
+  assert.match(dashboardPage, /try \{[\s\S]*?getAdminDashboard\([\s\S]*?\} catch \(error\)/);
   assert.match(dashboardPage, /SUPABASE_SERVICE_ROLE_KEY sudah diset di Vercel/);
   assert.match(dashboardClient, /errorMessage/);
 });

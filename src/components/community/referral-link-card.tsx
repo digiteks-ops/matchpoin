@@ -113,7 +113,7 @@ export function ReferralLinkCard({
   };
 
   const shareMessage = validCode
-    ? `Ayo daftar MATCHPOIN lewat tautan komunitas kami: ${fullUrl}`
+    ? `Ayo daftar sekarang gratis, tracking kemampuan tenismu di MatchPoin! Daftar lewat tautan komunitas kami: ${fullUrl}`
     : "";
 
   return (
@@ -127,6 +127,9 @@ export function ReferralLinkCard({
       </div>
       {validCode ? (
         <>
+          <p className="mt-2 text-[11px] font-medium leading-snug text-slate-600">
+            Ayo daftar sekarang gratis, tracking kemampuan tenismu di MatchPoin!
+          </p>
           <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start">
             <div className="min-w-0 flex-1">
               <p className="break-all rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-600">

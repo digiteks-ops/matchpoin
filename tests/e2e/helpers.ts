@@ -22,7 +22,7 @@ export { expect };
 export const env = (name: string): string => (process.env[name] ?? "").trim();
 
 export const baseUrl = (): string =>
-  env("PLAYWRIGHT_BASE_URL") || env("NEXT_PUBLIC_APP_URL") || "http://localhost:3000";
+  env("PLAYWRIGHT_BASE_URL") || env("NEXT_PUBLIC_SITE_URL") || "http://localhost:3000";
 
 export function playerCreds() {
   return { email: env("TEST_PLAYER_EMAIL"), password: env("TEST_PLAYER_PASSWORD") };

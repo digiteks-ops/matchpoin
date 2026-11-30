@@ -48,9 +48,17 @@ export interface AdminActivityItem {
   tournamentName: string;
 }
 
-export async function getAdminDashboard(): Promise<{
+export const ADMIN_ACTIVITY_PAGE_SIZE = 15;
+
+export async function getAdminDashboard(options: {
+  activityPage?: number;
+  activityPageSize?: number;
+} = {}): Promise<{
   stats: AdminDashboardStats;
   activity: AdminActivityItem[];
+  activityPage: number;
+  activityPageSize: number;
+  activityTotal: number;
 }> {
   const supabase = admin();
   const [totalUsers, activePlayers, totalMatches, totalTournaments, registrationStats] =
@@ -75,11 +83,29 @@ export async function getAdminDashboard(): Promise<{
   const pendingRegistrations = Number(registrationStats.pending_entries ?? 0);
   const confirmedRegistrations = Number(registrationStats.accepted_entries ?? 0);
 
+  const pageSize = Math.max(
+    1,
+    Math.trunc(options.activityPageSize ?? ADMIN_ACTIVITY_PAGE_SIZE)
+  );
+  const requestedPage = Math.max(1, Math.trunc(options.activityPage ?? 1));
+
+  const { count: activityCount, error: countError } = await supabase
+    .from("tournament_registration_audit_logs")
+    .select("id", { count: "exact", head: true });
+  if (countError) {
+    // The activity feed is optional; log and show an empty list instead.
+    console.error("admin activity log failed:", countError.message);
+  }
+  const activityTotal = countError ? 0 : activityCount ?? 0;
+  const activityTotalPages = Math.max(1, Math.ceil(activityTotal / pageSize));
+  const activityPage = Math.min(requestedPage, activityTotalPages);
+  const activityFrom = (activityPage - 1) * pageSize;
+
   const { data: logs, error } = await supabase
     .from("tournament_registration_audit_logs")
     .select("id, action, previous_status, new_status, reason, created_at, actor_id, tournament_id")
     .order("created_at", { ascending: false })
-    .limit(20);
+    .range(activityFrom, activityFrom + pageSize - 1);
   if (error) {
     // The activity feed is optional; log and show an empty list instead.
     console.error("admin activity log failed:", error.message);
@@ -128,6 +154,9 @@ export async function getAdminDashboard(): Promise<{
       confirmedRegistrations,
     },
     activity,
+    activityPage,
+    activityPageSize: pageSize,
+    activityTotal,
   };
 }
 
