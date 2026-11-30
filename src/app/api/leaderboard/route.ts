@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { unstable_cache } from "next/cache";
 import { logError } from "@/lib/errors";
 import { buildCommunityRankings } from "@/lib/community/community-ranking-core.mjs";
 import { resolveCommunityLogoUrl } from "@/lib/community/logo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createPublicClient } from "@/lib/supabase/public";
 import { getActiveCities, queryPublicPlayerPage } from "@/lib/supabase/public-player-service";
-import { signAvatarUrl } from "@/lib/storage/supabase";
+import { signAvatarUrls } from "@/lib/storage/supabase";
 import { PLAYERS_PAGE_SIZE, parsePageParam } from "@/lib/players/pagination";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ interface MemberRow {
   user_id: string;
 }
 
-async function loadCommunityRankings() {
+async function queryCommunityRankings() {
   const supabase = createAdminClient() ?? createPublicClient();
   if (!supabase) return [];
 
@@ -48,13 +49,18 @@ async function loadCommunityRankings() {
     }
 
     const userIds = Array.from(new Set(memberRows.map((row) => row.user_id)));
-    const players: { user_id: string; current_rating: number | null; wins: number | null }[] = [];
+    // Potongan `.in()` tidak saling bergantung: kirim bersamaan, bukan berurutan.
+    const chunks: string[][] = [];
     for (let index = 0; index < userIds.length; index += 500) {
-      const chunk = userIds.slice(index, index + 500);
-      const { data } = await supabase
-        .from("public_players")
-        .select("user_id, current_rating, wins")
-        .in("user_id", chunk);
+      chunks.push(userIds.slice(index, index + 500));
+    }
+    const chunkResults = await Promise.all(
+      chunks.map((chunk) =>
+        supabase.from("public_players").select("user_id, current_rating, wins").in("user_id", chunk)
+      )
+    );
+    const players: { user_id: string; current_rating: number | null; wins: number | null }[] = [];
+    for (const { data } of chunkResults) {
       if (data) players.push(...data);
     }
 
@@ -64,6 +70,16 @@ async function loadCommunityRankings() {
     return [];
   }
 }
+
+/**
+ * Peringkat komunitas sama untuk semua pengunjung dan berubah lambat, jadi
+ * hasilnya di-cache 60 detik. Tanpa cache, setiap muat leaderboard mengulang
+ * rangkaian query komunitas + anggota + pemain.
+ */
+const loadCommunityRankings = unstable_cache(queryCommunityRankings, ["community-rankings"], {
+  revalidate: 60,
+  tags: ["community-rankings"],
+});
 
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
@@ -92,12 +108,11 @@ export async function GET(request: Request) {
       loadCommunityRankings(),
     ]);
 
-    const withSignedAvatars = await Promise.all(
-      result.players.map(async (player) => ({
-        ...player,
-        avatarUrl: await signAvatarUrl(player.avatarUrl),
-      }))
-    );
+    const signedAvatars = await signAvatarUrls(result.players.map((player) => player.avatarUrl));
+    const withSignedAvatars = result.players.map((player, index) => ({
+      ...player,
+      avatarUrl: signedAvatars[index] ?? null,
+    }));
 
     return NextResponse.json({
       success: true,

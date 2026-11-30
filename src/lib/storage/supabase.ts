@@ -272,6 +272,69 @@ export async function signAssetReadUrls(keys: string[]): Promise<string[]> {
   return Promise.all(keys.map((key) => signAssetReadUrl(key)));
 }
 
+function bucketForAssetKey(key: string): string | null {
+  if (key.startsWith("avatars/")) return bucketFor("avatar");
+  if (key.startsWith("matches/")) return bucketFor("evidence");
+  if (key.startsWith("tournaments/")) return bucketFor("tournament");
+  if (key.startsWith("communities/")) return bucketFor("community_logo");
+  return null;
+}
+
+/**
+ * Menandatangani banyak avatar sekaligus.
+ *
+ * Sebelumnya setiap avatar memanggil `createSignedUrl` sendiri-sendiri (N+1 ke
+ * Storage API untuk satu halaman daftar pemain). Di sini kunci dikelompokkan
+ * per bucket lalu ditandatangani dalam satu panggilan `createSignedUrls`.
+ * URL publik (`https://…`) dilewatkan apa adanya tanpa panggilan jaringan.
+ */
+export async function signAvatarUrls(
+  keys: Array<string | null | undefined>
+): Promise<Array<string | null>> {
+  const results: Array<string | null> = keys.map((key) => {
+    if (!key) return null;
+    if (/^https?:\/\//i.test(key)) return key;
+    return null;
+  });
+
+  const pendingByBucket = new Map<string, { indexes: number[]; paths: string[] }>();
+  keys.forEach((key, index) => {
+    if (!key || results[index] !== null) return;
+    if (key.includes("..")) return;
+    const bucket = bucketForAssetKey(key);
+    if (!bucket) return;
+    const entry = pendingByBucket.get(bucket) ?? { indexes: [], paths: [] };
+    entry.indexes.push(index);
+    entry.paths.push(key);
+    pendingByBucket.set(bucket, entry);
+  });
+
+  if (pendingByBucket.size === 0) return results;
+
+  // Tanpa kredensial Storage tidak ada yang bisa ditandatangani; avatar
+  // sekadar tidak tampil, halaman tetap terbuka.
+  if (!isSupabaseStorageConfigured()) return results;
+
+  const client = getAdminClient();
+  await Promise.all(
+    Array.from(pendingByBucket.values()).map(async ({ indexes, paths }) => {
+      const bucket = bucketForAssetKey(paths[0]);
+      if (!bucket) return;
+      const { data, error } = await client.storage
+        .from(bucket)
+        .createSignedUrls(paths, SIGNED_READ_TTL_SECONDS);
+      if (error || !data) return;
+      const byPath = new Map(data.map((item) => [item.path, item.signedUrl]));
+      indexes.forEach((targetIndex, position) => {
+        const signed = byPath.get(paths[position]);
+        if (signed) results[targetIndex] = signed;
+      });
+    })
+  );
+
+  return results;
+}
+
 export async function signAvatarUrl(key: string | null): Promise<string | null> {
   if (!key) return null;
   if (/^https?:\/\//i.test(key)) return key;

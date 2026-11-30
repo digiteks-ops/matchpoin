@@ -12,7 +12,7 @@ async function run(request: Request) {
   }
 
   try {
-    await syncExpiredChallenges(100);
+    await syncExpiredChallenges(100, { force: true });
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
     logError("cron.expire_challenges", err);

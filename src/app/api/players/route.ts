@@ -5,7 +5,7 @@ import {
   normalizePublicPlayerOrder,
   queryPublicPlayerPage,
 } from "@/lib/supabase/public-player-service";
-import { signAvatarUrl } from "@/lib/storage/supabase";
+import { signAvatarUrls } from "@/lib/storage/supabase";
 import { PLAYERS_PAGE_SIZE, parsePageParam } from "@/lib/players/pagination";
 
 export const dynamic = "force-dynamic";
@@ -41,12 +41,11 @@ export async function GET(request: Request) {
       getActiveCities(),
     ]);
 
-    const players = await Promise.all(
-      result.players.map(async (player) => ({
-        ...player,
-        avatarUrl: await signAvatarUrl(player.avatarUrl),
-      }))
-    );
+    const signedAvatars = await signAvatarUrls(result.players.map((player) => player.avatarUrl));
+    const players = result.players.map((player, index) => ({
+      ...player,
+      avatarUrl: signedAvatars[index] ?? null,
+    }));
 
     return NextResponse.json({
       success: true,

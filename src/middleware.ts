@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { isAuthPath, isProtectedAppPath } from "@/lib/auth/protected-routes.mjs";
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -10,6 +11,14 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/auth") ||
     pathname === "/"
   ) {
+    return NextResponse.next();
+  }
+
+  // Hanya rute yang perilakunya bergantung pada sesi yang perlu memverifikasi
+  // sesi Supabase (satu putaran jaringan ke Auth). Halaman publik (/players,
+  // /leaderboard, /matches, ...) dan route handler API membaca sesi sendiri,
+  // jadi pemeriksaan ulang di middleware hanya menambah latensi navigasi.
+  if (!isProtectedAppPath(pathname) && !isAuthPath(pathname)) {
     return NextResponse.next();
   }
 

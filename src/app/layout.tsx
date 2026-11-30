@@ -6,10 +6,12 @@ import { Footer } from "@/components/layout/footer";
 import { WhatsappFloat } from "@/components/layout/whatsapp-float";
 import { SITE_NAME, SITE_URL } from "@/lib/site-config";
 
+// Variable font: satu berkas untuk seluruh rentang berat (400–800), bukan lima
+// berkas statis. Ini memangkas unduhan font di dev (compile) maupun produksi.
 const fontSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
-  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
 const SITE_TITLE = "MATCHPOIN — Track Your Rating and Improve";

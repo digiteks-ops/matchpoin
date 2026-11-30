@@ -30,7 +30,10 @@ This guide covers deploying MATCHPOIN to production on Vercel with Supabase, MyS
 - **Build Command**: `npm run build` (default)
 - **Output Directory**: `.next` (default)
 - **Install Command**: `npm install` (default)
-- **Node.js Version**: 22.x (lihat `.nvmrc`; Vercel membaca berkas itu)
+- **Node.js Version**: 22.x
+  - Project Settings → General → **Node.js Version** = `22.x`
+  - Vercel also reads `.nvmrc` / `package.json` `engines`, so keep all three in sync.
+  - Lokal: `nvm use` (membaca `.nvmrc`) atau `fnm use`.
 
 ### 2.3 Environment Variables
 Add all variables from `.env.example` to Vercel Project Settings → Environment Variables.

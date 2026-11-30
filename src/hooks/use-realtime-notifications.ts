@@ -68,7 +68,10 @@ export function useRealtimeNotifications() {
 
     const initChannel = async () => {
       try {
-        const { data: { user } } = await client.auth.getUser();
+        // Sesi dibaca lokal (tanpa panggilan jaringan): cukup untuk memilih
+        // topik realtime milik pengguna, sementara akses data tetap dijaga RLS.
+        const { data: { session } } = await client.auth.getSession();
+        const user = session?.user ?? null;
         if (!user) return;
 
         const channel = client.channel(`user-notifications:${user.id}`, {

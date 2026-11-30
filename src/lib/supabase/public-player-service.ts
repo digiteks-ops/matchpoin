@@ -311,6 +311,10 @@ function applyPublicPlayerFilters(query: any, filters: PublicPlayerFilters) {
 /**
  * Paginasi server-side (COUNT + LIMIT/OFFSET) dengan filter yang sama untuk
  * keduanya. Halaman di luar rentang dijepit ke halaman terakhir yang valid.
+ *
+ * COUNT dan pembacaan baris dikirim bersamaan: keduanya hanya butuh filter dan
+ * nomor halaman yang diminta. Sebelumnya COUNT ditunggu lebih dulu, sehingga
+ * satu halaman pemain membayar dua putaran database secara berurutan.
  */
 export async function queryPublicPlayerPage(
   options: PublicPlayerPageQuery
@@ -327,10 +331,39 @@ export async function queryPublicPlayerPage(
     excludeUserId: options.excludeUserId,
   };
 
-  const countResult = await applyPublicPlayerFilters(
-    client().from("public_players").select("user_id", { count: "exact", head: true }),
-    filters
-  );
+  const requestedPage = Math.max(1, Math.trunc(options.page || 1));
+  const requestedFrom = pageOffset(requestedPage, pageSize);
+
+  const readPage = async (from: number) => {
+    const to = from + pageSize - 1;
+    let result = await applyOrdering(
+      applyPublicPlayerFilters(client().from("public_players").select(PUBLIC_PLAYER_COLUMNS), filters),
+      options.order
+    ).range(from, to);
+
+    // Sebelum migration 00035, kolom `last_seen_at` belum ada: ulangi tanpa
+    // kolom tersebut (dan tanpa urutan login) supaya halaman tetap tampil.
+    if (isMissingLastSeenColumn(result.error)) {
+      result = await applyOrdering(
+        applyPublicPlayerFilters(
+          client().from("public_players").select(PUBLIC_PLAYER_COLUMNS_LEGACY),
+          filters
+        ),
+        options.order === "last_active" ? "name" : options.order
+      ).range(from, to);
+    }
+
+    return result;
+  };
+
+  const [countResult, firstPageResult] = await Promise.all([
+    applyPublicPlayerFilters(
+      client().from("public_players").select("user_id", { count: "exact", head: true }),
+      filters
+    ),
+    readPage(requestedFrom),
+  ]);
+
   if (countResult.error) {
     throw new Error(`Gagal menghitung daftar pemain: ${countResult.error.message}`);
   }
@@ -338,24 +371,12 @@ export async function queryPublicPlayerPage(
   const total = countResult.count ?? 0;
   const totalPages = totalPagesFor(total, pageSize);
   const page = clampPage(options.page, totalPages);
-  const from = pageOffset(page, pageSize);
-  const to = from + pageSize - 1;
 
-  let { data, error } = await applyOrdering(
-    applyPublicPlayerFilters(client().from("public_players").select(PUBLIC_PLAYER_COLUMNS), filters),
-    options.order
-  ).range(from, to);
-
-  // Sebelum migration 00035, kolom `last_seen_at` belum ada: ulangi tanpa
-  // kolom tersebut (dan tanpa urutan login) supaya halaman tetap tampil.
-  if (isMissingLastSeenColumn(error)) {
-    ({ data, error } = await applyOrdering(
-      applyPublicPlayerFilters(
-        client().from("public_players").select(PUBLIC_PLAYER_COLUMNS_LEGACY),
-        filters
-      ),
-      options.order === "last_active" ? "name" : options.order
-    ).range(from, to));
+  // Hanya bila nomor halaman dijepit (mis. ?page=999) baris perlu dibaca ulang.
+  let data = firstPageResult.data;
+  let error = firstPageResult.error;
+  if (page !== requestedPage) {
+    ({ data, error } = await readPage(pageOffset(page, pageSize)));
   }
 
   if (error) throw new Error(`Gagal memuat daftar pemain: ${error.message}`);

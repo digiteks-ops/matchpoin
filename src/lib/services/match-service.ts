@@ -64,6 +64,13 @@ const VALID_STATUSES: MatchStatus[] = [
 ];
 
 /**
+ * Jeda minimum antar sapuan tantangan kedaluwarsa dari jalur baca.
+ * Cron tetap menyapu sesuai jadwal lewat `syncExpiredChallenges(limit, { force: true })`.
+ */
+const EXPIRE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+let lastExpireSweepAt = 0;
+
+/**
  * Cek apakah dua pemain sudah pernah bertanding dalam match yang Completed.
  * Digunakan untuk anti-rematch dalam liga.
  */
@@ -1311,30 +1318,34 @@ async function loadMatchCommunities(matches: MatchRow[]): Promise<{
   const byId = new Map<string, MatchCommunity>();
   const byAdmin = new Map<string, MatchCommunity>();
 
-  if (communityIds.length > 0) {
-    const { data, error } = await supabase
-      .from("communities")
-      .select("id, name, admin_id, logo_key, logo_updated_at")
-      .in("id", communityIds);
-    if (error) {
-      logError("match.communities.by_id", error, { communityIds });
-    }
-    for (const community of (data ?? []) as MatchCommunity[]) {
-      byId.set(community.id, community);
-    }
+  // Kedua pembacaan tidak saling bergantung: jalankan bersamaan.
+  const [byIdResult, byAdminResult] = await Promise.all([
+    communityIds.length > 0
+      ? supabase
+          .from("communities")
+          .select("id, name, admin_id, logo_key, logo_updated_at")
+          .in("id", communityIds)
+      : Promise.resolve({ data: [] as MatchCommunity[], error: null }),
+    organizerIds.length > 0
+      ? supabase
+          .from("communities")
+          .select("id, name, admin_id, logo_key, logo_updated_at")
+          .in("admin_id", organizerIds)
+      : Promise.resolve({ data: [] as MatchCommunity[], error: null }),
+  ]);
+
+  if (byIdResult.error) {
+    logError("match.communities.by_id", byIdResult.error, { communityIds });
+  }
+  for (const community of (byIdResult.data ?? []) as MatchCommunity[]) {
+    byId.set(community.id, community);
   }
 
-  if (organizerIds.length > 0) {
-    const { data, error } = await supabase
-      .from("communities")
-      .select("id, name, admin_id, logo_key, logo_updated_at")
-      .in("admin_id", organizerIds);
-    if (error) {
-      logError("match.communities.by_admin", error, { organizerIds });
-    }
-    for (const community of (data ?? []) as MatchCommunity[]) {
-      if (community.admin_id) byAdmin.set(community.admin_id, community);
-    }
+  if (byAdminResult.error) {
+    logError("match.communities.by_admin", byAdminResult.error, { organizerIds });
+  }
+  for (const community of (byAdminResult.data ?? []) as MatchCommunity[]) {
+    if (community.admin_id) byAdmin.set(community.admin_id, community);
   }
 
   return { byId, byAdmin };
@@ -1371,8 +1382,12 @@ async function hydrateMatches(matches: MatchRow[]): Promise<OpenMatchDetail[]> {
     ...allParticipants.map((p) => p.user_id),
     ...matches.map((m) => m.organizer_id),
   ];
-  const profileMap = await getProfilesForUsers(profileIds);
-  const communities = await loadMatchCommunities(matches);
+  // Dua pembacaan batch ini independen: jalankan bersamaan agar kartu
+  // pertandingan hanya menunggu satu putaran jaringan, bukan dua.
+  const [profileMap, communities] = await Promise.all([
+    getProfilesForUsers(profileIds),
+    loadMatchCommunities(matches),
+  ]);
 
   return matches.map((m) =>
     buildMatchDetail(
@@ -1390,8 +1405,21 @@ async function hydrateMatches(matches: MatchRow[]): Promise<OpenMatchDetail[]> {
  * Dipanggil dari cron (service role) dan saat daftar pertandingan dibaca.
  * Best effort: kegagalan pembersihan tidak boleh menggagalkan halaman, karena
  * status kedaluwarsa juga diperiksa ulang saat pemain mencoba menerima.
+ *
+ * Sapuan ini melakukan satu RPC tulis ke database, jadi jalur baca hanya
+ * menjalankannya sesekali (lihat `EXPIRE_SWEEP_INTERVAL_MS`) alih-alih pada
+ * setiap kunjungan halaman. Cron memakai `force: true` agar tetap menyapu
+ * sesuai jadwal.
  */
-export async function syncExpiredChallenges(limit = 100): Promise<void> {
+export async function syncExpiredChallenges(
+  limit = 100,
+  options: { force?: boolean } = {}
+): Promise<void> {
+  const now = Date.now();
+  if (!options.force && now - lastExpireSweepAt < EXPIRE_SWEEP_INTERVAL_MS) return;
+  // Tandai lebih dulu supaya permintaan paralel tidak menembak RPC bersamaan.
+  lastExpireSweepAt = now;
+
   try {
     const admin = createAdminClient();
     if (!admin) return;

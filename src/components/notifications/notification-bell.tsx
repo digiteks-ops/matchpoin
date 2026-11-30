@@ -9,7 +9,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { useRealtimeNotifications } from "@/hooks/use-realtime-notifications";
 import { formatDistanceToNow } from "date-fns";
-import { id } from "date-fns/locale";
+// Impor locale langsung (bukan barrel `date-fns/locale`) supaya bundler tidak
+// menelusuri ratusan berkas locale lain saat dev compile.
+import { id } from "date-fns/locale/id";
 import Link from "next/link";
 
 function NotificationItem({

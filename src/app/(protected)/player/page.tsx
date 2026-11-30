@@ -18,6 +18,7 @@ import { getPendingInvites } from "@/lib/services/invite-service";
 import { ensurePlayerRecords } from "@/lib/services/player-sync";
 import { getPlayerStats } from "@/lib/services/match-history-service";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
+import type { AppRole } from "@/lib/auth/roles";
 import { logError } from "@/lib/errors";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import type { DbUser, PlayerProfile, PlayerRating } from "@/types/database.types";
@@ -64,39 +65,45 @@ export default async function PlayerDashboardPage() {
 
   if (!authUser) redirect("/login?redirectTo=/player");
 
-  // Admin accounts use the dedicated admin area; players keep this dashboard.
-  let isAdminAccount = false;
-  let isHostAccount = false;
-  try {
-    const roles = await getUserRoles(authUser.id);
-    isAdminAccount = roles.includes("admin") || roles.includes("super_admin");
-    isHostAccount = roles.includes("host");
-  } catch (error) {
+  // Peran, sinkronisasi baris pemain, dan hitungan permintaan komunitas hanya
+  // bergantung pada id pengguna dan tidak saling membutuhkan: jalankan
+  // bersamaan agar dashboard tidak menunggu tiga putaran jaringan berurutan.
+  const rolesPromise = getUserRoles(authUser.id).catch((error) => {
     logError("dashboard.roles", error, { userId: authUser.id });
-  }
-  if (isAdminAccount) redirect("/admin");
+    return [] as AppRole[];
+  });
 
-  let hostPendingCount = 0;
-  if (isHostAccount) {
+  const hostPendingPromise = rolesPromise.then(async (roles) => {
+    if (!roles.includes("host")) return 0;
     try {
       const hostCommunity = await getHostCommunity(authUser.id);
-      if (hostCommunity) {
-        hostPendingCount = await countPendingJoinRequests(
-          authUser.id,
-          hostCommunity.id
-        );
-      }
+      if (!hostCommunity) return 0;
+      return await countPendingJoinRequests(authUser.id, hostCommunity.id);
     } catch (error) {
       logError("dashboard.host_pending", error, { userId: authUser.id });
+      return 0;
     }
-  }
+  });
 
-  await ensurePlayerRecords(
+  const recordsPromise = ensurePlayerRecords(
     authUser.id,
     authUser.email ?? "",
     (authUser.user_metadata?.full_name as string | undefined) ??
       (authUser.user_metadata?.name as string | undefined)
-  );
+  ).catch((error) => {
+    logError("dashboard.records", error, { userId: authUser.id });
+  });
+
+  const [roles, hostPendingCount] = await Promise.all([
+    rolesPromise,
+    hostPendingPromise,
+    recordsPromise,
+  ]);
+
+  // Admin accounts use the dedicated admin area; players keep this dashboard.
+  const isAdminAccount = roles.includes("admin") || roles.includes("super_admin");
+  const isHostAccount = roles.includes("host");
+  if (isAdminAccount) redirect("/admin");
 
   const [userResult, profileResult, ratingResult] = await Promise.all([
     supabase.from("users").select("full_name, email, avatar_url").eq("id", authUser.id).maybeSingle(),

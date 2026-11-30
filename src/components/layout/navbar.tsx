@@ -2,12 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { Logo } from "./logo";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { recordLastSeen } from "@/lib/services/last-seen";
-import { NotificationBell } from "@/components/notifications/notification-bell";
 import {
   Menu,
   X,
@@ -21,6 +21,20 @@ import {
   MessageSquare,
   Users,
 } from "lucide-react";
+
+/**
+ * Lonceng notifikasi hanya relevan untuk pengguna yang sudah login, tetapi
+ * Navbar ada di root layout sehingga modulnya ikut masuk bundel awal setiap
+ * halaman. Memuatnya secara lazy memangkas dependensi beratnya (date-fns,
+ * radix scroll-area/separator, hook realtime) dari muatan awal.
+ */
+const NotificationBell = dynamic(
+  () => import("@/components/notifications/notification-bell").then((mod) => mod.NotificationBell),
+  {
+    ssr: false,
+    loading: () => <div className="h-9 w-9 animate-pulse rounded-md bg-slate-100" />,
+  }
+);
 
 export function Navbar() {
   const pathname = usePathname();
@@ -44,7 +58,11 @@ export function Navbar() {
         }
       };
 
-      supabase.auth.getUser().then(({ data: { user } }) => {
+      // `getSession()` membaca sesi dari cookie/localStorage tanpa memanggil
+      // server Auth, sedangkan `getUser()` menambah satu putaran jaringan di
+      // setiap pemuatan halaman. Otorisasi tetap ditegakkan di server.
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        const user = session?.user ?? null;
         setUser(user ? { id: user.id } : null);
         if (user) {
           void loadRoles(user.id);

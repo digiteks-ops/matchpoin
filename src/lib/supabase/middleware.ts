@@ -4,6 +4,7 @@ import { Database } from "@/types/database.types";
 import {
   isAuthPath,
   isProtectedAppPath,
+  isSupabaseAuthCookieName,
   loginPathFor,
 } from "@/lib/auth/protected-routes.mjs";
 import { PASSWORD_RECOVERY_PATH } from "@/lib/auth/callback-url.mjs";
@@ -19,6 +20,25 @@ export async function updateSession(request: NextRequest) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
+    return response;
+  }
+
+  // Tamu tidak punya cookie sesi Supabase, jadi `auth.getUser()` hanya akan
+  // menghabiskan satu panggilan jaringan tanpa mengubah hasil. Periksa cookie
+  // lebih dulu: tanpa cookie, pengunjung pasti tamu.
+  const hasSessionCookie = request.cookies
+    .getAll()
+    .some((cookie) => isSupabaseAuthCookieName(cookie.name));
+
+  if (!hasSessionCookie) {
+    const pathname = request.nextUrl.pathname;
+    if (isProtectedAppPath(pathname)) {
+      const url = request.nextUrl.clone();
+      url.pathname = loginPathFor(pathname);
+      url.search = "";
+      url.searchParams.set("redirectTo", pathname);
+      return NextResponse.redirect(url);
+    }
     return response;
   }
 

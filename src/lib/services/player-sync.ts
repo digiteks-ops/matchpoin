@@ -35,90 +35,101 @@ export async function ensurePlayerRecords(
 
   const displayName = fallbackName(email, fullName);
 
-  const { data: existingUser, error: userError } = await admin
-    .from("users")
-    .select("id")
-    .eq("id", userId)
-    .maybeSingle();
+  // Ketiga pembacaan tidak saling bergantung. Dibaca bersamaan supaya
+  // onboarding cukup satu putaran jaringan, bukan tiga.
+  const [userResult, profileResult, ratingResult] = await Promise.all([
+    admin.from("users").select("id").eq("id", userId).maybeSingle(),
+    admin.from("player_profiles").select("user_id").eq("user_id", userId).maybeSingle(),
+    admin
+      .from("player_ratings")
+      .select("user_id, matches_played, starting_rating_set_at")
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
 
-  if (userError) {
-    logError("onboarding.users", userError, { userId });
+  if (userResult.error) {
+    logError("onboarding.users", userResult.error, { userId });
     return { created: false, skipped: true, viaAdmin: true };
   }
 
-  if (!existingUser) {
-    const { error: insertError } = await admin.from("users").insert({
-      id: userId,
-      email,
-      full_name: displayName,
-      timezone: "Asia/Makassar",
-      locale: "id",
-    });
-
-    if (insertError) {
-      logError("onboarding.insert_user", insertError, { userId });
-      return { created: false, skipped: true, viaAdmin: true };
-    }
-  }
-
-  const { data: existingProfile } = await admin
-    .from("player_profiles")
-    .select("user_id")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (!existingProfile) {
-    const { error: profileError } = await admin.from("player_profiles").insert({
-      user_id: userId,
-      display_name: displayName,
-      is_profile_public: true,
-      profile_visibility: "public",
-      preferred_hand: "right",
-      backhand: "two_handed",
-      play_frequency: "weekly",
-      self_assessed_level: "beginner",
-      completion_score: 40,
-    });
-
-    if (profileError) logError("onboarding.insert_profile", profileError, { userId });
-  }
-
-  const { data: existingRating } = await admin
-    .from("player_ratings")
-    .select("user_id, matches_played, starting_rating_set_at")
-    .eq("user_id", userId)
-    .maybeSingle();
+  const existingUser = userResult.data;
+  const existingProfile = profileResult.data;
+  const existingRating = ratingResult.data;
 
   // Rating awal selalu 1000 untuk semua pemain baru. Kategori tidak lagi
   // dipilih saat mendaftar, jadi startingLevel tidak memengaruhi rating.
   const startingRating = MPR_STARTING_RATING;
 
-  if (!existingRating) {
-    const { error: ratingError } = await admin.from("player_ratings").insert({
-      user_id: userId,
-      current_rating: startingRating,
-      peak_rating: startingRating,
-      matches_played: 0,
-      wins: 0,
-      losses: 0,
-      draws: 0,
-      starting_rating_set_at: new Date().toISOString(),
-    });
+  const writes: Promise<unknown>[] = [];
 
-    if (ratingError) logError("onboarding.insert_rating", ratingError, { userId });
+  if (!existingUser) {
+    writes.push(
+      (async () => {
+        const { error: insertError } = await admin.from("users").insert({
+          id: userId,
+          email,
+          full_name: displayName,
+          timezone: "Asia/Makassar",
+          locale: "id",
+        });
+        if (insertError) logError("onboarding.insert_user", insertError, { userId });
+      })()
+    );
+  }
+
+  if (!existingProfile) {
+    writes.push(
+      (async () => {
+        const { error: profileError } = await admin.from("player_profiles").insert({
+          user_id: userId,
+          display_name: displayName,
+          is_profile_public: true,
+          profile_visibility: "public",
+          preferred_hand: "right",
+          backhand: "two_handed",
+          play_frequency: "weekly",
+          self_assessed_level: "beginner",
+          completion_score: 40,
+        });
+        if (profileError) logError("onboarding.insert_profile", profileError, { userId });
+      })()
+    );
+  }
+
+  if (!existingRating) {
+    writes.push(
+      (async () => {
+        const { error: ratingError } = await admin.from("player_ratings").insert({
+          user_id: userId,
+          current_rating: startingRating,
+          peak_rating: startingRating,
+          matches_played: 0,
+          wins: 0,
+          losses: 0,
+          draws: 0,
+          starting_rating_set_at: new Date().toISOString(),
+        });
+        if (ratingError) logError("onboarding.insert_rating", ratingError, { userId });
+      })()
+    );
   } else if (existingRating.matches_played === 0 && !existingRating.starting_rating_set_at) {
     // Baris lama bisa dibuat trigger signup tanpa penanda kategori.
     // Rating pemain lama TIDAK ditimpa; cukup tandai agar tidak ada
     // permintaan memilih kategori awal lagi.
-    const { error: ratingError } = await admin
-      .from("player_ratings")
-      .update({ starting_rating_set_at: new Date().toISOString() })
-      .eq("user_id", userId)
-      .is("starting_rating_set_at", null)
-      .eq("matches_played", 0);
-
-    if (ratingError) logError("onboarding.update_rating", ratingError, { userId });
+    writes.push(
+      (async () => {
+        const { error: ratingError } = await admin
+          .from("player_ratings")
+          .update({ starting_rating_set_at: new Date().toISOString() })
+          .eq("user_id", userId)
+          .is("starting_rating_set_at", null)
+          .eq("matches_played", 0);
+        if (ratingError) logError("onboarding.update_rating", ratingError, { userId });
+      })()
+    );
   }
+
+  await Promise.all(writes);
 
   return { created: !existingUser, skipped: false, viaAdmin: true };
 }
