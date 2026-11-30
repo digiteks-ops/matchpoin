@@ -14,7 +14,7 @@ import {
   Flame,
   UserPlus,
 } from "lucide-react";
-import { RATING_TIER_RANGES } from "@/lib/rating/rating-tier-core.mjs";
+import { RATING_TIERS } from "@/lib/rating/rating-tier-core.mjs";
 import { SocialLinks } from "@/components/layout/social-links";
 
 // Canonical hanya untuk beranda; halaman lain memakai URL-nya masing-masing.
@@ -23,34 +23,22 @@ export const metadata = {
 };
 
 export default function HomePage() {
-  // Rentang diambil dari satu sumber (rating-tier-core) agar sama dengan
-  // filter level di /players dan /leaderboard.
-  const ratingLevels = [
-    {
-      category: "Pemula",
-      range: RATING_TIER_RANGES.beginner,
-      desc: "Pemain pemula, junior muda, serta sebagian besar pemain klub rekreasional atau tingkat masuk.",
-      color: "bg-blue-50 text-blue-800 border-blue-200",
-    },
-    {
-      category: "Menengah",
-      range: RATING_TIER_RANGES.intermediate,
-      desc: "Pemain klub tingkat menengah hingga mahir dan pemain junior kompetitif.",
-      color: "bg-emerald-50 text-emerald-800 border-emerald-200",
-    },
-    {
-      category: "Mahir",
-      range: RATING_TIER_RANGES.advanced,
-      desc: "Pemain tingkat perguruan, junior level tinggi, dan profesional wanita.",
-      color: "bg-amber-50 text-amber-800 border-amber-200",
-    },
-    {
-      category: "Elite",
-      range: RATING_TIER_RANGES.expert,
-      desc: "Pemain perguruan elite Divisi I dan profesional pria yang bertanding di tur dunia.",
-      color: "bg-rose-50 text-rose-800 border-rose-200",
-    },
-  ];
+  // Kategori, rentang, dan deskripsi diambil dari satu sumber
+  // (MPR_CATEGORIES via rating-tier-core) agar sama dengan filter di
+  // /players dan /leaderboard. Warna hanya urusan tampilan beranda.
+  const ratingLevelColors: Record<string, string> = {
+    novice: "bg-sky-50 text-sky-800 border-sky-200",
+    beginner: "bg-blue-50 text-blue-800 border-blue-200",
+    intermediate: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    "strong-club": "bg-amber-50 text-amber-800 border-amber-200",
+    advanced: "bg-rose-50 text-rose-800 border-rose-200",
+  };
+  const ratingLevels = RATING_TIERS.map((tier) => ({
+    category: tier.label,
+    range: tier.rangeLabel ?? `${tier.min} – ${tier.max}`,
+    desc: tier.description,
+    color: ratingLevelColors[tier.level] ?? ratingLevelColors.beginner,
+  }));
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -177,14 +165,13 @@ export default function HomePage() {
               Kategori MPR (MatchPoin Rating)
             </h2>
             <p className="text-slate-600 mt-2 text-sm sm:text-base">
-              MPR adalah rating internal Matchpoin pada skala 1.000–16.500. Rating menilai
-              persentase game yang Anda menangkan, bukan sekadar menang atau kalah, dan
-              bergerak berdasarkan hasil pertandingan yang valid. Rating terbuka untuk
-              dilihat semua pemain.
+              Sistem rating MATCHPOIN adalah metrik independen internal yang objektif,
+              berdasarkan hasil pertandingan nyata. Rating terbuka untuk dilihat semua
+              pemain.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {ratingLevels.map((lvl) => (
               <div
                 key={lvl.category}
@@ -205,9 +192,9 @@ export default function HomePage() {
             <div className="flex items-center gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <p className="text-xs sm:text-sm text-slate-700">
-                Rating awal mengikuti level yang Anda pilih saat mendaftar (MPR 1.500–5.500).
-                Setelah itu MPR bergerak dari persentase game pada pertandingan valid, dan
-                statusnya menjadi Terpercaya setelah 3 pertandingan valid.
+                Rating awal pemain baru adalah MPR 3.000 (Pemula / Rekreasi). Setelah itu MPR
+                bergerak dari hasil pertandingan valid, dan statusnya menjadi
+                Terpercaya setelah 3 pertandingan valid.
               </p>
             </div>
             <Link href="/register">
@@ -293,7 +280,7 @@ export default function HomePage() {
               </div>
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Rating awal sesuai level</span>
+                <span>Mulai dari MPR 3.000 (Pemula / Rekreasi)</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Users className="w-4 h-4 text-matchpoin-tennis" />

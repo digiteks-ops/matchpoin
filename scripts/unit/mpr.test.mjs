@@ -42,25 +42,29 @@ test("skala MPR v3: integer 1.000–16.500 dan pembagi 4.000", () => {
   assert.equal(mprClampRating(null), 1000);
 });
 
-test("kategori: Pemula, Menengah, Mahir, Elite", () => {
+test("kategori: Novice, Beginner, Intermediate, Strong Club, Advanced", () => {
   assert.deepEqual(
     MPR_CATEGORIES.map((category) => [category.label, category.minRating, category.maxRating]),
     [
-      ["Pemula", 1000, 3999],
-      ["Menengah", 4000, 7999],
-      ["Mahir", 8000, 13999],
-      ["Elite", 14000, 16500],
+      ["Pemula Baru (Novice)", 1000, 1999],
+      ["Pemula / Rekreasi (Beginner)", 2000, 3999],
+      ["Menengah (Intermediate)", 4000, 5999],
+      ["Menengah Atas (Strong Club)", 6000, 7999],
+      ["Mahir (Advanced)", 8000, 16500],
     ]
   );
 
-  assert.equal(mprCategory(1000), "beginner");
+  assert.equal(mprCategory(1000), "novice");
+  assert.equal(mprCategory(1999), "novice");
+  assert.equal(mprCategory(2000), "beginner");
   assert.equal(mprCategory(3999), "beginner");
   assert.equal(mprCategory(4000), "intermediate");
-  assert.equal(mprCategory(7999), "intermediate");
+  assert.equal(mprCategory(5999), "intermediate");
+  assert.equal(mprCategory(6000), "strong-club");
+  assert.equal(mprCategory(7999), "strong-club");
   assert.equal(mprCategory(8000), "advanced");
-  assert.equal(mprCategory(13999), "advanced");
-  assert.equal(mprCategory(14000), "expert");
-  assert.equal(mprCategoryLabel(8000), "Mahir");
+  assert.equal(mprCategory(16500), "advanced");
+  assert.equal(mprCategoryLabel(8000), "Mahir (Advanced)");
 });
 
 test("rating awal sesuai level, default 3.000", () => {

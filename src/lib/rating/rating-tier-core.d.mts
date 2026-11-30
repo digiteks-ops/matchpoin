@@ -3,6 +3,8 @@ export interface RatingTier {
   label: string;
   min: number;
   max: number | null;
+  rangeLabel?: string | null;
+  description?: string | null;
 }
 
 export const RATING_TIERS: RatingTier[];

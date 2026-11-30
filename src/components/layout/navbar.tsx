@@ -119,7 +119,6 @@ export function Navbar() {
   const loginHref = "/login";
   const registerHref = "/register";
   const navLinks = [
-    { href: "/", label: "Beranda" },
     { href: "/matches", label: "Pertandingan", icon: LayoutDashboard },
     { href: "/tournament", label: "Turnamen", icon: Trophy },
     { href: "/communities", label: "Komunitas", icon: Users },

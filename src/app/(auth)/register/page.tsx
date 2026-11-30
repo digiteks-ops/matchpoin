@@ -28,7 +28,7 @@ import {
 import { AlertCircle, ArrowLeft, Loader2, CheckCircle2, ShieldCheck } from "lucide-react";
 
 // Level saat mendaftar menjadi jangkar kalibrasi MPR awal. Kategori tampilan
-// (Pemula/Menengah/Mahir/Elite) tetap ditentukan dari hasil pertandingan.
+// (Beginner/Intermediate/Advanced/Pro) tetap ditentukan dari hasil pertandingan.
 
 export default function RegisterPage() {
   const router = useRouter();

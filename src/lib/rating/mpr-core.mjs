@@ -119,45 +119,55 @@ export const MPR_PLAYER_LEVELS = [
 // ---------------------------------------------------------------------------
 
 /**
- * Empat kategori umum MPR. Batas memakai interval [minRating, maxRating].
+ * Lima kategori umum MPR. Batas memakai interval [minRating, maxRating].
  * Deskripsi ditampilkan apa adanya di UI (Bahasa Indonesia).
+ *
+ * Batas internal dibuat bersambung supaya filter rentang tidak tumpang tindih
+ * (2.000 hanya masuk Beginner, bukan Novice). Label rentang tetap mengikuti
+ * tabel resmi: 1.000–2.000, 2.000–4.000, 4.000–6.000, 6.000–8.000, 8.000–10.000.
+ * Kategori Mahir adalah kategori tertinggi, jadi rating di atas 10.000 tetap
+ * masuk Mahir sampai kategori baru ditetapkan.
  */
 export const MPR_CATEGORIES = [
   {
-    key: "beginner",
-    label: "Pemula",
+    key: "novice",
+    label: "Pemula Baru (Novice)",
     minRating: 1000,
+    maxRating: 1999,
+    rangeLabel: "1.000 – 2.000",
+    description: "Baru mulai bermain tenis dan sedang mempelajari pukulan dasar.",
+  },
+  {
+    key: "beginner",
+    label: "Pemula / Rekreasi (Beginner)",
+    minRating: 2000,
     maxRating: 3999,
-    rangeLabel: "1.000 – 4.000",
-    description:
-      "Pemain pemula, pemain junior muda, serta sebagian besar pemain klub rekreasional atau tingkat masuk.",
+    rangeLabel: "2.000 – 4.000",
+    description: "Pemain rekreasi yang rutin bermain di klub.",
   },
   {
     key: "intermediate",
-    label: "Menengah",
+    label: "Menengah (Intermediate)",
     minRating: 4000,
+    maxRating: 5999,
+    rangeLabel: "4.000 – 6.000",
+    description: "Pemain klub menengah dengan pukulan dan strategi dasar.",
+  },
+  {
+    key: "strong-club",
+    label: "Menengah Atas (Strong Club)",
+    minRating: 6000,
     maxRating: 7999,
-    rangeLabel: "4.000 – 8.000",
-    description:
-      "Pemain klub tingkat menengah hingga mahir dan pemain junior kompetitif.",
+    rangeLabel: "6.000 – 8.000",
+    description: "Pemain klub kuat yang rutin bertanding.",
   },
   {
     key: "advanced",
-    label: "Mahir",
+    label: "Mahir (Advanced)",
     minRating: 8000,
-    maxRating: 13999,
-    rangeLabel: "8.000 – 14.000",
-    description:
-      "Pemain tenis tingkat perguruan, pemain junior level tinggi, dan pemain profesional wanita.",
-  },
-  {
-    key: "expert",
-    label: "Elite",
-    minRating: 14000,
     maxRating: 16500,
-    rangeLabel: "14.000 – 16.500",
-    description:
-      "Pemain tenis perguruan elite Divisi I dan pemain profesional pria yang bertanding di tur dunia.",
+    rangeLabel: "8.000 – 10.000",
+    description: "Pemain kompetitif, universitas, hingga turnamen.",
   },
 ];
 
@@ -235,7 +245,7 @@ export function mprInitialRating(level) {
   return Number.isFinite(value) ? value : MPR_DEFAULT_INITIAL_RATING;
 }
 
-/** Key kategori ("beginner" | "intermediate" | "advanced" | "expert") dari sebuah MPR. */
+/** Key kategori ("novice" | "beginner" | "intermediate" | "strong-club" | "advanced") dari sebuah MPR. */
 export function mprCategory(rating) {
   const value = toNumber(rating) ?? MPR_MIN_RATING;
   for (const category of MPR_CATEGORIES) {
@@ -250,7 +260,7 @@ export function mprCategoryOf(rating) {
   return MPR_CATEGORIES.find((category) => category.key === key) ?? MPR_CATEGORIES[0];
 }
 
-/** Label kategori Bahasa Indonesia, mis. "Menengah". */
+/** Label kategori, mis. "Intermediate". */
 export function mprCategoryLabel(rating) {
   return mprCategoryOf(rating).label;
 }

@@ -449,7 +449,7 @@ export default function PlayersDirectoryClient() {
               className="h-10 w-full md:w-40 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
               aria-label="Filter level"
             >
-              {/* Pemula 1.000–3.999, Menengah 4.000–7.999, Mahir 8.000–13.999, Elite 14.000+ */}
+              {/* Beginner 1.000–4.000, Intermediate 5.000–8.000, Advanced 9.000–12.000, Pro 13.000+ */}
               {RATING_TIER_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}

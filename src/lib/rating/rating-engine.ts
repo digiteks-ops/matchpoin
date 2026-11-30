@@ -95,7 +95,12 @@ export {
   validateMatchForMpr,
 };
 
-export type MprCategory = "Pemula" | "Menengah" | "Mahir" | "Elite";
+export type MprCategory =
+  | "Pemula Baru (Novice)"
+  | "Pemula / Rekreasi (Beginner)"
+  | "Menengah (Intermediate)"
+  | "Menengah Atas (Strong Club)"
+  | "Mahir (Advanced)";
 
 export interface RatingCategoryInfo {
   category: MprCategory;
@@ -116,7 +121,7 @@ export const RATING_CATEGORIES: RatingCategoryInfo[] = MPR_CATEGORIES.map((categ
 }));
 
 /**
- * Returns the MPR category label (Bahasa Indonesia) for a given rating value.
+ * Returns the MPR category label for a given rating value.
  */
 export function getRatingCategory(rating: number): MprCategory {
   return mprCategoryLabel(rating) as MprCategory;

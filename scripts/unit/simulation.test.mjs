@@ -111,9 +111,18 @@ test("rating changes depend on opponent strength", () => {
   assert.ok(badLoss.match.expected > 0.5);
 });
 
-test("kategori MPR memakai label Bahasa Indonesia", () => {
+test("kategori MPR memakai label dari MPR_CATEGORIES", () => {
   const labels = new Set(players.map((player) => player.category));
   for (const label of labels) {
-    assert.ok(["Pemula", "Menengah", "Mahir", "Elite"].includes(label), label);
+    assert.ok(
+      [
+        "Pemula Baru (Novice)",
+        "Pemula / Rekreasi (Beginner)",
+        "Menengah (Intermediate)",
+        "Menengah Atas (Strong Club)",
+        "Mahir (Advanced)",
+      ].includes(label),
+      label
+    );
   }
 });

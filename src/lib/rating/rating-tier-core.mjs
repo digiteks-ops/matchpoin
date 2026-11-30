@@ -1,9 +1,10 @@
 // Tingkatan kategori MPR (MatchPoin Rating) yang dipakai di seluruh aplikasi.
 //
-//   Pemula     1.000 –  3.999
-//   Menengah   4.000 –  7.999
-//   Mahir      8.000 – 13.999
-//   Elite     14.000 – 16.500
+//   Novice          1.000 –  2.000
+//   Beginner        2.000 –  4.000
+//   Intermediate    4.000 –  6.000
+//   Strong Club     6.000 –  8.000
+//   Advanced        8.000 – 10.000
 //
 // Batas aslinya ada di satu tempat: MPR_CATEGORIES (src/lib/rating/mpr-core.mjs).
 // File ini hanya menyusun ulang bentuknya untuk UI, supaya batas kategori tidak
@@ -36,7 +37,7 @@ function toRating(value) {
   return Number.isFinite(rating) ? rating : MPR_MIN_RATING;
 }
 
-/** Kategori dari sebuah rating; nilai tidak valid dianggap Pemula (1000). */
+/** Kategori dari sebuah rating; nilai tidak valid dianggap Beginner (1000). */
 export function ratingTierOf(rating) {
   const value = toRating(rating);
   for (const tier of RATING_TIERS) {
@@ -45,10 +46,10 @@ export function ratingTierOf(rating) {
   return RATING_TIERS[RATING_TIERS.length - 1].level;
 }
 
-/** Label tampilan Bahasa Indonesia, mis. "Menengah". */
+/** Label tampilan kategori, mis. "Intermediate". */
 export function ratingTierLabel(rating) {
   const level = ratingTierOf(rating);
-  return RATING_TIERS.find((tier) => tier.level === level)?.label ?? "Pemula";
+  return RATING_TIERS.find((tier) => tier.level === level)?.label ?? "Beginner";
 }
 
 /**
@@ -61,7 +62,7 @@ export function matchesRatingTier(selected, rating) {
   return ratingTierOf(rating) === String(selected).trim().toLowerCase();
 }
 
-/** Opsi untuk <select>/tombol filter: Semua Level + 4 kategori MPR. */
+/** Opsi untuk <select>/tombol filter: Semua Level + 5 kategori MPR. */
 export const RATING_TIER_OPTIONS = [
   { value: "all", label: "Semua Level" },
   ...RATING_TIERS.map((tier) => ({ value: tier.level, label: tier.label })),

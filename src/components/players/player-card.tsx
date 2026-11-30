@@ -25,8 +25,8 @@ interface PlayerCardProps {
 export function PlayerCard({ player, onChallenge, isChallenging = false }: PlayerCardProps) {
   const getRatingBadgeColor = (rating: number) => {
     const tier = ratingTierOf(rating);
-    if (tier === "expert") return "bg-rose-100 text-rose-800 border-rose-300";
-    if (tier === "advanced") return "bg-purple-100 text-purple-800 border-purple-300";
+    if (tier === "advanced") return "bg-rose-100 text-rose-800 border-rose-300";
+    if (tier === "strong-club") return "bg-purple-100 text-purple-800 border-purple-300";
     if (tier === "intermediate") return "bg-amber-100 text-amber-800 border-amber-300";
     return "bg-blue-100 text-blue-800 border-blue-300";
   };

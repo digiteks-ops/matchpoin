@@ -108,7 +108,7 @@ const ORDERING: Record<PublicPlayerOrder, OrderClause[]> = {
     { column: "last_seen_at", ascending: false, nullsFirst: false },
     { column: "display_name", ascending: true },
   ],
-  // Level mengikuti tingkat rating: Expert (tertinggi) → Beginner.
+  // Level mengikuti tingkat rating: Mahir (tertinggi) → Novice.
   level: [
     { column: "current_rating", ascending: false },
     { column: "display_name", ascending: true },

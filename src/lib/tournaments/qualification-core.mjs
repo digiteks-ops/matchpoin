@@ -16,13 +16,14 @@ import { ratingTierOf } from "../rating/rating-tier-core.mjs";
 export const QUALIFICATION_SLOTS = 8;
 
 /**
- * Kelas kualifikasi dari MPR. Advanced menggabungkan tier Advanced dan Expert
- * (MPR 1600+) supaya filter hanya punya tiga pilihan.
+ * Kelas kualifikasi dari MPR. Novice + Beginner menjadi kelas Beginner,
+ * Intermediate + Strong Club menjadi kelas Intermediate, Mahir menjadi
+ * Advanced, supaya filter tetap punya tiga pilihan.
  */
 export function qualificationClassOfRating(rating) {
   const tier = ratingTierOf(rating);
-  if (tier === "beginner") return "beginner";
-  if (tier === "intermediate") return "intermediate";
+  if (tier === "novice" || tier === "beginner") return "beginner";
+  if (tier === "intermediate" || tier === "strong-club") return "intermediate";
   return "advanced";
 }
 
