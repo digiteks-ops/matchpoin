@@ -29,13 +29,15 @@ test("non-admin status-change API returns 401/403", async ({ page }) => {
   expect([401, 403]).toContain(response.status());
 });
 
-test("admin sees the admin shell and registration tools", async ({ page }) => {
+test("admin sees the admin shell and settings tool", async ({ page }) => {
   const admin = adminCreds();
   await login(page, admin.email, admin.password);
   await page.goto("/admin");
-  await expect(page.getByText(/matchpoin admin/i)).toBeVisible({ timeout: 20_000 });
-  await page.goto("/admin/tournaments");
-  await expect(page.getByRole("heading", { name: /manajemen turnamen/i })).toBeVisible();
+  await expect(page.getByText(/matchpoin admin/i).first()).toBeVisible({ timeout: 20_000 });
+  await page.goto("/admin/settings");
+  await expect(page.getByRole("heading", { name: /pengaturan admin/i }).first()).toBeVisible({
+    timeout: 20_000,
+  });
 });
 
 test("admin settings tabs load the section selected by the URL", async ({ page }) => {
@@ -44,10 +46,8 @@ test("admin settings tabs load the section selected by the URL", async ({ page }
 
   const sections: Array<[string, RegExp]> = [
     ["overview", /statistik cepat/i],
-    ["users", /daftar pengguna & role/i],
-    ["players", /direktori pemain publik/i],
+    ["users", /daftar pengguna & pemain/i],
     ["matches", /daftar pertandingan/i],
-    ["tournaments", /turnamen liga \(liga tennis ika 17\)/i],
   ];
 
   for (const [tab, section] of sections) {
@@ -55,7 +55,13 @@ test("admin settings tabs load the section selected by the URL", async ({ page }
     await expect(page.getByText(section).first()).toBeVisible({ timeout: 20_000 });
   }
 
+  // Legacy tab names are mapped to their current equivalent.
+  await page.goto("/admin/settings?tab=players");
+  await expect(page.getByText(/daftar pengguna & pemain/i).first()).toBeVisible({
+    timeout: 20_000,
+  });
+
   await page.getByRole("tab", { name: /manajemen pengguna/i }).click();
   await expect(page).toHaveURL(/tab=users/);
-  await expect(page.getByText(/daftar pengguna & role/i).first()).toBeVisible();
+  await expect(page.getByText(/daftar pengguna & pemain/i).first()).toBeVisible();
 });

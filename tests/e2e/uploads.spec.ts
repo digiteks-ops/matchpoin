@@ -36,22 +36,37 @@ test("avatar upload replaces the old file", async ({ page }) => {
   test.skip((await input.count()) === 0, "BLOCKED: avatar file input not found");
 
   await input.setInputFiles({ name: "e2e-avatar.png", mimeType: "image/png", buffer: PNG });
-  await expect(page.getByText(/berhasil diperbarui/i)).toBeVisible({ timeout: 30_000 });
 
   const id = await userIdByEmail(player.email);
-  const { body } = await serviceRest(`users?select=avatar_url&id=eq.${id}`);
-  const firstUrl = Array.isArray(body) ? body[0]?.avatar_url : null;
+  const avatarUrl = async () => {
+    const { body } = await serviceRest(`users?select=avatar_url&id=eq.${id}`);
+    return Array.isArray(body) ? (body[0]?.avatar_url ?? null) : null;
+  };
+
+  // Poll the stored value rather than the toast: "berhasil diperbarui" stays
+  // visible ~3s, so asserting on it can pass before the upload has committed.
+  await expect
+    .poll(avatarUrl, { timeout: 30_000, message: "first avatar should be stored" })
+    .toBeTruthy();
+  const firstUrl = await avatarUrl();
   expect(firstUrl).toBeTruthy();
 
   await input.setInputFiles({ name: "e2e-avatar-2.png", mimeType: "image/png", buffer: PNG });
-  await expect(page.getByText(/berhasil diperbarui/i)).toBeVisible({ timeout: 30_000 });
 
-  const { body: after } = await serviceRest(`users?select=avatar_url&id=eq.${id}`);
-  const secondUrl = Array.isArray(after) ? after[0]?.avatar_url : null;
+  await expect
+    .poll(avatarUrl, { timeout: 30_000, message: "avatar_url should change after re-upload" })
+    .not.toBe(firstUrl);
+
+  const secondUrl = await avatarUrl();
   expect(secondUrl).toBeTruthy();
   expect(secondUrl).not.toBe(firstUrl);
 
-  const oldResponse = await fetch(firstUrl);
+  // Supabase serves public objects through Cloudflare with
+  // `Cache-Control: max-age=3600`, so the deleted object can still answer 200
+  // from the edge for a while. A cache-busting query reaches the origin and
+  // actually reflects the deletion.
+  const bust = `${firstUrl}${firstUrl.includes("?") ? "&" : "?"}cachebust=${Date.now()}`;
+  const oldResponse = await fetch(bust);
   expect([400, 403, 404]).toContain(oldResponse.status);
 });
 

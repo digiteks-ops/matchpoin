@@ -54,17 +54,27 @@ test("a player cannot read other players' registrations", async () => {
 
 test("a player cannot read chat messages of other conversations", async () => {
   const { email, password } = playerCreds();
+  const id = await userIdByEmail(email);
   const token = await accessToken(email, password);
   const { url, anonKey } = supabaseAdminEnv();
 
-  const response = await fetch(`${url}/rest/v1/messages?select=id,conversation_id&limit=5`, {
+  const response = await fetch(`${url}/rest/v1/messages?select=id,conversation_id&limit=50`, {
     headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
   });
   const rows = await response.json();
   expect(Array.isArray(rows)).toBe(true);
-  // Only messages of conversations the player belongs to may appear; a fresh
-  // test account has none.
-  expect(rows).toHaveLength(0);
+
+  // The test account is shared, so it may legitimately own conversations
+  // created by earlier specs. What must never happen is a message from a
+  // conversation the player is not a member of.
+  const { body: memberships } = await serviceRest(
+    `conversation_members?select=conversation_id&user_id=eq.${id}`
+  );
+  const joined = new Set(
+    (Array.isArray(memberships) ? memberships : []).map((m: any) => m.conversation_id)
+  );
+  const leaked = rows.filter((row: any) => !joined.has(row.conversation_id));
+  expect(leaked).toHaveLength(0);
 });
 
 test("storage rejects writes into another user's avatar folder", async () => {

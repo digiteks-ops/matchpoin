@@ -24,6 +24,17 @@ export const env = (name: string): string => (process.env[name] ?? "").trim();
 export const baseUrl = (): string =>
   env("PLAYWRIGHT_BASE_URL") || env("NEXT_PUBLIC_SITE_URL") || "http://localhost:3000";
 
+/**
+ * Header for `/api/cron/*`. The routes require `CRON_SECRET` whenever it is
+ * set in the environment (production always, and local dev if configured), so
+ * tests must send it or they get a 401 that looks like a handler failure.
+ * Returns an empty object when no secret is configured (dev without secret).
+ */
+export function cronAuthHeaders(): Record<string, string> {
+  const secret = env("CRON_SECRET");
+  return secret ? { Authorization: `Bearer ${secret}` } : {};
+}
+
 export function playerCreds() {
   return { email: env("TEST_PLAYER_EMAIL"), password: env("TEST_PLAYER_PASSWORD") };
 }
@@ -146,16 +157,20 @@ export async function createOpenMatchViaUi(page: Page, title: string) {
   await page.locator("#courtName").fill("E2E Court");
   // Province and city are required before the submit button is enabled.
   const provinceSelect = page.locator("#province");
-  await provinceSelect
-    .selectOption({ label: "Sulawesi Selatan" })
-    .catch(async () => provinceSelect.selectOption({ index: 1 }));
-  await page
-    .waitForFunction(() => document.querySelectorAll("#cityName option").length > 1)
-    .catch(() => undefined);
+  await provinceSelect.selectOption({ label: "Sulawesi Selatan" }).catch(async () => {
+    await provinceSelect.selectOption({ index: 1 });
+  });
+  // Cities load asynchronously after the province changes; wait for the option
+  // to be attached before selecting from the list.
   const citySelect = page.locator("#cityName");
-  await citySelect
-    .selectOption({ label: "Makassar" })
-    .catch(async () => citySelect.selectOption({ index: 1 }));
+  await page
+    .waitForFunction(() => document.querySelectorAll("#cityName option").length > 1, undefined, {
+      timeout: 30_000,
+    })
+    .catch(() => undefined);
+  await citySelect.selectOption({ label: "Makassar" }).catch(async () => {
+    await citySelect.selectOption({ index: 1 });
+  });
   // Open matches default to the MPR starting range (3000-9999) in the WIP v3
   // rules. Widen it so any test account can join.
   await page.locator("#minRating").fill("1000").catch(() => undefined);

@@ -8,6 +8,7 @@ import {
   requireEnv,
   serviceRest,
   userIdByEmail,
+  cronAuthHeaders,
 } from "./helpers";
 
 /**
@@ -42,6 +43,22 @@ const PNG = Buffer.from(
 );
 
 const PREFIX = `E2E-Review-${Date.now()}`;
+
+/**
+ * Anti rating-farming blocks a new challenge when the same pair already played
+ * SAME_PAIR_MAX_MATCHES times in SAME_PAIR_WINDOW_DAYS. These specs are re-run
+ * often against the shared test accounts, so leftover matches from earlier runs
+ * make later runs fail with a 400 that looks unrelated to what is being tested.
+ * Clear only this suite's own matches (identified by its E2E-Review prefix).
+ */
+async function clearStaleReviewMatches() {
+  const { body } = await serviceRest(
+    `matches?select=id&title=like.${encodeURIComponent("E2E-Review-%")}`
+  );
+  for (const row of Array.isArray(body) ? body : []) {
+    await deleteMatch(row.id);
+  }
+}
 
 async function deleteMatch(matchId: string) {
   await serviceRest(`disputes?match_id=eq.${matchId}`, { method: "DELETE" });
@@ -79,16 +96,21 @@ async function fillMatchBasics(page: Parameters<typeof login>[0], title: string)
   await page.locator("#courtName").fill("E2E Court");
 
   const provinceSelect = page.locator("#province");
-  await provinceSelect
-    .selectOption({ label: "Sulawesi Selatan" })
-    .catch(async () => provinceSelect.selectOption({ index: 1 }));
-  await page
-    .waitForFunction(() => document.querySelectorAll("#cityName option").length > 1)
-    .catch(() => undefined);
+  await provinceSelect.selectOption({ label: "Sulawesi Selatan" }).catch(async () => {
+    await provinceSelect.selectOption({ index: 1 });
+  });
+  // Cities load asynchronously after the province changes. Waiting for the
+  // option to be *attached* avoids selecting from a still-empty list (which
+  // left the form incomplete and hung the flow).
   const citySelect = page.locator("#cityName");
-  await citySelect
-    .selectOption({ label: "Makassar" })
-    .catch(async () => citySelect.selectOption({ index: 1 }));
+  await page
+    .waitForFunction(() => document.querySelectorAll("#cityName option").length > 1, undefined, {
+      timeout: 30_000,
+    })
+    .catch(() => undefined);
+  await citySelect.selectOption({ label: "Makassar" }).catch(async () => {
+    await citySelect.selectOption({ index: 1 });
+  });
 }
 
 async function createChallengeViaUi(
@@ -122,6 +144,10 @@ async function createOpenMatchViaUi(
   await page.goto("/matches/new");
   await page.getByRole("button", { name: /^Open Match/ }).click();
   await fillMatchBasics(page, title);
+  // Open matches default to a narrow MPR range, which can exclude the second
+  // test account. Widen it so the join in the next step is allowed.
+  await page.locator("#minRating").fill("1000").catch(() => undefined);
+  await page.locator("#maxRating").fill("16500").catch(() => undefined);
 
   const submit = page.getByRole("button", { name: /^Buat Pertandingan Terbuka$/ });
   await expect(submit).toBeEnabled({ timeout: 30_000 });
@@ -237,10 +263,15 @@ test.describe.serial("Phase 4 admin review smoke", () => {
   let openMatchId = "";
   let expiredChallengeId = "";
 
+  test.beforeAll(async () => {
+    await clearStaleReviewMatches();
+  });
+
   test.afterAll(async () => {
     for (const id of [challengeId, openMatchId, expiredChallengeId]) {
       if (id) await deleteMatch(id);
     }
+    await clearStaleReviewMatches();
   });
 
   test("pemain membuat Tantang dan lawan menerimanya", async ({ page, browser }) => {
@@ -317,7 +348,7 @@ test.describe.serial("Phase 4 admin review smoke", () => {
     const player2 = player2Creds();
 
     await login(page, player.email, player.password);
-    await submitResultWithPhoto(page, challengeId, 8, 3);
+    await submitResultWithPhoto(page, challengeId, 6, 3);
 
     const { body: proofs } = await serviceRest(
       `match_results?select=metadata&match_id=eq.${challengeId}`
@@ -374,7 +405,7 @@ test.describe.serial("Phase 4 admin review smoke", () => {
     const admin = adminCreds();
 
     await login(page, player.email, player.password);
-    await submitResultWithPhoto(page, openMatchId, 8, 2);
+    await submitResultWithPhoto(page, openMatchId, 6, 2);
 
     const context2 = await browser.newContext();
     const page2 = await context2.newPage();
@@ -442,7 +473,12 @@ test.describe.serial("Phase 4 admin review smoke", () => {
     });
     expect(invited.ok, JSON.stringify(invited.body)).toBe(true);
 
-    const cron = await page.request.get("/api/cron/expire-challenges");
+    const cron = await page.request.get("/api/cron/expire-challenges", {
+      headers: cronAuthHeaders(),
+    });
+    // Without the secret the endpoint correctly refuses the call; that is an
+    // environment gap, not a cron defect, so report it as blocked.
+    test.skip(cron.status() === 401, "BLOCKED: CRON_SECRET belum diset di .env.test.local");
     expect(cron.status()).toBe(200);
     expect((await cron.json()).success).toBe(true);
 
