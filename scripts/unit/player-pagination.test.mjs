@@ -13,10 +13,11 @@ const leaderboardClient = await read("src/app/leaderboard/leaderboard-client.tsx
 const playersRoute = await read("src/app/api/players/route.ts");
 const leaderboardRoute = await read("src/app/api/leaderboard/route.ts");
 
-test("satu konstanta ukuran halaman: 21 pemain", () => {
+test("satu konstanta ukuran halaman: 21 pemain, 20 leaderboard", () => {
   assert.match(pagination, /export const PLAYERS_PAGE_SIZE = 21;/);
+  assert.match(pagination, /export const LEADERBOARD_PAGE_SIZE = 20;/);
   assert.match(playersClient, /PLAYERS_PAGE_SIZE/);
-  assert.match(leaderboardClient, /PLAYERS_PAGE_SIZE/);
+  assert.match(leaderboardClient, /LEADERBOARD_PAGE_SIZE/);
   assert.match(playersRoute, /PLAYERS_PAGE_SIZE/);
   assert.match(leaderboardRoute, /PLAYERS_PAGE_SIZE/);
 });
@@ -25,7 +26,8 @@ test("paginasi dihitung di server dengan COUNT + LIMIT/OFFSET", () => {
   assert.match(service, /count: "exact"/);
   assert.match(service, /totalPagesFor\(total, pageSize\)/);
   assert.match(service, /const page = clampPage\(options\.page, totalPages\)/);
-  assert.match(service, /const from = pageOffset\(page, pageSize\)/);
+  assert.match(service, /const requestedFrom = pageOffset\(requestedPage, pageSize\)/);
+  assert.match(service, /readPage\(pageOffset\(page, pageSize\)\)/);
   assert.match(service, /\.range\(from, to\)/);
 });
 
