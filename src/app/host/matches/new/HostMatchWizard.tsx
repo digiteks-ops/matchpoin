@@ -70,10 +70,10 @@ const STEPS = [
   { id: 9, title: "Peran Host", hint: "Ikut bermain atau mengelola" },
 ] as const;
 
-const MATCH_KIND_OPTIONS: Array<{ id: MatchKind; desc: string }> = [
+const MATCH_KIND_OPTIONS: Array<{ id: MatchKind; desc: string; comingSoon?: boolean }> = [
   { id: "single", desc: "1 vs 1. Cocok untuk uji tanding cepat." },
   { id: "double", desc: "2 vs 2. Empat pemain dalam satu lapangan." },
-  { id: "coaching", desc: "Sesi latihan bersama host sebagai pelatih." },
+  { id: "coaching", desc: "Sesi latihan bersama host sebagai pelatih.", comingSoon: true },
 ];
 
 const GENDER_OPTIONS: MatchGender[] = ["any", "male", "female", "mixed"];
@@ -369,22 +369,47 @@ export function HostMatchWizard({
           )}
 
           {step === 2 && (
-            <div className="grid gap-2 sm:grid-cols-3">
-              {MATCH_KIND_OPTIONS.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => changeKind(option.id)}
-                  className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
-                    matchKind === option.id
-                      ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                  }`}
-                >
-                  <span className="text-xs font-bold">{MATCH_KIND_LABELS[option.id]}</span>
-                  <span className="text-[10px] leading-relaxed text-slate-400">{option.desc}</span>
-                </button>
-              ))}
+            <div className="space-y-3">
+              <div className="grid gap-2 sm:grid-cols-3">
+                {MATCH_KIND_OPTIONS.map((option) => {
+                  // Sesi coaching belum dirilis; tombol dikunci dan diberi label
+                  // "Segera Hadir" agar host tidak salah memilih.
+                  const locked = option.comingSoon === true;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => {
+                        if (!locked) changeKind(option.id);
+                      }}
+                      disabled={locked}
+                      aria-disabled={locked}
+                      className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
+                        locked
+                          ? "cursor-not-allowed border-slate-200 bg-slate-100/70 text-slate-400"
+                          : matchKind === option.id
+                          ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                      }`}
+                    >
+                      <span className="flex w-full items-center justify-between gap-2">
+                        <span className="text-xs font-bold">{MATCH_KIND_LABELS[option.id]}</span>
+                        {locked && (
+                          <Badge variant="secondary" className="text-[9px] font-bold">
+                            Segera Hadir
+                          </Badge>
+                        )}
+                      </span>
+                      <span className="text-[10px] leading-relaxed text-slate-400">
+                        {option.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                Sesi coaching sedang disiapkan dan akan tersedia pada pembaruan berikutnya.
+              </p>
             </div>
           )}
 

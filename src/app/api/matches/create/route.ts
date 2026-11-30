@@ -41,19 +41,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: 'Permintaan tidak valid.' }, { status: 400 });
   }
 
-  // Phase 2: pertandingan hanya dibuat host komunitas (admin ke atas juga
-  // boleh). Pengecualian: tantangan pribadi ke satu pemain tertentu — pemain
-  // tetap boleh menantang lawan dari halaman profil, tetapi tidak dapat membuka
-  // slot pertandingan baru. Pemain lain bergabung lewat pengajuan slot.
-  const isPersonalChallenge = payload.inviteOpponent === true;
-  if (!hasRole(roles, 'host') && !isPersonalChallenge) {
+  // Pemain biasa tetap boleh membuat pertandingan terbuka maupun tantangan
+  // pribadi. Pembuatan dengan pilihan host lengkap (jenis, gender, jadwal
+  // berulang, "Carikan Lawan") memakai route host tersendiri.
+  if (payload.matchKind === 'coaching') {
     return NextResponse.json(
-      {
-        success: false,
-        message:
-          'Hanya host komunitas yang dapat membuat pertandingan. Anda dapat mengajukan slot pada pertandingan terbuka.',
-      },
-      { status: 403 }
+      { success: false, message: 'Sesi coaching segera hadir.' },
+      { status: 400 }
     );
   }
 

@@ -315,15 +315,28 @@ test("halaman Buat Pertandingan host memuat komunitas dan tetap menawarkan Mexic
   assert.match(page, /Hanya host komunitas yang dapat membuat pertandingan/);
 });
 
-test("pemain tidak dapat membuat pertandingan terbuka", async () => {
+test("pemain biasa dapat membuat pertandingan terbuka selama coaching belum dirilis", async () => {
   const route = await read("src/app/api/matches/create/route.ts");
-  assert.match(route, /const isPersonalChallenge = payload\.inviteOpponent === true;/);
-  assert.match(route, /!hasRole\(roles, 'host'\) && !isPersonalChallenge/);
-  assert.match(route, /Hanya host komunitas yang dapat membuat pertandingan/);
+  // Rute pemain tidak lagi dibatasi role host.
+  assert.match(route, /Masuk untuk membuat pertandingan/);
+  assert.doesNotMatch(route, /Hanya host komunitas yang dapat membuat pertandingan/);
+  assert.doesNotMatch(route, /!hasRole\(roles, 'host'\)/);
+  // Sesi coaching dikunci sampai fitur siap.
+  assert.match(route, /if \(payload\.matchKind === 'coaching'\)/);
+  assert.match(route, /Sesi coaching segera hadir\./);
+
+  const service = await read("src/lib/services/match-service.ts");
+  assert.match(service, /if \(matchKind === "coaching"\) \{\s*\n\s*throw new Error\("Sesi coaching segera hadir\."\);/);
 
   const page = await read("src/app/matches/new/page.tsx");
-  assert.match(page, /canCreate = hasRole\(roles, "host"\)/);
-  assert.match(page, /if \(!canCreate && !inviteUserId\)/);
-  assert.match(page, /Hanya Host yang Dapat Membuat Pertandingan/);
-  assert.match(page, /href="\/jadi-host"/);
+  assert.match(page, /<CreateMatchForm/);
+  assert.doesNotMatch(page, /Hanya Host yang Dapat Membuat Pertandingan/);
+  assert.doesNotMatch(page, /canCreate = hasRole\(roles, "host"\)/);
+
+  // Wizard host menandai coaching sebagai "Segera Hadir" dan tidak bisa dipilih.
+  const wizard = await read("src/app/host/matches/new/HostMatchWizard.tsx");
+  assert.match(wizard, /comingSoon: true/);
+  assert.match(wizard, /Segera Hadir/);
+  assert.match(wizard, /disabled=\{locked\}/);
+  assert.match(wizard, /Sesi coaching sedang disiapkan/);
 });

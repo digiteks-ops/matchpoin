@@ -619,6 +619,11 @@ export async function createOpenMatch(
     input.isPrivate === true || (input.isPrivate === undefined && input.matchType === "private");
   const hostRole = hostOptions.hostRole;
   const matchKind = hostOptions.matchKind;
+  // Sesi coaching belum dirilis ("Segera Hadir"); semua jalur pembuatan
+  // pertandingan ditolak di sini agar tidak ada match coaching tersimpan.
+  if (matchKind === "coaching") {
+    throw new Error("Sesi coaching segera hadir.");
+  }
   if (inviteOpponent && hostRole === "host_only") {
     throw new Error("Tantangan pribadi mengharuskan host ikut bermain.");
   }
