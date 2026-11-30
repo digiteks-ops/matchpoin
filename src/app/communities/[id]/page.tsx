@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +15,7 @@ import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/errors";
 import {
   getCommunity,
+  getCommunityLeague,
   getCommunityMembershipDetail,
   listCommunityMembers,
   whatsappChatUrl,
@@ -21,8 +23,9 @@ import {
   type CommunityMember,
   type CommunityWithMeta,
 } from "@/lib/supabase/community-service";
+import type { CommunityLeague } from "@/lib/community/community-league-core.mjs";
 import { formatIndonesianDate } from "@/lib/utils";
-import { MapPin, MessageCircle, Users } from "lucide-react";
+import { MapPin, MessageCircle, Trophy, Users } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +52,13 @@ export default async function CommunityPage({
     members = await listCommunityMembers(community.id);
   } catch (error) {
     logError("community.page.members", error, { communityId: community.id });
+  }
+
+  let league: CommunityLeague = { totalMatches: 0, rows: [] };
+  try {
+    league = await getCommunityLeague(community.id, members);
+  } catch (error) {
+    logError("community.page.league", error, { communityId: community.id });
   }
 
   const chatUrl = whatsappChatUrl(community.admin_phone);
@@ -103,6 +113,10 @@ export default async function CommunityPage({
                       <Users className="h-3.5 w-3.5" />
                       {community.member_count} anggota
                     </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Trophy className="h-3.5 w-3.5" />
+                      {league.totalMatches} pertandingan
+                    </span>
                     <span>Admin: {community.admin_name || "Belum diisi"}</span>
                   </CardDescription>
                 </div>
@@ -148,6 +162,72 @@ export default async function CommunityPage({
               invited={invited}
             />
           </CardHeader>
+        </Card>
+
+        <Card className="border-slate-200">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Trophy className="h-4 w-4 text-matchpoin-navy" />
+              Liga Komunitas
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Peringkat pemain komunitas ini berdasarkan MPR. Hanya hasil
+              pertandingan yang sudah dikonfirmasi yang dihitung. Peringkat
+              teratas Liga Komunitas menjadi jalur kualifikasi ke{" "}
+              <Link
+                href="/tournament"
+                className="font-semibold text-matchpoin-navy underline"
+              >
+                Main Event
+              </Link>
+              .
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {league.rows.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
+                Belum ada anggota untuk ditampilkan.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[420px] text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-left text-slate-500">
+                      <th scope="col" className="py-2 pr-3 font-semibold">#</th>
+                      <th scope="col" className="py-2 pr-3 font-semibold">Pemain</th>
+                      <th scope="col" className="py-2 pr-3 text-right font-semibold">MPR</th>
+                      <th scope="col" className="py-2 pr-3 text-right font-semibold">Main</th>
+                      <th scope="col" className="py-2 text-right font-semibold">M–K</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {league.rows.map((row) => (
+                      <tr
+                        key={row.userId}
+                        className="border-b border-slate-50 last:border-0"
+                      >
+                        <td className="py-2 pr-3 font-semibold text-slate-500">
+                          {row.rank}
+                        </td>
+                        <td className="py-2 pr-3 font-medium text-slate-800">
+                          {row.name}
+                        </td>
+                        <td className="py-2 pr-3 text-right font-semibold text-matchpoin-navy">
+                          {row.rating ?? "-"}
+                        </td>
+                        <td className="py-2 pr-3 text-right text-slate-600">
+                          {row.played}
+                        </td>
+                        <td className="py-2 text-right text-slate-600">
+                          {row.wins}–{row.losses}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
         </Card>
 
         <Card className="border-slate-200">

@@ -21,6 +21,10 @@ import {
 } from "@/lib/notifications/whatsapp-service";
 import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
 import {
+  buildCommunityLeague,
+  type CommunityLeague,
+} from "@/lib/community/community-league-core.mjs";
+import {
   normalizeWhatsappContact,
   whatsappContactUrl,
 } from "@/lib/notifications/whatsapp-core.mjs";
@@ -387,6 +391,37 @@ export async function listCommunityMembers(
       avatar_url: user?.avatar_url ?? null,
       rating: ratings.get(row.user_id) ?? null,
     };
+  });
+}
+
+/**
+ * Liga Komunitas: setiap komunitas punya liganya sendiri. Peringkat disusun
+ * dari pertandingan yang dicatat Host Komunitas (`matches.community_id`) dan
+ * hasilnya sudah dikonfirmasi; `totalMatches` memakai hitungan yang sama.
+ */
+export async function getCommunityLeague(
+  communityId: string,
+  members?: CommunityMember[]
+): Promise<CommunityLeague> {
+  if (!isCommunityId(communityId)) return { totalMatches: 0, rows: [] };
+
+  const supabase = createClient();
+  const [memberRows, matchResult] = await Promise.all([
+    members ? Promise.resolve(members) : listCommunityMembers(communityId),
+    supabase
+      .from("matches")
+      .select(
+        "id, match_results(team1_score, team2_score, winner_team, status), match_participants(user_id, team, left_at)"
+      )
+      .eq("community_id", communityId)
+      .limit(5000),
+  ]);
+
+  if (matchResult.error) throw new CommunityError("Gagal memuat liga komunitas.");
+
+  return buildCommunityLeague({
+    members: memberRows,
+    matches: (matchResult.data ?? []) as Array<Record<string, unknown>>,
   });
 }
 

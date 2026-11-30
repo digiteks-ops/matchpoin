@@ -24,9 +24,9 @@ import {
 } from "@/lib/tournaments/league";
 
 export const metadata = {
-  title: "Turnamen Tennis Season 1 Makassar — MATCHPOIN",
+  title: "Main Event Turnamen Tennis Season 1 Makassar — MATCHPOIN",
   description:
-    "Turnamen Tennis Season 1 Makassar: kualifikasi, kategori, dan Road to Main Event.",
+    "Main Event Turnamen Tennis Season 1 Makassar: peserta lolos dari Liga Komunitas tiap komunitas.",
 };
 
 const dateLabel = (value: string) =>
@@ -35,13 +35,13 @@ const dateLabel = (value: string) =>
 const ROADMAP = [
   {
     icon: Swords,
-    title: "Aktif bermain di komunitas",
-    body: "Kumpulkan pertandingan lewat komunitas. Setiap pertandingan yang sah dicatat Host Komunitas.",
+    title: "Main di Liga Komunitas",
+    body: "Bergabung dengan komunitas lalu bertanding. Setiap pertandingan sah dicatat Host Komunitas dan masuk Liga Komunitas.",
   },
   {
     icon: ShieldCheck,
     title: "Hasil dikonfirmasi",
-    body: "Hanya hasil yang sudah dikonfirmasi yang masuk ke klasemen kualifikasi. Hasil pending tidak dihitung.",
+    body: "Hanya hasil yang sudah dikonfirmasi yang masuk Liga Komunitas. Hasil pending tidak dihitung.",
   },
   {
     icon: Crown,
@@ -63,10 +63,14 @@ export default function TournamentsPage() {
               </span>
               <div>
                 <h1 className="font-heading text-3xl font-extrabold uppercase leading-tight tracking-tight sm:text-4xl">
-                  Turnamen Tennis Komunitas
+                  Main Event
                 </h1>
                 <p className="mt-1 font-heading text-xl font-bold uppercase tracking-wide text-matchpoin-tennis sm:text-2xl">
-                  Season 1 - Makassar
+                  Turnamen Tennis Komunitas · Season 1 - Makassar
+                </p>
+                <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300">
+                  Main Event adalah puncak kompetisi. Setiap komunitas punya liganya
+                  sendiri, dan peserta Main Event lolos dari Liga Komunitas masing-masing.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -90,7 +94,7 @@ export default function TournamentsPage() {
                     size="sm"
                     className="border-white/30 bg-white/10 text-xs font-bold text-white hover:bg-white/20 hover:text-white"
                   >
-                    Jelajahi Komunitas
+                    Jelajahi Liga Komunitas
                   </Button>
                 </Link>
                 <Link href="/leaderboard">
@@ -99,7 +103,7 @@ export default function TournamentsPage() {
                     size="sm"
                     className="border-white/30 bg-white/10 text-xs font-bold text-white hover:bg-white/20 hover:text-white"
                   >
-                    Lihat Leaderboard Kualifikasi
+                    Lihat Kualifikasi Main Event
                   </Button>
                 </Link>
               </div>
@@ -108,7 +112,7 @@ export default function TournamentsPage() {
             <div className="grid gap-3 sm:grid-cols-2 lg:min-w-[420px]">
               <div className="rounded-2xl bg-white/10 p-4 backdrop-blur">
                 <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                  <Calendar className="h-3.5 w-3.5" /> Periode Kualifikasi
+                  <Calendar className="h-3.5 w-3.5" /> Liga Komunitas
                 </p>
                 <p className="mt-2 text-sm font-bold">{dateLabel(LEAGUE_START_DATE)}</p>
                 <p className="text-xs text-slate-300">s.d. {dateLabel(LEAGUE_END_DATE)}</p>
@@ -156,7 +160,7 @@ export default function TournamentsPage() {
         <section className="space-y-4">
           <div className="flex items-center gap-2">
             <Users className="h-5 w-5 text-matchpoin-navy" />
-            <h2 className="font-heading text-lg font-bold text-slate-900">Kategori Turnamen</h2>
+            <h2 className="font-heading text-lg font-bold text-slate-900">Kategori Main Event</h2>
           </div>
           <div className="grid gap-4 md:grid-cols-3">
             {LEAGUE_CATEGORIES.map((category) => (
@@ -197,7 +201,12 @@ export default function TournamentsPage() {
           </div>
           <ul className="mt-3 list-inside list-disc space-y-2 text-xs leading-relaxed text-slate-600">
             <li>
-              Periode kualifikasi: <strong className="text-slate-800">{dateLabel(LEAGUE_START_DATE)}</strong>{" "}
+              Setiap komunitas punya <strong className="text-slate-800">Liga Komunitas</strong>{" "}
+              sendiri. Peringkat dihitung dari pertandingan yang dicatat Host Komunitas dan
+              sudah dikonfirmasi.
+            </li>
+            <li>
+              Periode Liga Komunitas: <strong className="text-slate-800">{dateLabel(LEAGUE_START_DATE)}</strong>{" "}
               sampai <strong className="text-slate-800">{dateLabel(LEAGUE_END_DATE)}</strong>.
             </li>
             <li>
