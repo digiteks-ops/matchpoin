@@ -464,11 +464,11 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
     const parsedMax = maxRating.trim() === "" ? null : Number(maxRating);
     if (
       (parsedMin !== null &&
-        (!Number.isFinite(parsedMin) || parsedMin < 1000 || parsedMin > 16500)) ||
+        (!Number.isFinite(parsedMin) || parsedMin < 0 || parsedMin > 4999)) ||
       (parsedMax !== null &&
-        (!Number.isFinite(parsedMax) || parsedMax < 1000 || parsedMax > 16500))
+        (!Number.isFinite(parsedMax) || parsedMax < 0 || parsedMax > 4999))
     ) {
-      setError("Rentang MPR harus berupa angka 1.000–16.500.");
+      setError("Rentang MPR harus berupa angka 0–4.999.");
       return;
     }
     if (parsedMin !== null && parsedMax !== null && parsedMin > parsedMax) {
@@ -1531,8 +1531,8 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
                   <p><span className="font-semibold text-slate-800">Game scoring:</span> 15–30–40–Game.</p>
                   <p><span className="font-semibold text-slate-800">No deuce:</span> poin berikutnya menentukan game.</p>
-                  <p><span className="font-semibold text-slate-800">Format:</span> Race to {RACE_TO_SCORE} poin.</p>
-                  <p><span className="font-semibold text-slate-800">Court change:</span> saat {COURT_SWITCH_AT} poin.</p>
+                  <p><span className="font-semibold text-slate-800">Saran format:</span> Race to {RACE_TO_SCORE} poin (tidak wajib).</p>
+                  <p><span className="font-semibold text-slate-800">Saran court change:</span> saat {COURT_SWITCH_AT} poin (tidak wajib).</p>
                 </div>
               </div>
             </div>

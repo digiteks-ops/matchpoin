@@ -2,6 +2,12 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
 import { isSupabaseStorageConfigured } from "@/lib/storage/supabase";
+import {
+  adminMatchTotalPages,
+  clampAdminMatchPage,
+  clampAdminMatchPageSize,
+  sanitizeAdminMatchSearch,
+} from "@/lib/admin/admin-matches-core.mjs";
 
 function admin() {
   const client = createAdminClient();
@@ -224,15 +230,16 @@ export interface AdminSystemHealth {
 export async function getAdminSettingsData(tab: string): Promise<{
   users: AdminUserRow[];
   players: AdminPlayerRow[];
-  matches: AdminMatchRow[];
   tournaments: AdminTournamentRow[];
   systemHealth: AdminSystemHealth;
+  /** Jumlah seluruh pertandingan (bukan hanya yang tampil di satu halaman). */
+  matchTotal: number;
 }> {
   const supabase = admin();
   let users: AdminUserRow[] = [];
   let players: AdminPlayerRow[] = [];
-  let matches: AdminMatchRow[] = [];
   let tournaments: AdminTournamentRow[] = [];
+  let matchTotal = 0;
   const systemHealth: AdminSystemHealth = {};
   const loadAll = tab === "all";
 
@@ -310,41 +317,9 @@ export async function getAdminSettingsData(tab: string): Promise<{
   }
 
   if (loadAll || tab === "matches" || tab === "overview") {
-    const { data, error } = await supabase
-      .from("matches")
-      .select("id, title, match_date, start_time, status, created_at, metadata, tennis_courts(name, address)")
-      .order("created_at", { ascending: false })
-      .limit(100);
-    if (error) throw new Error(`Gagal memuat pertandingan: ${error.message}`);
-
-    const matchIds = (data ?? []).map((row) => row.id);
-    const { data: participants } = matchIds.length
-      ? await supabase.from("match_participants").select("match_id").in("match_id", matchIds).is("left_at", null)
-      : { data: [] as Array<{ match_id: string }> };
-    const countByMatch = new Map<string, number>();
-    for (const participant of participants ?? []) {
-      countByMatch.set(participant.match_id, (countByMatch.get(participant.match_id) ?? 0) + 1);
-    }
-
-    matches = (data ?? []).map((row) => {
-      const meta = (row.metadata ?? {}) as Record<string, unknown>;
-      const court = Array.isArray(row.tennis_courts) ? row.tennis_courts[0] : row.tennis_courts;
-      return {
-        id: row.id,
-        title: row.title,
-        category:
-          (typeof meta.category === "string" && meta.category) || "mens_singles",
-        match_date: row.match_date,
-        start_time: row.start_time,
-        status: row.status,
-        court_name:
-          court?.name || (typeof meta.court_name === "string" ? meta.court_name : null),
-        city_name:
-          typeof meta.court_city === "string" ? meta.court_city : null,
-        created_at: row.created_at,
-        participant_count: countByMatch.get(row.id) ?? 0,
-      };
-    });
+    // Daftar pertandingan dipaginasi di /api/admin/matches (20 per halaman),
+    // jadi di sini cukup jumlah totalnya untuk kartu statistik.
+    matchTotal = await count("matches");
   }
 
   if (loadAll || tab === "tournaments" || tab === "overview") {
@@ -404,7 +379,205 @@ export async function getAdminSettingsData(tab: string): Promise<{
     systemHealth.realtime = "healthy";
   }
 
-  return { users, players, matches, tournaments, systemHealth };
+  return { users, players, tournaments, systemHealth, matchTotal };
+}
+
+// ---------------------------------------------------------------------------
+// Manajemen pertandingan (/admin/settings?tab=matches)
+// ---------------------------------------------------------------------------
+
+/** Batas id hasil pencarian nama yang dipakai sebagai filter (jaga panjang URL). */
+const ADMIN_MATCH_SEARCH_ID_LIMIT = 200;
+
+export interface AdminMatchListRow extends AdminMatchRow {
+  /** Nama host/penyelenggara pertandingan. */
+  host_name: string | null;
+  /** Nama peserta aktif (belum keluar) pada pertandingan. */
+  participant_names: string[];
+}
+
+export interface AdminMatchListResult {
+  matches: AdminMatchListRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  /** Kata kunci yang benar-benar dipakai (sudah dibersihkan). */
+  query: string;
+}
+
+/** Nama tampilan pemain: display_name, lalu full_name, lalu email. */
+async function resolveMatchPlayerNames(userIds: string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const ids = Array.from(new Set(userIds.filter(Boolean)));
+  if (ids.length === 0) return names;
+
+  const supabase = admin();
+  const { data: players } = await supabase
+    .from("public_players")
+    .select("user_id, display_name, full_name")
+    .in("user_id", ids);
+
+  const missing: string[] = [];
+  for (const id of ids) {
+    const player = (players ?? []).find((row) => row.user_id === id);
+    const name = player?.display_name || player?.full_name;
+    if (name) names.set(id, name);
+    else missing.push(id);
+  }
+
+  if (missing.length > 0) {
+    const { data: accounts } = await supabase
+      .from("users")
+      .select("id, full_name, email")
+      .in("id", missing);
+    for (const account of accounts ?? []) {
+      names.set(account.id, account.full_name || account.email || "Tanpa Nama");
+    }
+  }
+
+  return names;
+}
+
+/**
+ * Daftar pertandingan untuk admin: 20 per halaman, urut terbaru, dengan
+ * pencarian global pada judul pertandingan, nama pemain peserta, dan nama host.
+ */
+export async function listAdminMatches(
+  options: {
+    query?: string | null;
+    page?: number;
+    pageSize?: number;
+  } = {}
+): Promise<AdminMatchListResult> {
+  const supabase = admin();
+  const query = sanitizeAdminMatchSearch(options.query);
+  const pageSize = clampAdminMatchPageSize(options.pageSize);
+  const requestedPage = clampAdminMatchPage(options.page);
+
+  // Kata kunci dicocokkan ke nama pemain/host lebih dulu, lalu dipetakan ke
+  // id pertandingan yang relevan.
+  let matchedUserIds: string[] = [];
+  let matchedMatchIds: string[] = [];
+  if (query) {
+    const like = `%${query}%`;
+    const [byAccount, byPlayer] = await Promise.all([
+      supabase
+        .from("users")
+        .select("id")
+        .ilike("full_name", like)
+        .limit(ADMIN_MATCH_SEARCH_ID_LIMIT),
+      supabase
+        .from("public_players")
+        .select("user_id")
+        .or(`display_name.ilike.${like},full_name.ilike.${like}`)
+        .limit(ADMIN_MATCH_SEARCH_ID_LIMIT),
+    ]);
+
+    const ids = new Set<string>();
+    for (const row of byAccount.data ?? []) ids.add(row.id);
+    for (const row of byPlayer.data ?? []) if (row.user_id) ids.add(row.user_id);
+    matchedUserIds = Array.from(ids).slice(0, ADMIN_MATCH_SEARCH_ID_LIMIT);
+
+    if (matchedUserIds.length > 0) {
+      const { data: participation } = await supabase
+        .from("match_participants")
+        .select("match_id")
+        .in("user_id", matchedUserIds)
+        .limit(2000);
+      matchedMatchIds = Array.from(
+        new Set((participation ?? []).map((row) => row.match_id))
+      ).slice(0, ADMIN_MATCH_SEARCH_ID_LIMIT);
+    }
+  }
+
+  const orFilter = (() => {
+    if (!query) return null;
+    const clauses = [`title.ilike.%${query}%`];
+    if (matchedUserIds.length > 0) {
+      clauses.push(`organizer_id.in.(${matchedUserIds.join(",")})`);
+    }
+    if (matchedMatchIds.length > 0) {
+      clauses.push(`id.in.(${matchedMatchIds.join(",")})`);
+    }
+    return clauses.join(",");
+  })();
+
+  let countQuery = supabase.from("matches").select("id", { count: "exact", head: true });
+  let dataQuery = supabase
+    .from("matches")
+    .select(
+      "id, title, match_date, start_time, status, created_at, metadata, organizer_id, tennis_courts(name, address)"
+    );
+  if (orFilter) {
+    countQuery = countQuery.or(orFilter);
+    dataQuery = dataQuery.or(orFilter);
+  }
+
+  const { count: totalCount, error: countError } = await countQuery;
+  if (countError) throw new Error(`Gagal menghitung pertandingan: ${countError.message}`);
+
+  const total = totalCount ?? 0;
+  const totalPages = adminMatchTotalPages(total, pageSize);
+  const page = Math.min(requestedPage, totalPages);
+  const from = (page - 1) * pageSize;
+
+  const { data, error } = await dataQuery
+    .order("created_at", { ascending: false })
+    .range(from, from + pageSize - 1);
+  if (error) throw new Error(`Gagal memuat pertandingan: ${error.message}`);
+
+  const rows = data ?? [];
+  const matchIds = rows.map((row) => row.id);
+
+  const { data: participantRows } = matchIds.length
+    ? await supabase
+        .from("match_participants")
+        .select("match_id, user_id")
+        .in("match_id", matchIds)
+        .is("left_at", null)
+    : { data: [] as Array<{ match_id: string; user_id: string }> };
+
+  const participantsByMatch = new Map<string, string[]>();
+  const countByMatch = new Map<string, number>();
+  for (const participant of participantRows ?? []) {
+    countByMatch.set(participant.match_id, (countByMatch.get(participant.match_id) ?? 0) + 1);
+    const list = participantsByMatch.get(participant.match_id) ?? [];
+    list.push(participant.user_id);
+    participantsByMatch.set(participant.match_id, list);
+  }
+
+  const organizerIds = rows
+    .map((row) => (row as { organizer_id?: string | null }).organizer_id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  const participantIds = Array.from(participantsByMatch.values()).flat();
+  const nameById = await resolveMatchPlayerNames([...organizerIds, ...participantIds]);
+
+  const matches: AdminMatchListRow[] = rows.map((row) => {
+    const meta = (row.metadata ?? {}) as Record<string, unknown>;
+    const court = Array.isArray(row.tennis_courts) ? row.tennis_courts[0] : row.tennis_courts;
+    const organizerId = (row as { organizer_id?: string | null }).organizer_id ?? null;
+    const participantNames = (participantsByMatch.get(row.id) ?? [])
+      .map((id) => nameById.get(id))
+      .filter((name): name is string => Boolean(name));
+    return {
+      id: row.id,
+      title: row.title,
+      category: (typeof meta.category === "string" && meta.category) || "mens_singles",
+      match_date: row.match_date,
+      start_time: row.start_time,
+      status: row.status,
+      court_name:
+        court?.name || (typeof meta.court_name === "string" ? meta.court_name : null),
+      city_name: typeof meta.court_city === "string" ? meta.court_city : null,
+      created_at: row.created_at,
+      participant_count: countByMatch.get(row.id) ?? 0,
+      host_name: organizerId ? nameById.get(organizerId) ?? null : null,
+      participant_names: participantNames,
+    };
+  });
+
+  return { matches, total, page, pageSize, totalPages, query };
 }
 
 export interface PendingRegistration {

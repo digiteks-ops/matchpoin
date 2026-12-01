@@ -79,11 +79,11 @@ export function validateHostMatchOptions(input) {
     ? null
     : toInt(options.maxRating);
 
-  if (minRating !== null && (minRating < 1000 || minRating > 16500)) {
-    throw new HostMatchError("MPR minimal harus antara 1.000 dan 16.500.");
+  if (minRating !== null && (minRating < 0 || minRating > 4999)) {
+    throw new HostMatchError("MPR minimal harus antara 0 dan 4.999.");
   }
-  if (maxRating !== null && (maxRating < 1000 || maxRating > 16500)) {
-    throw new HostMatchError("MPR maksimal harus antara 1.000 dan 16.500.");
+  if (maxRating !== null && (maxRating < 0 || maxRating > 4999)) {
+    throw new HostMatchError("MPR maksimal harus antara 0 dan 4.999.");
   }
   if (minRating !== null && maxRating !== null && minRating > maxRating) {
     throw new HostMatchError("MPR minimal tidak boleh lebih besar dari MPR maksimal.");

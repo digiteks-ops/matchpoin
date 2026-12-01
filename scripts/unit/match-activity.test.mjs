@@ -2,13 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import {
-  MPR_CALIBRATION_MATCHES,
-  MPR_DIFF_SCALE,
-  MPR_RELIABLE_MATCHES,
-  mprCalibrationRemaining,
-  mprIsCalibrating,
-} from "../../src/lib/rating/mpr-core.mjs";
+import { MPR_DIFF_SCALE, MPR_K_FACTOR, MPR_MAX_RATING, MPR_MIN_RATING } from "../../src/lib/rating/mpr-core.mjs";
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
@@ -44,21 +38,17 @@ test("hasil pertandingan menandai pemenang dan skor kedua tim", () => {
   assert.match(service, /score: result\?\.team2_score/);
 });
 
-test("status keandalan MPR (Estimasi/Sementara/Terpercaya) tampil di UI", () => {
-  assert.equal(MPR_CALIBRATION_MATCHES, 3);
-  assert.equal(MPR_RELIABLE_MATCHES, 3);
-  assert.equal(mprIsCalibrating(2), true);
-  assert.equal(mprIsCalibrating(3), false);
-  assert.equal(mprCalibrationRemaining(0), 3);
-  assert.equal(mprCalibrationRemaining(2), 1);
-
-  assert.match(leaderboardPage, /mprIsCalibrating/);
-  assert.match(leaderboardPage, /Sementara/);
-  assert.match(leaderboardPage, /Terpercaya/);
-  assert.match(playerCard, /player\.isProvisional/);
-  assert.match(playerCard, /MPR Sementara/);
+test("UI tidak lagi menampilkan status keandalan MPR", () => {
+  assert.doesNotMatch(leaderboardPage, /mprIsCalibrating/);
+  assert.doesNotMatch(leaderboardPage, /Sementara/);
+  assert.doesNotMatch(leaderboardPage, /Terpercaya/);
+  assert.doesNotMatch(playerCard, /player\.isProvisional/);
+  assert.doesNotMatch(playerCard, /MPR Sementara/);
 });
 
-test("satu laga seimbang menggeser MPR hingga 4.000 poin game", () => {
-  assert.equal(MPR_DIFF_SCALE, 4000);
+test("skala Elo MPR v4: K=130, pembagi 1.000, rentang 0–4.999", () => {
+  assert.equal(MPR_K_FACTOR, 130);
+  assert.equal(MPR_DIFF_SCALE, 1000);
+  assert.equal(MPR_MIN_RATING, 0);
+  assert.equal(MPR_MAX_RATING, 4999);
 });

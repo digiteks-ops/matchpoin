@@ -24,31 +24,21 @@ function filenameSlug(value: string) {
 export function ReferralLinkCard({
   code,
   count,
-  origin: originProp,
   communityName,
 }: {
   code: string | null;
   count: number;
-  /** Origin dari server (header Host) agar tautan lengkap sejak render pertama. */
-  origin?: string;
   /** Nama komunitas/host untuk teks alternatif dan nama file QR. */
   communityName?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [qrFailed, setQrFailed] = useState(false);
-  const [origin, setOrigin] = useState(
-    resolveReferralOrigin(SITE_URL, originProp ?? "")
-  );
+  // Tautan dan QR selalu memakai domain publik dari SITE_URL, bukan
+  // localhost atau domain preview deployment.
+  const origin = resolveReferralOrigin(SITE_URL, "");
   const validCode = Boolean(code && isReferralCode(code));
   const path = referralSignupPath(code);
-
-  useEffect(() => {
-    // Domain dari server lebih dipercaya; browser hanya dipakai bila server
-    // tidak mengirim origin.
-    if (originProp) return;
-    setOrigin(resolveReferralOrigin(SITE_URL, window.location.origin));
-  }, [originProp]);
 
   const fullUrl = validCode
     ? referralSignupUrl(origin, code) || path
@@ -87,11 +77,8 @@ export function ReferralLinkCard({
   const copyLink = async () => {
     if (!validCode) return;
     try {
-      const url =
-        fullUrl.startsWith("http")
-          ? fullUrl
-          : referralSignupUrl(window.location.origin, code);
-      await navigator.clipboard.writeText(url);
+      // Salin URL yang sama persis dengan yang tampil dan yang di-encode di QR.
+      await navigator.clipboard.writeText(fullUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -130,56 +117,54 @@ export function ReferralLinkCard({
           <p className="mt-2 text-[11px] font-medium leading-snug text-slate-600">
             Ayo daftar sekarang gratis, tracking kemampuan tenismu di MatchPoin!
           </p>
-          <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start">
-            <div className="min-w-0 flex-1">
-              <p className="break-all rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-600">
-                {fullUrl}
-              </p>
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={copyLink}
-                  className="w-full gap-1.5 text-xs"
-                >
-                  {copied ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )}
-                  {copied ? "Tersalin" : "Salin Link"}
-                </Button>
-                <a
-                  href={`https://wa.me/?text=${encodeURIComponent(shareMessage)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  Bagikan
-                </a>
+          <div className="mt-2 space-y-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+              <div className="min-w-0 flex-1 space-y-2">
+                <p className="select-all break-all rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-600">
+                  {fullUrl}
+                </p>
+                <p className="text-[11px] leading-snug text-slate-500">
+                  Salin tautan ini atau minta pemain memindai QR di sampingnya.
+                </p>
               </div>
-            </div>
-
-            {/* QR di bawah tautan pada mobile, di sampingnya pada desktop. */}
-            <div className="flex shrink-0 flex-col items-center gap-2 sm:w-40">
-              <div className="rounded-lg border border-slate-200 bg-white p-2">
+              <div className="flex shrink-0 justify-center rounded-lg border border-slate-200 bg-white p-2">
                 {qrDataUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={qrDataUrl}
                     alt={`QR code tautan referral ${communityName ?? "host"}`}
-                    width={144}
-                    height={144}
-                    className="h-36 w-36"
+                    width={128}
+                    height={128}
+                    className="h-32 w-32"
                   />
                 ) : (
-                  <div className="flex h-36 w-36 items-center justify-center rounded-md bg-slate-100 text-center text-[11px] text-slate-500">
+                  <div className="flex h-32 w-32 items-center justify-center rounded-md bg-slate-100 px-2 text-center text-[11px] text-slate-500">
                     {qrFailed ? "QR gagal dibuat" : "Membuat QR..."}
                   </div>
                 )}
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={copyLink}
+                className="w-full gap-1.5 text-xs"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? "Tersalin" : "Salin Link"}
+              </Button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(shareMessage)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                Bagikan
+              </a>
               <Button
                 type="button"
                 size="sm"

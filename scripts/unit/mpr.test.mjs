@@ -1,30 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  MPR_ANCHOR_WEIGHTS,
+  MPR_ALGORITHM_VERSION,
   MPR_CATEGORIES,
-  MPR_DEFAULT_RATING,
+  MPR_DEFAULT_INITIAL_RATING,
   MPR_DIFF_SCALE,
-  MPR_GAP_EXCLUSION,
+  MPR_ENGINE_CONFIG,
   MPR_INITIAL_RATINGS,
+  MPR_K_FACTOR,
   MPR_MAX_RATING,
   MPR_MIN_RATING,
-  MPR_RELIABLE_MATCHES,
+  MPR_PLAYER_LEVELS,
   MPR_STARTING_RATING,
-  MPR_WINDOW_MATCHES,
   calculateMatchRatings,
-  gamePercentage,
-  matchPerformanceRating,
+  calculateMprDoubles,
+  calculateMprSingles,
+  mprApplyDelta,
   mprCategory,
   mprCategoryLabel,
   mprClampRating,
+  mprExpectedScore,
   mprInitialRating,
-  mprOpponentReliabilityWeight,
-  mprReliability,
-  mprReliabilityLabel,
-  normalizeMatchGames,
+  mprRatingDelta,
   recalculatePlayerMpr,
-  recencyWeightFor,
   validateMatchForMpr,
 } from "../../src/lib/rating/mpr-core.mjs";
 
@@ -32,258 +30,246 @@ const DAY = 24 * 60 * 60 * 1000;
 const now = Date.parse("2026-06-01T00:00:00.000Z");
 const daysAgo = (days) => now - days * DAY;
 
-test("skala MPR v3: integer 1.000–16.500 dan pembagi 4.000", () => {
-  assert.equal(MPR_MIN_RATING, 1000);
-  assert.equal(MPR_MAX_RATING, 16500);
-  assert.equal(MPR_DIFF_SCALE, 4000);
-  assert.equal(mprClampRating(500), 1000);
-  assert.equal(mprClampRating(20000), 16500);
-  assert.equal(mprClampRating(3499.6), 3500);
-  assert.equal(mprClampRating(null), 1000);
+test("1. rumus Elo: rating sama, pemenang +65 dan kalah -65", () => {
+  assert.equal(MPR_K_FACTOR, 130);
+  assert.equal(MPR_DIFF_SCALE, 1000);
+  assert.equal(MPR_ALGORITHM_VERSION, 4);
+  assert.equal(MPR_MIN_RATING, 0);
+  assert.equal(MPR_MAX_RATING, 4999);
+  assert.equal(mprExpectedScore(2500, 2500), 0.5);
+  assert.equal(mprRatingDelta(2500, 2500, 1), 65);
+  assert.equal(mprRatingDelta(2500, 2500, 0), -65);
+  assert.equal(mprApplyDelta(2500, 65), 2565);
+  assert.equal(mprApplyDelta(2500, -65), 2435);
+  assert.equal(MPR_ENGINE_CONFIG.kFactor, 130);
 });
 
-test("kategori: Novice, Beginner, Intermediate, Strong Club, Advanced", () => {
+test("2. selisih rating: favorit menang lebih sedikit, underdog menang lebih banyak", () => {
+  const favouriteWin = mprRatingDelta(4000, 3000, 1);
+  const underdogWin = mprRatingDelta(3000, 4000, 1);
+  const favouriteLoss = mprRatingDelta(4000, 3000, 0);
+  const underdogLoss = mprRatingDelta(3000, 4000, 0);
+
+  assert.ok(favouriteWin > 0 && favouriteWin < 65);
+  assert.ok(underdogWin > 65);
+  // Elo zero-sum antar pemain: kemenangan favorit = kekalahan underdog.
+  assert.equal(favouriteLoss, -underdogWin);
+  assert.equal(underdogLoss, -favouriteWin);
+  assert.ok(favouriteLoss < 0 && underdogLoss < 0);
+});
+
+test("3. MPR selalu dijepit ke 0–4.999", () => {
+  assert.equal(mprClampRating(-500), 0);
+  assert.equal(mprClampRating(8000), 4999);
+  assert.equal(mprClampRating(3499.6), 3500);
+  assert.equal(mprClampRating(null), 0);
+  assert.equal(mprApplyDelta(4999, 100), 4999);
+  assert.equal(mprApplyDelta(0, -100), 0);
+
+  const top = calculateMprSingles({ rating: 4999 }, { rating: 4999 }, "A");
+  assert.equal(top.playerA.delta, 65);
+  assert.equal(top.playerA.newRating, 4999);
+
+  const bottom = calculateMprSingles({ rating: 0 }, { rating: 0 }, "B");
+  assert.equal(bottom.playerA.delta, -65);
+  assert.equal(bottom.playerA.newRating, 0);
+});
+
+test("4. lima kategori dengan batas tepat", () => {
   assert.deepEqual(
     MPR_CATEGORIES.map((category) => [category.label, category.minRating, category.maxRating]),
     [
-      ["Pemula Baru (Novice)", 1000, 1999],
-      ["Pemula / Rekreasi (Beginner)", 2000, 3999],
-      ["Menengah (Intermediate)", 4000, 5999],
-      ["Menengah Atas (Strong Club)", 6000, 7999],
-      ["Mahir (Advanced)", 8000, 16500],
+      ["Novice", 0, 1999],
+      ["Beginner", 2000, 2999],
+      ["Intermediate", 3000, 3499],
+      ["Upper Intermediate", 3500, 3999],
+      ["Advanced", 4000, 4999],
     ]
   );
-
-  assert.equal(mprCategory(1000), "novice");
-  assert.equal(mprCategory(1999), "novice");
-  assert.equal(mprCategory(2000), "beginner");
-  assert.equal(mprCategory(3999), "beginner");
-  assert.equal(mprCategory(4000), "intermediate");
-  assert.equal(mprCategory(5999), "intermediate");
-  assert.equal(mprCategory(6000), "strong-club");
-  assert.equal(mprCategory(7999), "strong-club");
-  assert.equal(mprCategory(8000), "advanced");
-  assert.equal(mprCategory(16500), "advanced");
-  assert.equal(mprCategoryLabel(8000), "Mahir (Advanced)");
+  const cases = [
+    [0, "novice"],
+    [1999, "novice"],
+    [2000, "beginner"],
+    [2999, "beginner"],
+    [3000, "intermediate"],
+    [3499, "intermediate"],
+    [3500, "upper-intermediate"],
+    [3999, "upper-intermediate"],
+    [4000, "advanced"],
+    [4999, "advanced"],
+  ];
+  for (const [rating, key] of cases) {
+    assert.equal(mprCategory(rating), key, String(rating));
+  }
+  assert.equal(mprCategoryLabel(3250), "Intermediate");
 });
 
-test("rating awal sesuai level, default 3.000", () => {
-  assert.equal(MPR_DEFAULT_RATING, 3000);
-  assert.equal(MPR_STARTING_RATING, 3000);
+test("5. rating awal empat pilihan registrasi dan default 1500", () => {
+  assert.equal(MPR_DEFAULT_INITIAL_RATING, 1500);
+  assert.equal(MPR_STARTING_RATING, 1500);
+  assert.deepEqual(MPR_INITIAL_RATINGS, {
+    novice: 1500,
+    beginner: 2500,
+    intermediate: 3500,
+    "upper-intermediate": 3750,
+    advanced: 4000,
+  });
   assert.deepEqual(
-    {
-      newbie: mprInitialRating("newbie"),
-      beginner: mprInitialRating("beginner"),
-      intermediate: mprInitialRating("intermediate"),
-      advanced: mprInitialRating("advanced"),
-      competitive: mprInitialRating("competitive"),
-      unknown: mprInitialRating("something-else"),
-    },
-    {
-      newbie: 1500,
-      beginner: 2500,
-      intermediate: 3500,
-      advanced: 4500,
-      competitive: 5500,
-      unknown: 3000,
-    }
+    MPR_PLAYER_LEVELS.map((level) => [level.key, level.initialRating]),
+    [
+      ["novice", 1500],
+      ["beginner", 2500],
+      ["intermediate", 3500],
+      ["advanced", 4000],
+    ]
   );
-  assert.equal(MPR_INITIAL_RATINGS.expert, 5500);
+  assert.equal(mprInitialRating("novice"), 1500);
+  assert.equal(mprInitialRating("advanced"), 4000);
+  assert.equal(mprInitialRating("newbie"), 1500);
+  assert.equal(mprInitialRating("competitive"), 4000);
+  assert.equal(mprInitialRating(null), 1500);
+  assert.equal(mprInitialRating("tidak-dikenal"), 1500);
 });
 
-test("status keandalan: Estimasi / Sementara / Terpercaya", () => {
-  assert.equal(MPR_RELIABLE_MATCHES, 3);
-  assert.equal(mprReliability(0), "ESTIMATED");
-  assert.equal(mprReliability(1), "PROVISIONAL");
-  assert.equal(mprReliability(2), "PROVISIONAL");
-  assert.equal(mprReliability(3), "RELIABLE");
-  assert.equal(mprReliabilityLabel(0), "Estimasi");
-  assert.equal(mprReliabilityLabel(2), "Sementara");
-  assert.equal(mprReliabilityLabel(3), "Terpercaya");
-  // Nilai rusak tidak boleh dianggap Terpercaya.
-  assert.equal(mprReliability(null), "ESTIMATED");
-  assert.equal(mprReliability(Number.NaN), "ESTIMATED");
+test("6. singles: Elo individual berdasarkan rating masing-masing", () => {
+  const calc = calculateMprSingles({ userId: "a", rating: 3000 }, { userId: "b", rating: 3000 }, "A");
+  assert.equal(calc.playerA.delta, 65);
+  assert.equal(calc.playerB.delta, -65);
+  assert.equal(calc.playerA.newRating, 3065);
+  assert.equal(calc.playerB.newRating, 2935);
 });
 
-test("bobot keandalan lawan: 1.0 hanya bila semua lawan Terpercaya", () => {
-  assert.equal(mprOpponentReliabilityWeight([3]), 1);
-  assert.equal(mprOpponentReliabilityWeight([3, 5]), 1);
-  assert.equal(mprOpponentReliabilityWeight([2]), 0.5);
-  assert.equal(mprOpponentReliabilityWeight([3, 1]), 0.5);
-  assert.equal(mprOpponentReliabilityWeight([]), 0.5);
-});
+test("7. doubles: rata-rata tim sebelum laga, satu delta untuk kedua rekan", () => {
+  const calc = calculateMprDoubles(
+    [
+      { userId: "a1", rating: 2000 },
+      { userId: "a2", rating: 3000 },
+    ],
+    [
+      { userId: "b1", rating: 2000 },
+      { userId: "b2", rating: 3000 },
+    ],
+    1
+  );
 
-test("MPR laga = MPR lawan + (persentase game − 0,5) × 4.000", () => {
-  assert.equal(gamePercentage(6, 10), 0.6);
-  assert.equal(gamePercentage(0, 0), null);
-  assert.equal(matchPerformanceRating(3000, 0.5), 3000);
-  assert.equal(matchPerformanceRating(3000, 0.6), 3400);
-  assert.equal(matchPerformanceRating(3000, 0.4), 2600);
-  assert.equal(matchPerformanceRating(12000, 0.75), 13000);
-});
-
-test("multi-set dan Super Tiebreak dinormalisasi ke game", () => {
-  assert.deepEqual(normalizeMatchGames({ team1Score: 6, team2Score: 4 }), {
-    team1Games: 6,
-    team2Games: 4,
-  });
-  // Super Tiebreak 10–8 dihitung SATU game untuk sisi pemenang, bukan 10.
+  assert.equal(calc.team1Avg, 2500);
+  assert.equal(calc.team2Avg, 2500);
+  assert.equal(calc.team1Delta, 65);
+  assert.equal(calc.team2Delta, -65);
+  // Kedua rekan satu tim mendapat delta yang sama.
   assert.deepEqual(
-    normalizeMatchGames({
-      sets: [
-        { team1: 6, team2: 4 },
-        { team1: 6, team2: 7 },
-        { team1: 10, team2: 8, superTiebreak: true },
-      ],
-    }),
-    { team1Games: 13, team2Games: 11 }
+    calc.team1Results.map((row) => row.delta),
+    [65, 65]
   );
-  // Heuristik: set terakhir 10–8 di multi-set dianggap super tiebreak (1 game),
-  // sehingga total game menjadi 10–10 dan persentase game keduanya 0,5.
-  // Skor seri tidak bisa dibedakan dari skor tidak lengkap, jadi ditolak.
-  assert.equal(
-    normalizeMatchGames({
-      sets: [
-        { team1: 6, team2: 4 },
-        { team1: 3, team2: 6 },
-        { team1: 10, team2: 8 },
-      ],
-    }),
-    null
+  assert.deepEqual(
+    calc.team2Results.map((row) => row.delta),
+    [-65, -65]
   );
-  assert.equal(normalizeMatchGames({ team1Score: 5, team2Score: 5 }), null);
-  assert.equal(normalizeMatchGames({ team1Score: -1, team2Score: 4 }), null);
-  assert.equal(normalizeMatchGames({ sets: [{ team1: 6, team2: 6 }] }), null);
-  assert.equal(normalizeMatchGames({ sets: [{ team1: 6.5, team2: 4 }] }), null);
+  assert.deepEqual(
+    calc.team1Results.map((row) => row.newRating),
+    [2065, 3065]
+  );
 });
 
-test("validasi: WO, retired, dibatalkan, skor tidak valid, game < 4", () => {
-  assert.equal(validateMatchForMpr({ isWalkover: true, team1Games: 6, team2Games: 4 }).exclusionReason, "walkover");
-  assert.equal(validateMatchForMpr({ isRetired: true, team1Games: 6, team2Games: 4 }).exclusionReason, "retired");
-  assert.equal(validateMatchForMpr({ isCancelled: true, team1Games: 6, team2Games: 4 }).exclusionReason, "cancelled");
-  assert.equal(validateMatchForMpr({ team1Games: 5, team2Games: 5, winnerSide: 1 }).exclusionReason, "invalid_score");
-  assert.equal(validateMatchForMpr({ team1Games: 3, team2Games: 2, winnerSide: 1 }).exclusionReason, "min_games");
-  assert.equal(validateMatchForMpr({ team1Games: 4, team2Games: 3, winnerSide: 1 }).counted, true);
-});
-
-test("selisih ≥ 2.000: favorit menang dikecualikan, underdog menang upset", () => {
-  const favouriteWins = validateMatchForMpr({
-    team1Games: 6,
-    team2Games: 4,
-    side1Rating: 5000,
-    side2Rating: 2000,
-    winnerSide: 1,
-  });
-  assert.equal(favouriteWins.counted, false);
-  assert.equal(favouriteWins.exclusionReason, "rating_gap");
-  assert.equal(MPR_GAP_EXCLUSION, 2000);
-
-  const upset = validateMatchForMpr({
-    team1Games: 6,
-    team2Games: 4,
-    side1Rating: 2000,
-    side2Rating: 5000,
-    winnerSide: 1,
-  });
-  assert.equal(upset.counted, true);
-  assert.equal(upset.isUpset, true);
-});
-
-test("rata-rata tertimbang: jangkar 0,8 / 0,4 lalu hilang", () => {
-  const one = recalculatePlayerMpr({
-    initialRating: 3000,
-    matches: [{ matchDate: now, performanceRating: 4000 }],
-    now,
-  });
-  assert.equal(one.validMatches, 1);
-  assert.equal(one.anchorWeight, MPR_ANCHOR_WEIGHTS[1]);
-  assert.equal(one.rating, 3200);
-
-  const two = recalculatePlayerMpr({
-    initialRating: 3000,
-    matches: [
-      { matchDate: daysAgo(2), performanceRating: 4000 },
-      { matchDate: daysAgo(1), performanceRating: 4000 },
-    ],
-    now,
-  });
-  assert.equal(two.validMatches, 2);
-  assert.equal(two.anchorWeight, MPR_ANCHOR_WEIGHTS[2]);
-  assert.equal(two.rating, 3600);
-
-  const three = recalculatePlayerMpr({
-    initialRating: 3000,
-    matches: [
-      { matchDate: daysAgo(3), performanceRating: 4000 },
-      { matchDate: daysAgo(2), performanceRating: 4000 },
-      { matchDate: daysAgo(1), performanceRating: 4000 },
-    ],
-    now,
-  });
-  assert.equal(three.validMatches, 3);
-  assert.equal(three.anchorWeight, 0);
-  assert.equal(three.rating, 4000);
-});
-
-test("recency linear 1,0 → 2,0 dan laga lebih baru berbobot lebih besar", () => {
-  assert.equal(recencyWeightFor(0, 1), 2);
-  assert.equal(recencyWeightFor(0, 3), 1);
-  assert.equal(recencyWeightFor(1, 3), 1.5);
-  assert.equal(recencyWeightFor(2, 3), 2);
-
-  const result = recalculatePlayerMpr({
-    initialRating: 3000,
-    matches: [
-      { matchDate: daysAgo(3), performanceRating: 3000 },
-      { matchDate: daysAgo(2), performanceRating: 4000 },
-      { matchDate: daysAgo(1), performanceRating: 5000 },
-    ],
-    now,
-  });
-  assert.equal(result.rating, 4222);
-});
-
-test("jendela 30 laga terbaru dan 12 bulan", () => {
-  const matches = Array.from({ length: 35 }, (_, index) => ({
-    matchDate: daysAgo(35 - index),
-    performanceRating: 3000 + index * 100,
-  }));
-  const result = recalculatePlayerMpr({ initialRating: 3000, matches, now });
-  assert.equal(result.validMatches, MPR_WINDOW_MATCHES);
-
-  const oldOnly = recalculatePlayerMpr({
-    initialRating: 3000,
-    matches: [{ matchDate: daysAgo(500), performanceRating: 5000 }],
-    now,
-  });
-  assert.equal(oldOnly.validMatches, 0);
-  assert.equal(oldOnly.rating, 3000);
-});
-
-test("ganda: rekan satu tim mendapat MPR laga sama, rating individu terpisah", () => {
+test("8. calculateMatchRatings: tim ganda memakai rata-rata dan zero-sum", () => {
   const calc = calculateMatchRatings({
     side1: {
       players: [
-        { userId: "a1", rating: 3000, validMatches: 3 },
-        { userId: "a2", rating: 4000, validMatches: 3 },
+        { userId: "a1", rating: 2000 },
+        { userId: "a2", rating: 3000 },
       ],
       games: 6,
     },
     side2: {
       players: [
-        { userId: "b1", rating: 3000, validMatches: 3 },
-        { userId: "b2", rating: 4000, validMatches: 3 },
+        { userId: "b1", rating: 2400 },
+        { userId: "b2", rating: 2600 },
       ],
-      games: 4,
+      games: 3,
     },
     winnerSide: 1,
   });
 
-  assert.equal(calc.side1Rating, 3500);
-  assert.equal(calc.side2Rating, 3500);
-  assert.equal(calc.side1.performanceRating, 3900);
-  assert.equal(calc.side2.performanceRating, 3100);
-  // Kedua rekan di sisi yang sama berbagi MPR laga yang sama.
-  assert.equal(calc.side1Players[0].rating, 3000);
-  assert.equal(calc.side1Players[1].rating, 4000);
+  assert.equal(calc.side1Rating, 2500);
+  assert.equal(calc.side2Rating, 2500);
+  assert.equal(calc.side1.delta, 65);
+  assert.equal(calc.side2.delta, -65);
+  assert.deepEqual(
+    calc.outcomes.map((row) => [row.userId, row.delta, row.matchResult]),
+    [
+      ["a1", 65, "win"],
+      ["a2", 65, "win"],
+      ["b1", -65, "loss"],
+      ["b2", -65, "loss"],
+    ]
+  );
+});
+
+test("9. besar skor tidak memengaruhi MPR; hanya menang/kalah", () => {
+  const base = {
+    side1: { players: [{ userId: "a", rating: 3000 }] },
+    side2: { players: [{ userId: "b", rating: 3000 }] },
+    winnerSide: 1,
+  };
+  const close = calculateMatchRatings({ ...base, side1: { ...base.side1, games: 6 }, side2: { ...base.side2, games: 5 } });
+  const blowout = calculateMatchRatings({ ...base, side1: { ...base.side1, games: 50 }, side2: { ...base.side2, games: 0 } });
+
+  assert.equal(close.outcomes[0].delta, blowout.outcomes[0].delta);
+  assert.equal(close.outcomes[0].ratingAfter, blowout.outcomes[0].ratingAfter);
+  assert.equal(close.outcomes[1].delta, blowout.outcomes[1].delta);
+});
+
+test("10. validasi: WO, retired, dibatalkan, dan skor tidak valid dikecualikan", () => {
+  assert.equal(validateMatchForMpr({ isWalkover: true }).exclusionReason, "walkover");
+  assert.equal(validateMatchForMpr({ isRetired: true }).exclusionReason, "retired");
+  assert.equal(validateMatchForMpr({ isCancelled: true }).exclusionReason, "cancelled");
+  assert.equal(
+    validateMatchForMpr({ team1Games: 5, team2Games: 5, winnerSide: 1 }).exclusionReason,
+    "invalid_score"
+  );
+  assert.equal(
+    validateMatchForMpr({ team1Games: 3, team2Games: 6, winnerSide: 1 }).exclusionReason,
+    "invalid_score"
+  );
+  assert.equal(validateMatchForMpr({ team1Games: 0, team2Games: 11, winnerSide: 2 }).counted, true);
+  assert.equal(validateMatchForMpr({ team1Games: 30, team2Games: 28, winnerSide: 1 }).counted, true);
+});
+
+test("11. rekalculasi kronologis dari rating awal", () => {
+  const result = recalculatePlayerMpr({
+    initialRating: 2500,
+    matches: [
+      { matchDate: daysAgo(3), opponentRating: 2500, result: "win" },
+      { matchDate: daysAgo(2), opponentRating: 2500, result: "loss" },
+      { matchDate: daysAgo(1), opponentRating: 2500, result: "win" },
+    ],
+  });
+
+  // +65, lalu -70 (rating naik membuat kekalahan lebih mahal), lalu +65 = 2560.
+  assert.equal(result.validMatches, 3);
+  assert.equal(result.rating, 2560);
+  assert.equal(result.lastDelta, 65);
+
+  // Urutan input acak tetap diproses kronologis.
+  const shuffled = recalculatePlayerMpr({
+    initialRating: 2500,
+    matches: [
+      { matchDate: daysAgo(1), opponentRating: 2500, result: "win" },
+      { matchDate: daysAgo(3), opponentRating: 2500, result: "win" },
+      { matchDate: daysAgo(2), opponentRating: 2500, result: "loss" },
+    ],
+  });
+  assert.equal(shuffled.rating, result.rating);
+});
+
+test("12. pemain baru langsung punya MPR; tidak ada status keandalan", async () => {
+  const core = await import("../../src/lib/rating/mpr-core.mjs");
+  assert.equal(core.MPR_RELIABLE_MATCHES, undefined);
+  assert.equal(core.mprReliabilityLabel, undefined);
+  assert.equal(core.mprIsCalibrating, undefined);
+  assert.equal(core.MPR_WINDOW_MATCHES, undefined);
+
+  const first = calculateMprSingles({ rating: 1000 }, { rating: 1000 }, "A");
+  assert.equal(first.playerA.oldRating, 1000);
+  assert.equal(first.playerA.newRating, 1065);
 });

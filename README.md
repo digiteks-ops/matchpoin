@@ -94,22 +94,23 @@ Invites are stored as `match_participants` rows with `metadata.status = 'invited
    row (including pending and invited ones).
 
 ### Match result workflow
-1. Either side submits a score — the host or any confirmed opponent. The server stores `match_results.status = 'pending'` and `metadata.dispute_deadline = submitted_at + 48h`.
-2. The other side (host or opponent, whoever did not submit) can confirm or dispute within 48 hours.
+1. Either side submits a score — the host or any confirmed opponent. The server stores `match_results.status = 'pending'` and `metadata.dispute_deadline = submitted_at + 24h`.
+2. The other side (host or opponent, whoever did not submit) can confirm or dispute within 24 hours.
 3. If no action is taken, opening the match detail triggers `/api/matches/[id]/sync`, which auto-confirms using **server time**.
 4. On confirmation, `applyVerifiedMatchRatings` computes ratings from the current `player_ratings` rows and persists them through `apply_match_rating_change` (SECURITY DEFINER), then marks the match `completed`.
 
 ### Rating
-- MPR (MatchPoin Rating): Modified Elo with a fixed K-factor of 80, so an even match is worth exactly **+40 / −40**.
-- Expected score: `1 / (1 + 10 ^ ((opponentRating - playerRating) / 400))`. Delta is `K × (score − expected)`, which makes the movement dynamic: beating a higher-rated opponent earns close to +80, beating a lower-rated one earns very little, losing to a lower-rated opponent costs close to −80, and losing to a higher-rated one costs very little.
-- Every new player starts at **1000** regardless of the self-assessed category chosen at registration (that choice is stored only as `self_assessed_level`). There is no lower bound during play: a player who keeps losing drops below 1000.
-- Categories (single source of truth: `MPR_CATEGORIES` in `src/lib/rating/mpr-core.mjs`): Pemula Baru (Novice) 1.000–2.000, Pemula / Rekreasi (Beginner) 2.000–4.000, Menengah (Intermediate) 4.000–6.000, Menengah Atas (Strong Club) 6.000–8.000, Mahir (Advanced) 8.000–10.000 (kategori tertinggi, mencakup rating di atas 10.000).
-- New players are in **calibration** for their first 2 matches: the rating still moves, but it is not an official ranking until calibration ends (`MPR_CALIBRATION_MATCHES`).
-- Every player's rating is published to every player: `public_players` no longer masks rating columns behind `show_rating`, and the directory, leaderboard, and profile pages show all players.
+- MPR (MatchPoin Rating) is a pure Elo rating on the integer scale **0–4.999**. Only the match result (win/loss) affects MPR; game scores, game percentage, set difference, and margin never do.
+- Expected score: `E_A = 1 / (1 + 10 ^ ((R_B - R_A) / 1000))`. Delta: `ROUND(130 × (S_A − E_A))`. An even match is therefore worth exactly **+65 / −65**; beating a stronger opponent earns more, beating a weaker one earns less (the reverse for losses).
+- Registration starting MPR follows the chosen category (single source of truth: `MPR_INITIAL_RATINGS` in `src/lib/rating/mpr-core.mjs`): Novice 1.500, Beginner 2.500, Intermediate 3.500, Advanced 4.000. Only these four are offered at registration; there is no "competitive" option. Without a category the default is 1.500.
+- Categories (single source of truth: `MPR_CATEGORIES`): Novice 0–1.999, Beginner 2.000–2.999, Intermediate 3.000–3.499, Upper Intermediate 3.500–3.999, Advanced 4.000–4.999. A player's category follows their current MPR automatically.
+- There is no calibration/provisional period and no 30-match window: every player has a live MPR from registration, and it updates after every eligible finalized match.
+- Singles use individual Elo. Doubles compute each team's average MPR **before** the match, calculate one Elo delta from those averages, then apply the same delta to both winners and the same negative delta to both losers.
+- Every new player's rating is published to every player: the directory, leaderboard, and profile pages show all players.
 - The starting category is picked once, on the registration form (or the `/pilih-kategori` page for OAuth signups) and stored on `player_ratings.starting_rating_set_at`. Editing "Penilaian Level Sendiri" afterwards no longer resets the rating.
-- Singles and Doubles share one combined rating; doubles use team averages and both teammates receive the same adjustment.
-- Walkovers and cancelled matches do not change ratings.
-- `rating_history` is unique per `(match_id, user_id)` to prevent duplicate application.
+- Only confirmed/finalized results apply MPR. Pending or disputed results never do; walkovers, retired matches, cancelled matches, invalid scores, and duplicate submissions are excluded.
+- `rating_history` records player, match, previous MPR, delta, new MPR, match type, opponent/team, timestamp, and engine config/version (`algorithm_version = 4`). It is unique per `(match_id, user_id)` among active rows to prevent duplicate application; corrections replay the player's history chronologically from the corrected match onward.
+- All ratings are clamped to **0–4.999**.
 
 ---
 

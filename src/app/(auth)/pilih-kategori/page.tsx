@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Logo } from "@/components/layout/logo";
 import { createClient } from "@/lib/supabase/client";
-import { MPR_PLAYER_LEVELS, MPR_RELIABLE_MATCHES } from "@/lib/rating/mpr-core.mjs";
+import { MPR_PLAYER_LEVELS } from "@/lib/rating/mpr-core.mjs";
 import type { SkillLevel } from "@/types/database.types";
 import { AlertCircle, Loader2, Sparkles } from "lucide-react";
 
@@ -44,7 +44,7 @@ function StartingRatingInfo() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [alreadySet, setAlreadySet] = useState(false);
   const [currentRating, setCurrentRating] = useState<number | null>(null);
-  const [level, setLevel] = useState<SkillLevel>("beginner");
+  const [level, setLevel] = useState<SkillLevel>("novice");
 
   useEffect(() => {
     let cancelled = false;
@@ -143,7 +143,7 @@ function StartingRatingInfo() {
           <CardDescription>
             {alreadySet
               ? "MPR awal sudah ditetapkan. Kategori dan rating bergerak dari hasil pertandingan."
-              : "Level ini menjadi jangkar kalibrasi MPR awal Anda."}
+              : "Pilih kategori awal Anda. Setiap kategori punya MPR awal yang berbeda."}
           </CardDescription>
         </CardHeader>
 
@@ -164,8 +164,8 @@ function StartingRatingInfo() {
                 </span>
               </p>
               <p className="mt-1 text-[11px] leading-snug text-slate-500">
-                Rating dihitung dari persentase game pada pertandingan valid. Semakin
-                banyak pertandingan valid, semakin terpercaya MPR Anda.
+                MPR hanya berubah dari hasil menang/kalah pertandingan yang sudah
+                dikonfirmasi. Skor game tidak memengaruhi MPR.
               </p>
             </div>
           ) : (
@@ -208,8 +208,8 @@ function StartingRatingInfo() {
               </div>
 
               <p className="text-[11px] text-slate-500">
-                Status MPR menjadi <strong>Terpercaya</strong> setelah {MPR_RELIABLE_MATCHES}{" "}
-                pertandingan valid. Sebelum itu, rating berstatus Sementara atau Estimasi.
+                MPR langsung aktif sejak pertandingan pertama. Kategori mengikuti MPR
+                Anda secara otomatis setelah hasil dikonfirmasi.
               </p>
             </>
           )}

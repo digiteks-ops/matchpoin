@@ -157,8 +157,8 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
       return "Host yang ikut bermain harus berada di Tim 1.";
     }
     if (!hasScore) return "Skor akhir wajib diisi dan tidak boleh seri.";
-    if (Math.max(numericTeam1, numericTeam2) !== RACE_TO) {
-      return `Format Race to ${RACE_TO}: pemenang harus mencapai ${RACE_TO} poin.`;
+    if (Math.max(numericTeam1, numericTeam2) < 0) {
+      return "Skor tidak boleh negatif.";
     }
     return null;
   };
@@ -323,7 +323,7 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
             Skor Akhir
           </CardTitle>
           <CardDescription className="text-xs">
-            Format Race to {RACE_TO}. Pemenang ditentukan dari skor.
+            Masukkan skor akhir. Saran format: Race to {RACE_TO}; host bebas memakai format lain.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -334,7 +334,6 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
                 id="team1Score"
                 type="number"
                 min={0}
-                max={RACE_TO}
                 value={team1Score}
                 onChange={(event) => setTeam1Score(event.target.value)}
                 required
@@ -346,7 +345,6 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
                 id="team2Score"
                 type="number"
                 min={0}
-                max={RACE_TO}
                 value={team2Score}
                 onChange={(event) => setTeam2Score(event.target.value)}
                 required

@@ -19,7 +19,6 @@ export interface SupabasePublicPlayer {
   preferredTimes: string[];
   currentRating: number | null;
   peakRating: number | null;
-  isProvisional: boolean;
   matchesPlayed: number | null;
   validMatchCount: number | null;
   wins: number | null;

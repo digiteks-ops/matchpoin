@@ -1,106 +1,89 @@
 /**
- * MPR — MatchPoin Rating engine (v3, berbasis persentase game).
+ * MPR — MatchPoin Rating engine (v4, Elo murni berbasis menang/kalah).
  * Thin typed wrapper around the shared mpr-core module so the Supabase app,
  * the admin simulation, and CLI scripts all use the same formula.
  *
- * Alur satu pertandingan terkonfirmasi:
- *   1. `evaluateMatchForMpr` memvalidasi hasil dan menghitung rating performa
- *      (match performance rating) tiap pemain.
- *   2. Service memanggil `recalculateFromHistory` untuk setiap pemain dengan
- *      seluruh riwayat laga validnya (maks. 30 laga / 12 bulan) — MPR pemain
- *      adalah rata-rata tertimbang riwayatnya, bukan rating performa terakhir.
+ * Rumus:
+ *   E_A = 1 / (1 + 10 ^ ((R_B - R_A) / 1000))
+ *   Delta A = ROUND(130 × (S_A - E_A))
+ *
+ * Hanya menang/kalah yang memengaruhi MPR. Skor game tidak pernah dipakai.
  */
 
 import {
   MPR_ALGORITHM_VERSION,
-  MPR_ANCHOR_WEIGHTS,
   MPR_CATEGORIES,
   MPR_DEFAULT_INITIAL_RATING,
   MPR_DEFAULT_RATING,
   MPR_DIFF_SCALE,
+  MPR_ENGINE_CONFIG,
   MPR_EXCLUSION_REASONS,
-  MPR_GAP_EXCLUSION,
   MPR_INITIAL_RATINGS,
+  MPR_K_FACTOR,
   MPR_MAX_RATING,
-  MPR_MIN_GAMES_VALID,
   MPR_MIN_RATING,
   MPR_PLAYER_LEVELS,
-  MPR_RELIABILITIES,
-  MPR_RELIABLE_MATCHES,
+  MPR_POINT_SWING,
   MPR_STARTING_RATING,
-  MPR_WEIGHT_NEWEST,
-  MPR_WEIGHT_OLDEST,
-  MPR_WINDOW_MATCHES,
-  MPR_WINDOW_MONTHS,
   calculateMatchRatings,
-  gamePercentage,
-  matchPerformanceRating,
+  calculateMprDoubles,
+  calculateMprSingles,
+  mprApplyDelta,
   mprCategory,
   mprCategoryDescription,
   mprCategoryLabel,
   mprCategoryOf,
   mprClampRating,
   mprExclusionLabel,
+  mprExpectedScore,
   mprFormatRating,
   mprInitialRating,
-  mprOpponentReliabilityWeight,
-  mprReliability,
-  mprReliabilityDescription,
-  mprReliabilityLabel,
-  normalizeMatchGames,
+  mprRatingDelta,
+  mprStartingRating,
   recalculatePlayerMpr,
-  recencyWeightFor,
   validateMatchForMpr,
 } from "./mpr-core.mjs";
 
 export {
   MPR_ALGORITHM_VERSION,
-  MPR_ANCHOR_WEIGHTS,
   MPR_CATEGORIES,
   MPR_DEFAULT_INITIAL_RATING,
   MPR_DEFAULT_RATING,
   MPR_DIFF_SCALE,
+  MPR_ENGINE_CONFIG,
   MPR_EXCLUSION_REASONS,
-  MPR_GAP_EXCLUSION,
   MPR_INITIAL_RATINGS,
+  MPR_K_FACTOR,
   MPR_MAX_RATING,
-  MPR_MIN_GAMES_VALID,
   MPR_MIN_RATING,
   MPR_PLAYER_LEVELS,
-  MPR_RELIABILITIES,
-  MPR_RELIABLE_MATCHES,
+  MPR_POINT_SWING,
   MPR_STARTING_RATING,
-  MPR_WEIGHT_NEWEST,
-  MPR_WEIGHT_OLDEST,
-  MPR_WINDOW_MATCHES,
-  MPR_WINDOW_MONTHS,
   calculateMatchRatings,
-  gamePercentage,
-  matchPerformanceRating,
+  calculateMprDoubles,
+  calculateMprSingles,
+  mprApplyDelta,
   mprCategory,
   mprCategoryDescription,
   mprCategoryLabel,
   mprCategoryOf,
   mprClampRating,
   mprExclusionLabel,
+  mprExpectedScore,
   mprFormatRating,
   mprInitialRating,
-  mprOpponentReliabilityWeight,
-  mprReliability,
-  mprReliabilityDescription,
-  mprReliabilityLabel,
-  normalizeMatchGames,
+  mprRatingDelta,
+  mprStartingRating,
   recalculatePlayerMpr,
-  recencyWeightFor,
   validateMatchForMpr,
 };
 
 export type MprCategory =
-  | "Pemula Baru (Novice)"
-  | "Pemula / Rekreasi (Beginner)"
-  | "Menengah (Intermediate)"
-  | "Menengah Atas (Strong Club)"
-  | "Mahir (Advanced)";
+  | "Novice"
+  | "Beginner"
+  | "Intermediate"
+  | "Upper Intermediate"
+  | "Advanced";
 
 export interface RatingCategoryInfo {
   category: MprCategory;
@@ -120,9 +103,7 @@ export const RATING_CATEGORIES: RatingCategoryInfo[] = MPR_CATEGORIES.map((categ
   description: category.description,
 }));
 
-/**
- * Returns the MPR category label for a given rating value.
- */
+/** Returns the MPR category label for a given rating value. */
 export function getRatingCategory(rating: number): MprCategory {
   return mprCategoryLabel(rating) as MprCategory;
 }
@@ -131,14 +112,12 @@ export function getRatingCategory(rating: number): MprCategory {
 // Alasan perubahan rating (rating_history.change_reason, varchar(50))
 // ---------------------------------------------------------------------------
 
-/** Versi pendek alasan pengecualian agar muat di kolom change_reason (50 char). */
 const SHORT_EXCLUSION_REASONS: Record<string, string> = {
   walkover: "Walkover (WO) tidak dihitung.",
   retired: "Laga tidak selesai (retired).",
   cancelled: "Pertandingan dibatalkan.",
   invalid_score: "Skor tidak valid.",
-  min_games: "Game terlalu sedikit (<4).",
-  rating_gap: "Selisih MPR \u2265 2000, favorit menang.",
+  duplicate: "Hasil sudah dihitung.",
 };
 
 export function shortExclusionReason(reason: string | null | undefined): string {
@@ -146,32 +125,24 @@ export function shortExclusionReason(reason: string | null | undefined): string 
   return SHORT_EXCLUSION_REASONS[reason] ?? mprExclusionLabel(reason).slice(0, 50);
 }
 
-function formatPercent(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "-";
-  return `${Math.round(value * 100)}%`;
-}
-
 /**
- * Generates a clear Indonesian explanation for an MPR rating change (≤ 50 char).
+ * Penjelasan ringkas perubahan MPR (≤ 50 char), mis. "+65 (menang)".
  */
 export function generateIndonesianRatingReason(params: {
   counted: boolean;
   exclusionReason?: string | null;
   ratingBefore: number;
   ratingAfter: number;
-  gamePercentage?: number | null;
-  isUpset?: boolean;
+  matchResult?: "win" | "loss" | "draw";
 }): string {
   if (!params.counted) {
     return shortExclusionReason(params.exclusionReason ?? null);
   }
   const delta = params.ratingAfter - params.ratingBefore;
   const sign = delta >= 0 ? `+${delta}` : `${delta}`;
-  const base = `${sign} (game ${formatPercent(params.gamePercentage ?? null)})`;
-  if (params.isUpset && base.length <= 42) {
-    return `${base} upset`;
-  }
-  return base.slice(0, 50);
+  const result =
+    params.matchResult === "loss" ? "kalah" : params.matchResult === "win" ? "menang" : "MPR";
+  return `${sign} (${result})`.slice(0, 50);
 }
 
 // ---------------------------------------------------------------------------
@@ -182,10 +153,6 @@ export interface MprMatchPlayer {
   userId: string;
   /** MPR pemain SEBELUM pertandingan ini dihitung. */
   rating: number;
-  /** Jumlah laga valid di jendela penilaian sebelum pertandingan ini. */
-  validMatches: number;
-  /** Jangkar kalibrasi (rating awal saat mendaftar). */
-  initialRating?: number;
 }
 
 export interface MprMatchInput {
@@ -202,14 +169,12 @@ export interface MprMatchInput {
 export interface MprPlayerMatchOutcome {
   userId: string;
   ratingBefore: number;
-  /** Rating performa laga (MPR_laga); null bila laga tidak dihitung. */
-  performanceRating: number | null;
-  gamePercentage: number | null;
+  delta: number;
+  ratingAfter: number;
+  /** Rata-rata MPR tim lawan sebelum laga (null bila tidak dihitung). */
   opponentRating: number | null;
-  opponentWeight: number | null;
   counted: boolean;
   exclusionReason: string | null;
-  isUpset: boolean;
   matchResult: "win" | "loss";
 }
 
@@ -221,9 +186,8 @@ export interface MprMatchEvaluation {
 }
 
 /**
- * Evaluasi satu pertandingan terkonfirmasi: validasi, persentase game, rating
- * performa tiap pemain, dan bobot keandalan lawan. Kedua pemain satu tim ganda
- * mendapat rating performa yang sama.
+ * Evaluasi satu pertandingan terkonfirmasi: validasi, rata-rata tim, dan delta
+ * Elo tiap pemain. Kedua pemain satu tim ganda mendapat delta yang sama.
  */
 export function evaluateMatchForMpr(input: MprMatchInput): MprMatchEvaluation {
   const calc = calculateMatchRatings({
@@ -231,7 +195,6 @@ export function evaluateMatchForMpr(input: MprMatchInput): MprMatchEvaluation {
       players: input.side1.players.map((player) => ({
         userId: player.userId,
         rating: player.rating,
-        validMatches: player.validMatches,
       })),
       games: input.side1.games,
     },
@@ -239,7 +202,6 @@ export function evaluateMatchForMpr(input: MprMatchInput): MprMatchEvaluation {
       players: input.side2.players.map((player) => ({
         userId: player.userId,
         rating: player.rating,
-        validMatches: player.validMatches,
       })),
       games: input.side2.games,
     },
@@ -249,32 +211,20 @@ export function evaluateMatchForMpr(input: MprMatchInput): MprMatchEvaluation {
     isCancelled: input.isCancelled,
   });
 
-  const buildOutcomes = (
-    players: MprMatchPlayer[],
-    side: typeof calc.side1,
-    won: boolean
-  ): MprPlayerMatchOutcome[] =>
-    players.map((player) => ({
-      userId: player.userId,
-      ratingBefore: mprClampRating(player.rating),
-      performanceRating: side.performanceRating,
-      gamePercentage: side.gamePercentage,
-      opponentRating: side.opponentRating,
-      opponentWeight: side.opponentWeight,
-      counted: calc.validation.counted,
-      exclusionReason: calc.validation.exclusionReason,
-      isUpset: calc.validation.isUpset,
-      matchResult: won ? "win" : "loss",
-    }));
-
   return {
     validation: calc.validation,
     side1Rating: calc.side1Rating,
     side2Rating: calc.side2Rating,
-    outcomes: [
-      ...buildOutcomes(input.side1.players, calc.side1, input.winnerSide === 1),
-      ...buildOutcomes(input.side2.players, calc.side2, input.winnerSide === 2),
-    ],
+    outcomes: calc.outcomes.map((outcome) => ({
+      userId: outcome.userId,
+      ratingBefore: outcome.ratingBefore,
+      delta: outcome.delta,
+      ratingAfter: outcome.ratingAfter,
+      opponentRating: outcome.opponentRating,
+      counted: outcome.counted,
+      exclusionReason: outcome.exclusionReason,
+      matchResult: outcome.matchResult,
+    })),
   };
 }
 
@@ -284,33 +234,31 @@ export function evaluateMatchForMpr(input: MprMatchInput): MprMatchEvaluation {
 
 export interface MprHistoryRecord {
   matchDate: string | number | Date;
-  performanceRating: number | null;
-  opponentWeight?: number | null;
+  /** Rata-rata MPR tim lawan saat laga dimainkan. */
+  opponentRating: number;
+  result: "win" | "loss";
   /** Baris lama tanpa kolom ini dianggap dihitung. */
   counted?: boolean;
 }
 
 /**
- * Hitung ulang MPR pemain dari riwayat laganya. Hanya baris `counted` dengan
- * rating performa yang dipakai; jendela 30 laga / 12 bulan dan jangkar
- * kalibrasi ditangani mpr-core.
+ * Hitung ulang MPR pemain secara kronologis dari riwayat laganya.
+ * Hanya baris `counted` dengan rating lawan yang dipakai.
  */
 export function recalculateFromHistory(
   initialRating: number | null | undefined,
-  history: MprHistoryRecord[],
-  now: string | number | Date = Date.now()
+  history: MprHistoryRecord[]
 ) {
   const matches = (history ?? [])
-    .filter((row) => row.counted !== false && row.performanceRating !== null)
+    .filter((row) => row.counted !== false && Number.isFinite(Number(row.opponentRating)))
     .map((row) => ({
       matchDate: row.matchDate,
-      performanceRating: row.performanceRating as number,
-      opponentWeight: row.opponentWeight ?? null,
+      opponentRating: Number(row.opponentRating),
+      result: row.result,
     }));
 
   return recalculatePlayerMpr({
     initialRating: initialRating ?? MPR_DEFAULT_INITIAL_RATING,
     matches,
-    now,
   });
 }

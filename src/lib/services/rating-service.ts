@@ -16,9 +16,13 @@ import {
   normalizeResultViewStatus,
 } from "@/lib/matches/result-status-core.mjs";
 import {
-  MPR_DEFAULT_RATING,
+  MPR_ALGORITHM_VERSION,
+  MPR_DEFAULT_INITIAL_RATING,
+  MPR_ENGINE_CONFIG,
   evaluateMatchForMpr,
   generateIndonesianRatingReason,
+  mprClampRating,
+  mprRatingDelta,
   recalculateFromHistory,
   type MprHistoryRecord,
 } from "@/lib/rating/rating-engine";
@@ -320,13 +324,9 @@ export async function submitMatchResult(
   const requiredPlayers = playersPerTeam * 2;
   const confirmedPlayers = team1.length + team2.length;
 
-  const raceTo = Math.max(1, Number((meta as any).race_to ?? 6) || 6);
-  if (input.team1Score > raceTo || input.team2Score > raceTo) {
-    throw new Error(`Skor tidak valid. Format pertandingan Race to ${raceTo}.`);
-  }
-  if (Math.max(input.team1Score, input.team2Score) !== raceTo) {
-    throw new Error(`Pertandingan berakhir saat salah satu pihak mencapai ${raceTo} poin.`);
-  }
+  // Skor tidak dibatasi format apa pun. Race to 6 dan pergantian lapangan
+  // pada game ke-3 hanyalah saran; host bebas memakai format lain. MPR hanya
+  // bergantung pada menang/kalah, bukan besar skor.
 
   if (confirmedPlayers < requiredPlayers) {
     throw new Error(
@@ -759,8 +759,8 @@ export async function getMatchRatingChanges(matchId: string): Promise<MatchRatin
 
 /**
  * Hitung ulang MPR pemain dari riwayat aktifnya (mis. setelah admin void atau
- * ganti pemenang). Diproses kronologis oleh mpr-core dan ditulis lewat RPC
- * `mpr_set_player_rating` tanpa membuat baris rating_history baru.
+ * ganti pemenang). Elo diputar ulang secara kronologis dari rating awal, lalu
+ * setiap baris riwayat diperbarui (old/new/delta) dan player_ratings diselaraskan.
  */
 async function recalculatePlayersFromHistory(
   userIds: string[],
@@ -780,43 +780,84 @@ async function recalculatePlayersFromHistory(
 
     const { data: history } = await supabase
       .from("rating_history")
-      .select(
-        "match_date, created_at, performance_rating, opponent_reliability_weight, counted"
-      )
+      .select("id, match_date, created_at, opponent_rating, match_result, counted")
       .eq("user_id", userId)
-      .is("reversed_at", null);
+      .is("reversed_at", null)
+      .order("match_date", { ascending: true });
 
-    const records: MprHistoryRecord[] = ((history ?? []) as {
+    const rows = ((history ?? []) as {
+      id: string;
       match_date: string | null;
       created_at: string | null;
-      performance_rating: number | null;
-      opponent_reliability_weight: number | null;
+      opponent_rating: number | null;
+      match_result: string | null;
       counted: boolean | null;
-    }[])
-      .filter((row) => row.counted !== false && row.performance_rating !== null)
-      .map((row) => ({
-        matchDate: row.match_date ?? row.created_at ?? Date.now(),
-        performanceRating: Number(row.performance_rating),
-        opponentWeight:
-          row.opponent_reliability_weight === null
-            ? null
-            : Number(row.opponent_reliability_weight),
-      }));
+    }[]).sort((a, b) => {
+      const aTime = Date.parse(a.match_date ?? a.created_at ?? "") || 0;
+      const bTime = Date.parse(b.match_date ?? b.created_at ?? "") || 0;
+      return aTime - bTime;
+    });
 
-    const recalc = recalculateFromHistory(
-      ratingRow?.initial_rating ?? MPR_DEFAULT_RATING,
-      records
+    const initialRating = mprClampRating(
+      ratingRow?.initial_rating ?? MPR_DEFAULT_INITIAL_RATING
     );
 
-    const { error } = await supabase.rpc("mpr_set_player_rating", {
+    const records: MprHistoryRecord[] = rows
+      .filter((row) => row.counted !== false)
+      .map((row) => ({
+        matchDate: row.match_date ?? row.created_at ?? Date.now(),
+        opponentRating: Number(row.opponent_rating ?? initialRating),
+        result: row.match_result === "loss" ? "loss" : "win",
+        counted: row.counted !== false,
+      }));
+
+    const recalc = recalculateFromHistory(initialRating, records);
+
+    // Putar ulang per baris supaya old/new MPR pada riwayat ikut terkoreksi.
+    let replay = initialRating;
+    let validCount = 0;
+    const entries = rows.map((row) => {
+      if (row.counted === false) {
+        return {
+          id: row.id,
+          old_rating: replay,
+          new_rating: replay,
+          valid_match_count: validCount,
+        };
+      }
+      const opponent = mprClampRating(Number(row.opponent_rating ?? replay));
+      const score = row.match_result === "loss" ? 0 : 1;
+      const before = replay;
+      replay = mprClampRating(replay + mprRatingDelta(before, opponent, score));
+      validCount += 1;
+      return {
+        id: row.id,
+        old_rating: before,
+        new_rating: replay,
+        valid_match_count: validCount,
+      };
+    });
+
+    const { error } = await supabase.rpc("mpr_recalculate_player_history", {
       p_user_id: userId,
       p_rating: recalc.rating,
       p_valid_match_count: recalc.validMatches,
       p_peak_rating: ratingRow?.peak_rating ?? null,
+      p_entries: entries,
     });
 
     if (error) {
-      logError("rating.recalc", error, { userId });
+      logError("rating.recalc.history", error, { userId });
+      // Fallback: selaraskan rating pemain saja bila RPC baru belum diterapkan.
+      const { error: fallbackError } = await supabase.rpc("mpr_set_player_rating", {
+        p_user_id: userId,
+        p_rating: recalc.rating,
+        p_valid_match_count: recalc.validMatches,
+        p_peak_rating: ratingRow?.peak_rating ?? null,
+      });
+      if (fallbackError) {
+        logError("rating.recalc", fallbackError, { userId });
+      }
     }
   }
 }
@@ -1000,28 +1041,28 @@ export async function applyVerifiedMatchRatings(
   }
 
   const defaultState: PlayerState = {
-    currentRating: MPR_DEFAULT_RATING,
-    initialRating: MPR_DEFAULT_RATING,
+    currentRating: MPR_DEFAULT_INITIAL_RATING,
+    initialRating: MPR_DEFAULT_INITIAL_RATING,
     validMatches: 0,
     matchesPlayed: 0,
     wins: 0,
     losses: 0,
     draws: 0,
-    peakRating: MPR_DEFAULT_RATING,
+    peakRating: MPR_DEFAULT_INITIAL_RATING,
   };
 
   const ratingMap = new Map<string, PlayerState>(
     (ratingRows ?? []).map((r) => [
       r.user_id as string,
       {
-        currentRating: Number(r.current_rating ?? MPR_DEFAULT_RATING),
-        initialRating: Number(r.initial_rating ?? MPR_DEFAULT_RATING),
+        currentRating: Number(r.current_rating ?? MPR_DEFAULT_INITIAL_RATING),
+        initialRating: Number(r.initial_rating ?? MPR_DEFAULT_INITIAL_RATING),
         validMatches: Number(r.valid_match_count ?? 0),
         matchesPlayed: Number(r.matches_played ?? 0),
         wins: Number(r.wins ?? 0),
         losses: Number(r.losses ?? 0),
         draws: Number(r.draws ?? 0),
-        peakRating: Number(r.peak_rating ?? r.current_rating ?? MPR_DEFAULT_RATING),
+        peakRating: Number(r.peak_rating ?? r.current_rating ?? MPR_DEFAULT_INITIAL_RATING),
       },
     ])
   );
@@ -1036,9 +1077,9 @@ export async function applyVerifiedMatchRatings(
       .insert(
         missingRatings.map((id) => ({
           user_id: id,
-          current_rating: MPR_DEFAULT_RATING,
-          peak_rating: MPR_DEFAULT_RATING,
-          initial_rating: MPR_DEFAULT_RATING,
+          current_rating: MPR_DEFAULT_INITIAL_RATING,
+          peak_rating: MPR_DEFAULT_INITIAL_RATING,
+          initial_rating: MPR_DEFAULT_INITIAL_RATING,
         }))
       );
 
@@ -1066,27 +1107,17 @@ export async function applyVerifiedMatchRatings(
     matchType: category,
     matchDate,
     side1: {
-      players: team1.map((p) => {
-        const state = stateOf(p.user_id);
-        return {
-          userId: p.user_id,
-          rating: state.currentRating,
-          validMatches: state.validMatches,
-          initialRating: state.initialRating,
-        };
-      }),
+      players: team1.map((p) => ({
+        userId: p.user_id,
+        rating: stateOf(p.user_id).currentRating,
+      })),
       games: result.team1_score,
     },
     side2: {
-      players: team2.map((p) => {
-        const state = stateOf(p.user_id);
-        return {
-          userId: p.user_id,
-          rating: state.currentRating,
-          validMatches: state.validMatches,
-          initialRating: state.initialRating,
-        };
-      }),
+      players: team2.map((p) => ({
+        userId: p.user_id,
+        rating: stateOf(p.user_id).currentRating,
+      })),
       games: result.team2_score,
     },
     winnerSide: winnerTeam,
@@ -1100,97 +1131,46 @@ export async function applyVerifiedMatchRatings(
     return null;
   };
 
-  // Riwayat laga valid pemain (di luar pertandingan ini) untuk rekalculasi
-  // MPR berbobot: 30 laga terbaru / 12 bulan, kronologis.
-  const historyCache = new Map<string, MprHistoryRecord[]>();
-  async function playerHistory(userId: string): Promise<MprHistoryRecord[]> {
-    const cached = historyCache.get(userId);
-    if (cached) return cached;
-    const { data } = await supabase
-      .from("rating_history")
-      .select(
-        "match_date, created_at, performance_rating, opponent_reliability_weight, counted, reversed_at"
-      )
-      .eq("user_id", userId)
-      .is("reversed_at", null)
-      .neq("match_id", matchId);
+  const ratingChanges = evaluation.outcomes.map((outcome) => {
+    const state = stateOf(outcome.userId);
+    const oldRating = state.currentRating;
+    const newRating = outcome.counted ? outcome.ratingAfter : oldRating;
+    const validMatchCount = state.validMatches + (outcome.counted ? 1 : 0);
+    const matchOutcome: "win" | "loss" = outcome.matchResult;
 
-    const records: MprHistoryRecord[] = ((data ?? []) as {
-      match_date: string | null;
-      created_at: string | null;
-      performance_rating: number | null;
-      opponent_reliability_weight: number | null;
-      counted: boolean | null;
-    }[])
-      .filter((row) => row.counted !== false && row.performance_rating !== null)
-      .map((row) => ({
-        matchDate: row.match_date ?? row.created_at ?? matchDate,
-        performanceRating: Number(row.performance_rating),
-        opponentWeight:
-          row.opponent_reliability_weight === null
-            ? null
-            : Number(row.opponent_reliability_weight),
-      }));
-
-    historyCache.set(userId, records);
-    return records;
-  }
-
-  const ratingChanges = await Promise.all(
-    evaluation.outcomes.map(async (outcome) => {
-      const state = stateOf(outcome.userId);
-      const oldRating = state.currentRating;
-      let newRating = oldRating;
-      let validMatchCount = state.validMatches;
-
-      if (outcome.counted && outcome.performanceRating !== null) {
-        const recalc = recalculateFromHistory(state.initialRating, [
-          ...(await playerHistory(outcome.userId)),
-          {
-            matchDate,
-            performanceRating: outcome.performanceRating,
-            opponentWeight: outcome.opponentWeight,
-          },
-        ]);
-        newRating = recalc.rating;
-        validMatchCount = recalc.validMatches;
-      }
-
-      const matchOutcome: "win" | "loss" = outcome.matchResult;
-
-      return {
-        user_id: outcome.userId,
-        old_rating: oldRating,
-        new_rating: newRating,
-        change_reason: truncateReason(
-          generateIndonesianRatingReason({
-            counted: outcome.counted,
-            exclusionReason: outcome.exclusionReason,
-            ratingBefore: oldRating,
-            ratingAfter: newRating,
-            gamePercentage: outcome.gamePercentage,
-            isUpset: outcome.isUpset,
-          })
-        ),
-        match_result: matchOutcome,
-        opponent_id: opponentIdFor(outcome.userId),
-        opponent_rating: outcome.opponentRating,
-        matches_played: state.matchesPlayed + 1,
-        wins: state.wins + (matchOutcome === "win" ? 1 : 0),
-        losses: state.losses + (matchOutcome === "loss" ? 1 : 0),
-        draws: state.draws,
-        peak_rating: Math.max(state.peakRating, newRating),
-        match_type: category,
-        match_date: matchDate,
-        performance_rating: outcome.performanceRating,
-        game_percentage: outcome.gamePercentage,
-        opponent_reliability_weight: outcome.opponentWeight,
-        counted: outcome.counted,
-        exclusion_reason: outcome.exclusionReason,
-        valid_match_count: validMatchCount,
-      };
-    })
-  );
+    return {
+      user_id: outcome.userId,
+      old_rating: oldRating,
+      new_rating: newRating,
+      change_reason: truncateReason(
+        generateIndonesianRatingReason({
+          counted: outcome.counted,
+          exclusionReason: outcome.exclusionReason,
+          ratingBefore: oldRating,
+          ratingAfter: newRating,
+          matchResult: matchOutcome,
+        })
+      ),
+      match_result: matchOutcome,
+      opponent_id: opponentIdFor(outcome.userId),
+      opponent_rating: outcome.opponentRating,
+      matches_played: state.matchesPlayed + 1,
+      wins: state.wins + (matchOutcome === "win" ? 1 : 0),
+      losses: state.losses + (matchOutcome === "loss" ? 1 : 0),
+      draws: state.draws,
+      peak_rating: Math.max(state.peakRating, newRating),
+      match_type: category,
+      match_date: matchDate,
+      performance_rating: null,
+      game_percentage: null,
+      opponent_reliability_weight: null,
+      counted: outcome.counted,
+      exclusion_reason: outcome.exclusionReason,
+      valid_match_count: validMatchCount,
+      algorithm_version: MPR_ALGORITHM_VERSION,
+      engine_config: MPR_ENGINE_CONFIG,
+    };
+  });
 
   // Terapkan SEMUA perubahan rating satu pertandingan dalam satu transaksi
   // database. Bila migrasi batch belum diterapkan, jatuh kembali ke RPC
@@ -1203,79 +1183,56 @@ export async function applyVerifiedMatchRatings(
   if (batchError) {
     logError("rating.batch_rpc", batchError, { matchId, code: batchError.code });
 
+    // Fallback: tulis langsung per pemain. RPC batch baru mungkin belum
+    // diterapkan di proyek lama; jalur ini tetap menyimpan hasil.
     for (const change of ratingChanges) {
-      const { error: rpcError } = await supabase.rpc("apply_match_rating_change", {
-        p_user_id: change.user_id,
-        p_match_id: matchId,
-        p_old_rating: change.old_rating,
-        p_new_rating: change.new_rating,
-        p_rating_change: Math.round(change.new_rating - change.old_rating),
-        p_change_reason: change.change_reason,
-        p_match_result: change.match_result,
-        p_opponent_id: change.opponent_id,
-        p_opponent_rating: change.opponent_rating,
-        p_matches_played: change.matches_played,
-        p_wins: change.wins,
-        p_losses: change.losses,
-        p_draws: change.draws,
-        p_peak_rating: change.peak_rating,
+      const { error: historyError } = await supabase.from("rating_history").insert({
+        user_id: change.user_id,
+        match_id: matchId,
+        old_rating: change.old_rating,
+        new_rating: change.new_rating,
+        change_reason: change.change_reason,
+        match_result: change.match_result,
+        opponent_id: change.opponent_id,
+        opponent_rating: change.opponent_rating,
+        algorithm_version: MPR_ALGORITHM_VERSION,
+        engine_config: MPR_ENGINE_CONFIG,
+        match_type: change.match_type,
+        match_date: change.match_date,
+        performance_rating: null,
+        game_percentage: null,
+        opponent_reliability_weight: null,
+        counted: change.counted,
+        exclusion_reason: change.exclusion_reason,
+        valid_match_count: change.valid_match_count,
       });
 
-      if (rpcError) {
-        // The RPC is created by the match workflow migration. Until it is applied,
-        // persist directly so the result is not lost; RLS may still block the update.
-        logError("rating.rpc", rpcError, {
-          matchId,
-          userId: change.user_id,
-          code: rpcError.code,
-        });
-        const { error: historyError } = await supabase.from("rating_history").insert({
-          user_id: change.user_id,
-          match_id: matchId,
-          old_rating: change.old_rating,
-          new_rating: change.new_rating,
-          change_reason: change.change_reason,
-          match_result: change.match_result,
-          opponent_id: change.opponent_id,
-          opponent_rating: change.opponent_rating,
-          algorithm_version: 3,
-          match_type: change.match_type,
-          match_date: change.match_date,
-          performance_rating: change.performance_rating,
-          game_percentage: change.game_percentage,
-          opponent_reliability_weight: change.opponent_reliability_weight,
-          counted: change.counted,
-          exclusion_reason: change.exclusion_reason,
+      if (historyError) {
+        throw new Error(
+          `Rating tidak dapat disimpan (${batchError.message || batchError.code}): ${historyError.message}. Terapkan migrasi MPR Elo terlebih dahulu.`
+        );
+      }
+
+      const { error: updateError } = await supabase
+        .from("player_ratings")
+        .update({
+          current_rating: change.new_rating,
+          peak_rating: change.peak_rating,
           valid_match_count: change.valid_match_count,
-        });
+          matches_played: change.matches_played,
+          wins: change.wins,
+          losses: change.losses,
+          draws: change.draws,
+          rating_algorithm_version: MPR_ALGORITHM_VERSION,
+          last_match_at: new Date().toISOString(),
+          last_rating_change_at: new Date().toISOString(),
+        })
+        .eq("user_id", change.user_id);
 
-        if (historyError) {
-          throw new Error(
-            `Rating tidak dapat disimpan (${rpcError.message || rpcError.code}): ${historyError.message}. Terapkan migrasi match workflow terlebih dahulu.`
-          );
-        }
-
-        const { error: updateError } = await supabase
-          .from("player_ratings")
-          .update({
-            current_rating: change.new_rating,
-            peak_rating: change.peak_rating,
-            valid_match_count: change.valid_match_count,
-            matches_played: change.matches_played,
-            wins: change.wins,
-            losses: change.losses,
-            draws: change.draws,
-            rating_algorithm_version: 3,
-            last_match_at: new Date().toISOString(),
-            last_rating_change_at: new Date().toISOString(),
-          })
-          .eq("user_id", change.user_id);
-
-        if (updateError) {
-          throw new Error(
-            `Rating tidak dapat diperbarui: ${updateError.message}. Terapkan migrasi match workflow terlebih dahulu.`
-          );
-        }
+      if (updateError) {
+        throw new Error(
+          `Rating tidak dapat diperbarui: ${updateError.message}. Terapkan migrasi MPR Elo terlebih dahulu.`
+        );
       }
     }
   }

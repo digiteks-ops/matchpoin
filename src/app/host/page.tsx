@@ -1,5 +1,4 @@
 ﻿import Link from "next/link";
-import { headers } from "next/headers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,17 +46,6 @@ export default async function HostDashboardPage({
 }) {
   const session = await requirePageHost("/host");
   const hostId = session.user.id;
-
-  // Origin dipakai untuk menampilkan tautan referral yang lengkap (bukan path
-  // relatif) supaya host bisa langsung menyalinnya ke WhatsApp.
-  const headerList = headers();
-  const hostHeader = headerList.get("x-forwarded-host") || headerList.get("host") || "";
-  const proto =
-    headerList.get("x-forwarded-proto") ||
-    (hostHeader.startsWith("localhost") || hostHeader.startsWith("127.0.0.1")
-      ? "http"
-      : "https");
-  const requestOrigin = hostHeader ? `${proto}://${hostHeader}` : "";
 
   let communities: CommunityWithMeta[] = [];
   let loadError = false;
@@ -306,7 +294,6 @@ export default async function HostDashboardPage({
                 <ReferralLinkCard
                   code={referral.code}
                   count={referral.count}
-                  origin={requestOrigin}
                   communityName={community.name}
                 />
 

@@ -70,7 +70,7 @@ test("kartu referral membuat QR dari tautan yang sama dan bisa diunduh", () => {
   assert.match(referralCard, /matchpoin-referral-\$\{/);
   assert.match(referralCard, /download = filename/);
   // Tautan yang disalin memakai `fullUrl` yang sama dengan isi QR.
-  assert.match(referralCard, /navigator\.clipboard\.writeText\(url\)/);
+  assert.match(referralCard, /navigator\.clipboard\.writeText\(fullUrl\)/);
 });
 
 test("tautan sosial tampil di footer dan beranda dengan target aman", () => {

@@ -121,7 +121,7 @@ export function Navbar() {
   const navLinks = [
     { href: "/matches", label: "Pertandingan", icon: LayoutDashboard },
     { href: "/tournament", label: "Turnamen", icon: Trophy },
-    { href: "/communities", label: "Komunitas", icon: Users },
+    { href: "/communities", label: "Liga Komunitas", icon: Users },
     { href: "/leaderboard", label: "Leaderboard", icon: LayoutDashboard },
   ];
 

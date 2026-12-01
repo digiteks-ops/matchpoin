@@ -171,11 +171,9 @@ export async function recordHostMatch(
   if (input.winnerTeam !== expectedWinner) {
     throw new HostRecordError("Pemenang tidak sesuai dengan skor yang dimasukkan.");
   }
-  if (Math.max(input.team1Score, input.team2Score) !== RACE_TO) {
-    throw new HostRecordError(
-      `Skor tidak valid. Format pertandingan Race to ${RACE_TO}: pemenang harus mencapai ${RACE_TO} poin.`
-    );
-  }
+  // Skor tidak dibatasi format apa pun. Race to 6 dan pergantian lapangan pada
+  // game ke-3 hanyalah saran; host bebas memakai format lain. MPR hanya
+  // bergantung pada menang/kalah, bukan besar skor.
 
   const isMexicano = input.source === "mexicano";
   const sourceId = isMexicano ? (input.sourceId ?? "").trim() : "";

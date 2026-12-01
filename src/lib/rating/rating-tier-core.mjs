@@ -1,10 +1,10 @@
 // Tingkatan kategori MPR (MatchPoin Rating) yang dipakai di seluruh aplikasi.
 //
-//   Novice          1.000 –  2.000
-//   Beginner        2.000 –  4.000
-//   Intermediate    4.000 –  6.000
-//   Strong Club     6.000 –  8.000
-//   Advanced        8.000 – 10.000
+//   Novice            0 – 1.999
+//   Beginner          2.000 – 2.999
+//   Intermediate      3.000 – 3.499
+//   Upper Intermediate 3.500 – 3.999
+//   Advanced          4.000 – 4.999
 //
 // Batas aslinya ada di satu tempat: MPR_CATEGORIES (src/lib/rating/mpr-core.mjs).
 // File ini hanya menyusun ulang bentuknya untuk UI, supaya batas kategori tidak

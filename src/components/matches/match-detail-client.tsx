@@ -349,14 +349,7 @@ export function MatchDetailClient({
       setError("Pertandingan tenis tidak boleh seri.");
       return;
     }
-    if (t1 > raceTo || t2 > raceTo) {
-      setError(`Skor tidak valid. Format pertandingan Race to ${raceTo} (maksimal ${raceTo} poin).`);
-      return;
-    }
-    if (Math.max(t1, t2) !== raceTo) {
-      setError(`Pertandingan berakhir saat salah satu pihak mencapai ${raceTo} poin.`);
-      return;
-    }
+    // Format skor bebas. Race to 6 hanya saran; MPR tidak memakai besar skor.
     if (photoProofPaths.length === 0) {
       setError("Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil.");
       return;
@@ -585,8 +578,8 @@ export function MatchDetailClient({
               <Badge variant="secondary">{match.umpireOption === "dengan_wasit" ? "Dengan Wasit" : "Tanpa Wasit"}</Badge>
               {match.umpireName && <Badge variant="secondary">Wasit: {match.umpireName}</Badge>}
               <Badge variant="secondary">Rating MPR {Math.round(match.minRating)}+</Badge>
-              <Badge variant="secondary">Race to {raceTo}</Badge>
-              <Badge variant="secondary">Court change di {switchAt} poin</Badge>
+              <Badge variant="secondary">Saran: Race to {raceTo}</Badge>
+              <Badge variant="secondary">Saran: ganti sisi di {switchAt} poin</Badge>
               {match.status !== "cancelled" && (
                 <Badge variant={isFull ? "secondary" : "outline"} className={isFull ? "" : "border-emerald-200 text-emerald-700"}>
                   {isFull ? "Slot penuh" : `${match.availableSlots} slot tersedia`}
@@ -754,14 +747,14 @@ export function MatchDetailClient({
             <Card className="border-slate-200">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Aturan Pertandingan</CardTitle>
-                <CardDescription className="text-xs">Aturan berlaku untuk pertandingan ini. Skor mengikuti sistem Race to {raceTo}.</CardDescription>
+                <CardDescription className="text-xs">Saran format di bawah ini tidak mengikat. Host bebas memakai format lain; skor tidak memengaruhi MPR.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <ul className="list-disc list-inside space-y-1.5 text-xs text-slate-700">
                   <li><span className="font-semibold">Game Scoring:</span> 15 – 30 – 40 – Game.</li>
                   <li><span className="font-semibold">No Deuce:</span> Tidak ada advantage/deuce. Jika skor 40–40, poin berikutnya menentukan pemenang game.</li>
-                  <li><span className="font-semibold">Match Format:</span> Race to {raceTo} points. Pertandingan berakhir saat salah satu pihak mencapai {raceTo} poin.</li>
-                  <li><span className="font-semibold">Court Change:</span> Pemain harus bertukar sisi lapangan saat salah satu pihak mencapai {switchAt} poin (catatan aturan, bukan notifikasi live).</li>
+                  <li><span className="font-semibold">Saran Match Format:</span> Race to {raceTo} poin. Boleh memakai format lain.</li>
+                  <li><span className="font-semibold">Saran Court Change:</span> bertukar sisi lapangan saat salah satu pihak mencapai {switchAt} poin.</li>
                 </ul>
               </CardContent>
             </Card>
@@ -1065,7 +1058,6 @@ export function MatchDetailClient({
                           id="team1Score"
                           type="number"
                           min={0}
-                          max={raceTo}
                           value={team1Score}
                           onChange={(e) => setTeam1Score(e.target.value)}
                           required
@@ -1089,7 +1081,6 @@ export function MatchDetailClient({
                           id="team2Score"
                           type="number"
                           min={0}
-                          max={raceTo}
                           value={team2Score}
                           onChange={(e) => setTeam2Score(e.target.value)}
                           required
@@ -1401,7 +1392,7 @@ export function MatchDetailClient({
               </p>
               <ol className="list-decimal list-inside space-y-1">
                 <li>Semua peserta terkonfirmasi (singles 2, doubles 4).</li>
-                <li>Host atau lawan terkonfirmasi input skor resmi (Race to {raceTo}).</li>
+                <li>Host atau lawan terkonfirmasi input skor resmi (format bebas).</li>
                 <li>Upload foto bukti wajib.</li>
                 <li>Pastikan skor sesuai, lalu submit untuk verifikasi.</li>
                 <li>Lawan punya 24 jam untuk konfirmasi/sanggah.</li>

@@ -66,11 +66,11 @@ test("pilihan host divalidasi sebelum pertandingan dibuat", () => {
     /MPR minimal tidak boleh lebih besar/
   );
   assert.throws(
-    () => validateHostMatchOptions({ minRating: 500 }),
+    () => validateHostMatchOptions({ minRating: -1 }),
     /MPR minimal harus antara/
   );
   assert.throws(
-    () => validateHostMatchOptions({ maxRating: 20000 }),
+    () => validateHostMatchOptions({ maxRating: 5000 }),
     /MPR maksimal harus antara/
   );
 });

@@ -7,13 +7,17 @@ import { mprInitialRating } from "@/lib/rating/mpr-core.mjs";
 
 export const dynamic = "force-dynamic";
 
-// Level saat mendaftar (termasuk level baru MPR v3). `expert` dipertahankan
-// agar akun lama tetap valid.
+// Kategori MPR terbaru: hanya novice/beginner/intermediate/advanced yang bisa
+// dipilih saat mendaftar. Nilai lama (low-intermediate/upper-intermediate/
+// newbie/competitive/expert) tetap diterima agar akun lama tetap valid.
 const LEVELS = [
-  "newbie",
+  "novice",
   "beginner",
   "intermediate",
   "advanced",
+  "low-intermediate",
+  "upper-intermediate",
+  "newbie",
   "competitive",
   "expert",
 ] as const;
@@ -26,8 +30,8 @@ function parseLevel(value: unknown): Level | null {
 }
 
 /**
- * Menetapkan jangkar MPR awal tepat satu kali. Nilai rating berasal dari level
- * yang dipilih (Newbie 1500 … Competitive 5500, default 3000). Trigger database
+ * Menetapkan MPR awal tepat satu kali. Nilai rating berasal dari kategori yang
+ * dipilih (Novice 1.500 … Advanced 4.000, default 1.500). Trigger database
  * menjaga aturan "sekali" lewat player_ratings.starting_rating_set_at.
  */
 export async function POST(request: Request) {

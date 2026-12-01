@@ -518,7 +518,7 @@ const loadProfile = useCallback(async () => {
 
                 {/* Penilaian level sendiri dihapus: kategori pemain ditentukan
                     dari MPR hasil pertandingan, bukan dari pilihan subjektif.
-                    Level awal hanya jangkar kalibrasi saat mendaftar. */}
+                    Level awal hanya dipakai sebagai MPR awal saat mendaftar. */}
 
                 <div className="space-y-2">
                   <Label htmlFor="playFrequency">Frekuensi Bermain</Label>

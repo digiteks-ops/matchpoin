@@ -17,13 +17,13 @@ export const QUALIFICATION_SLOTS = 8;
 
 /**
  * Kelas kualifikasi dari MPR. Novice + Beginner menjadi kelas Beginner,
- * Intermediate + Strong Club menjadi kelas Intermediate, Mahir menjadi
- * Advanced, supaya filter tetap punya tiga pilihan.
+ * Intermediate + Upper Intermediate menjadi kelas Intermediate, Advanced
+ * menjadi kelas Advanced, supaya filter tetap punya tiga pilihan.
  */
 export function qualificationClassOfRating(rating) {
   const tier = ratingTierOf(rating);
   if (tier === "novice" || tier === "beginner") return "beginner";
-  if (tier === "intermediate" || tier === "strong-club") return "intermediate";
+  if (tier === "intermediate" || tier === "upper-intermediate") return "intermediate";
   return "advanced";
 }
 

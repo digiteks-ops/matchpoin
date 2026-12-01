@@ -12,7 +12,7 @@ import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GuestModal } from "@/components/ui/guest-modal";
 import { createClient } from "@/lib/supabase/client";
-import { MPR_STARTING_RATING, mprIsCalibrating } from "@/lib/rating/mpr-core.mjs";
+import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
 import {
   DEFAULT_PROVINCE,
   findDefaultCity,
@@ -71,7 +71,6 @@ function mapPublicPlayer(player: SupabasePublicPlayer): FullPlayerProfile {
     preferredTimes: player.preferredTimes,
     currentRating: player.currentRating ?? MPR_STARTING_RATING,
     peakRating: player.peakRating ?? player.currentRating ?? MPR_STARTING_RATING,
-    isProvisional: mprIsCalibrating(validMatchCount),
     matchesPlayed,
     validMatchCount,
     wins,
@@ -449,7 +448,9 @@ export default function PlayersDirectoryClient() {
               className="h-10 w-full md:w-40 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
               aria-label="Filter level"
             >
-              {/* Beginner 1.000–4.000, Intermediate 5.000–8.000, Advanced 9.000–12.000, Pro 13.000+ */}
+              {/* Lima tingkat MPR: Novice 0–1.999, Beginner 2.000–2.999,
+                  Intermediate 3.000–3.499, Upper Intermediate 3.500–3.999,
+                  Advanced 4.000–4.999. */}
               {RATING_TIER_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}

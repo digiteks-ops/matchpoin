@@ -23,7 +23,7 @@ Status legend: **PASS** = verified by build/unit test; **MANUAL** = requires liv
 | 15 | Invitations | `/api/invites*` | PASS | Send, list, respond, revoke |
 | 16 | Match result submit/confirm/dispute | `/api/matches/[id]/*` | PASS | `rating-service` (formula untouched) |
 | 17 | Walkover / cancellation | `/api/matches/[id]/walkover` | PASS | Supabase RPCs from 00009 |
-| 18 | Rating engine (MPR) | services | PASS | Start 1000, K=80 (+40/-40 balanced), 2-match calibration, tiers 0-1099 / 1100-1599 / 1600-1999 / 2000+; `test:rating` |
+| 18 | Rating engine (MPR v4) | services | PASS | Elo K=130, D=1000, skala 0–4.999; laga seimbang +65/−65; lima kategori dengan MPR awal 1.500–4.000; `test:rating` |
 | 19 | Match history + stats | `/api/profile/history` | PASS | `getPlayerStats` |
 | 20 | Dashboard | `/dashboard` | PASS | Profile, rating, upcoming, invites |
 | 21 | Tournament/league registration | `/tournaments`, `/league`, `/api/tournaments/register` | PASS | Liga Tennis Season 1 Makassar dengan 3 kategori (Single Man, Double Man, Double Woman), no level selection, no quota cap, pending/accepted/rejected, gender and partner rules |

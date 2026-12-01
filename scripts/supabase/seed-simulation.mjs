@@ -27,7 +27,12 @@ import WebSocket from "ws";
 // hanya untuk inisialisasi (script ini tidak memakai realtime).
 if (!globalThis.WebSocket) globalThis.WebSocket = WebSocket;
 import { randomUUID } from "node:crypto";
-import { calculateMprSingles, mprStartingRating } from "../../src/lib/rating/mpr-core.mjs";
+import {
+  MPR_ALGORITHM_VERSION,
+  MPR_ENGINE_CONFIG,
+  calculateMprSingles,
+  mprStartingRating,
+} from "../../src/lib/rating/mpr-core.mjs";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -223,6 +228,11 @@ async function main() {
           opponent_rating: bState.rating,
           change_reason: "Simulasi pertandingan",
           metadata: { seed: SIM_TAG },
+          algorithm_version: MPR_ALGORITHM_VERSION,
+          engine_config: MPR_ENGINE_CONFIG,
+          counted: true,
+          match_type: "mens_singles",
+          match_date: isoDaysAgo(daysAgo),
           created_at: isoDaysAgo(daysAgo),
         },
         {
@@ -235,6 +245,11 @@ async function main() {
           opponent_rating: aState.rating,
           change_reason: "Simulasi pertandingan",
           metadata: { seed: SIM_TAG },
+          algorithm_version: MPR_ALGORITHM_VERSION,
+          engine_config: MPR_ENGINE_CONFIG,
+          counted: true,
+          match_type: "mens_singles",
+          match_date: isoDaysAgo(daysAgo),
           created_at: isoDaysAgo(daysAgo),
         },
       ];
@@ -279,6 +294,8 @@ async function main() {
           matches_played: value.played,
           wins: value.wins,
           losses: value.losses,
+          valid_match_count: value.played,
+          rating_algorithm_version: MPR_ALGORITHM_VERSION,
           last_match_at: isoDaysAgo(0),
         })
         .eq("user_id", userId);

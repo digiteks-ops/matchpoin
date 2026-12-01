@@ -174,7 +174,7 @@ export async function createOpenMatchViaUi(page: Page, title: string) {
   // Open matches default to the MPR starting range (3000-9999) in the WIP v3
   // rules. Widen it so any test account can join.
   await page.locator("#minRating").fill("1000").catch(() => undefined);
-  await page.locator("#maxRating").fill("16500").catch(() => undefined);
+  await page.locator("#maxRating").fill("4999").catch(() => undefined);
   const submit = page.getByRole("button", { name: /^buat pertandingan/i });
   if (!(await submit.isEnabled())) {
     // City options can still be repopulating after the province change.

@@ -11,13 +11,14 @@ import { Badge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { PlayerName } from "@/components/players/player-name";
+import { CalibrationBadge } from "@/components/players/calibration-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Trophy, Search, MapPin, Medal, Crown, TrendingUp, Users, Building2 } from "lucide-react";
 import {
   RATING_TIER_OPTIONS,
   ratingTierLabel,
 } from "@/lib/rating/rating-tier-core.mjs";
-import { MPR_STARTING_RATING, mprIsCalibrating } from "@/lib/rating/mpr-core.mjs";
+import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
 import { DEFAULT_PROVINCE, findDefaultCity } from "@/lib/constants/location";
 import { LeagueQualificationLeaderboard } from "@/components/tournaments/league-qualification-leaderboard";
 import {
@@ -40,7 +41,6 @@ interface LeaderboardRow {
   province: string;
   cityName: string;
   cityId: string | null;
-  isProvisional: boolean;
   selfAssessedLevel: string | null;
 }
 
@@ -88,8 +88,6 @@ function leaderboardRow(player: SupabasePublicPlayer): LeaderboardRow {
     province: player.province || "",
     cityName: player.cityName || "Makassar",
     cityId: player.cityId,
-    // Status Sementara sampai 3 pertandingan valid (lihat mpr-core).
-    isProvisional: mprIsCalibrating(validMatchCount),
     selfAssessedLevel: player.selfAssessedLevel,
   };
 }
@@ -97,6 +95,7 @@ function leaderboardRow(player: SupabasePublicPlayer): LeaderboardRow {
 function provinceOptionsFrom(cities: CityOption[]): string[] {
   return Array.from(new Set(cities.map((city) => city.province).filter(Boolean))).sort();
 }
+
 
 export default function LeaderboardClient() {
   const router = useRouter();
@@ -331,10 +330,10 @@ export default function LeaderboardClient() {
               Peringkat berdasarkan MPR (MatchPoin Rating) dari pertandingan yang telah dikonfirmasi.
             </p>
             <p className="text-[11px] text-slate-500 max-w-xl leading-relaxed">
-              MPR setiap pemain terpublish, termasuk pemain yang belum pernah bertanding
-              (MPR awal sesuai level, default 3.000). Status <strong>Estimasi</strong> berarti
-              belum ada laga valid, <strong>Sementara</strong> setelah 1–2 laga valid, dan{" "}
-              <strong>Terpercaya</strong> setelah 3 laga valid.
+              MPR setiap pemain berasal dari penilaian diri sendiri saat mendaftar. Pemain
+              dengan status <strong className="font-bold text-slate-600">Kalibrasi (K)</strong>{" "}
+              ditandai di samping nama sampai menyelesaikan 3 pertandingan valid; setelah itu
+              status K hilang dan MPR sepenuhnya mengikuti hasil pertandingan.
             </p>
           </div>
           <div className="flex gap-2">
@@ -501,8 +500,9 @@ export default function LeaderboardClient() {
                         )}
                       </div>
                       <div>
-                        <p className={`font-bold font-heading truncate ${index === 0 ? "text-white" : "text-slate-900"}`}>
-                          <PlayerName name={p.name} />
+                        <p className={`flex items-center gap-1.5 font-bold font-heading ${index === 0 ? "text-white" : "text-slate-900"}`}>
+                          <span className="truncate"><PlayerName name={p.name} /></span>
+                          <CalibrationBadge validMatchCount={p.validMatchCount} />
                         </p>
                         <p className={`text-xs flex items-center gap-1 ${index === 0 ? "text-slate-300" : "text-slate-500"}`}>
                           <MapPin className="w-3 h-3" />
@@ -557,12 +557,14 @@ export default function LeaderboardClient() {
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="w-6 shrink-0 text-center text-xs font-bold text-slate-500">{p.rank}</span>
                             <div className="min-w-0">
-                              <Link href={`/players/${p.userId}`} className="block truncate font-semibold text-slate-900 hover:text-matchpoin-navy">
-                                <PlayerName name={p.name} rating={p.rating} />
-                              </Link>
+                              <div className="flex items-center gap-1.5">
+                                <Link href={`/players/${p.userId}`} className="min-w-0 truncate font-semibold text-slate-900 hover:text-matchpoin-navy">
+                                  <PlayerName name={p.name} rating={p.rating} />
+                                </Link>
+                                <CalibrationBadge validMatchCount={p.validMatchCount} />
+                              </div>
                               <span className="block truncate text-[10px] text-slate-400">
                                 {p.wins}W {p.losses}L
-                                {p.isProvisional ? " · Sementara" : ""}
                               </span>
                             </div>
                           </div>

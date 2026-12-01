@@ -48,14 +48,25 @@ test("resolveReferralOrigin ignores a stale localhost APP_URL in production", ()
     resolveReferralOrigin("", "https://matchpoin.web.id/"),
     "https://matchpoin.web.id"
   );
-  // Local development keeps using the local origin.
+  // Local development keeps using the local origin when nothing is configured.
   assert.equal(
     resolveReferralOrigin("http://localhost:3000", "http://localhost:3000"),
     "http://localhost:3000"
   );
-  // SITE_URL produksi + dev lokal: tautan tetap localhost agar bisa diuji.
+  assert.equal(resolveReferralOrigin("", "http://localhost:3000"), "http://localhost:3000");
+});
+
+test("tautan referral dan QR selalu memakai domain publik matchpoin.web.id", () => {
+  // Dev lokal: tautan/QR tidak boleh berisi localhost.
   assert.equal(
     resolveReferralOrigin("https://matchpoin.web.id", "http://localhost:3000"),
-    "http://localhost:3000"
+    "https://matchpoin.web.id"
+  );
+  assert.equal(
+    referralSignupUrl(
+      resolveReferralOrigin("https://matchpoin.web.id", "http://localhost:3000"),
+      "ab12cd"
+    ),
+    "https://matchpoin.web.id/register?ref=AB12CD"
   );
 });

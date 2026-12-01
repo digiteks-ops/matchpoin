@@ -103,30 +103,40 @@ untuk tunggal maupun ganda.
 
 | Aturan | Nilai |
 | --- | --- |
-| Rating awal semua pemain baru | **1000** |
-| Faktor K | **80** (tetap, tidak berubah menurut jumlah match) |
-| Laga seimbang | **+40** untuk pemenang, **−40** untuk yang kalah |
+| Rating awal | Mengikuti kategori: Novice **1.500**, Beginner **2.500**, Intermediate **3.500**, Advanced **4.000**. Hanya empat pilihan ini saat mendaftar; tidak ada pilihan "competitive". |
+| Faktor K | **130** (tetap) |
+| Pembagi selisih | **1.000** |
+| Laga seimbang | **+65** untuk pemenang, **−65** untuk yang kalah |
 | Sifat pergerakan | Dinamis mengikuti selisih rating lawan |
-| Batas bawah | Tidak ada lantai — pemain yang terus kalah bisa turun di bawah 1000 |
-| Kalibrasi | **2 pertandingan pertama** — rating bergerak, tetapi belum dianggap ranking resmi |
+| Batas | **0 – 4.999** |
+| Kalibrasi | Tidak ada — MPR langsung aktif sejak pendaftaran |
 
 ### Pergerakan dinamis
 
-- Menang melawan lawan **lebih tinggi** → poin mendekati **+80**.
-- Menang melawan lawan **lebih rendah** → poin lebih kecil dari +40.
-- Kalah dari lawan **lebih rendah** → minus mendekati **−80**.
-- Kalah dari lawan **lebih tinggi** → minus lebih kecil dari 40.
-- Perubahan selalu **nol-sum**: poin yang didapat pemenang sama dengan yang hilang dari
-  lawan.
+Rumus: `E_A = 1 / (1 + 10 ^ ((R_B − R_A) / 1000))` dan
+`Delta A = ROUND(130 × (S_A − E_A))`.
 
-### Tier MPR
+- Menang melawan lawan **lebih tinggi** → poin lebih besar dari **+65**.
+- Menang melawan lawan **lebih rendah** → poin lebih kecil dari +65.
+- Kalah dari lawan **lebih rendah** → minus lebih besar dari **−65**.
+- Kalah dari lawan **lebih tinggi** → minus lebih kecil dari 65.
+- Perubahan selalu **nol-sum** sebelum clamp: poin yang didapat pemenang sama dengan yang
+  hilang dari lawan.
+- Hanya menang/kalah yang dihitung. Skor game, persentase game, selisih set, dan margin
+  **tidak** memengaruhi MPR.
 
-| Tier | Rentang |
+### Kategori MPR
+
+| Kategori | Rentang |
 | --- | --- |
-| Beginner | 0 – 1099 |
-| Intermediate | 1100 – 1599 |
-| Advanced | 1600 – 1999 |
-| Expert | 2000+ |
+| Novice | 0 – 1.999 |
+| Beginner | 2.000 – 2.999 |
+| Intermediate | 3.000 – 3.499 |
+| Upper Intermediate | 3.500 – 3.999 |
+| Advanced | 4.000 – 4.999 |
+
+Kelas kualifikasi liga tetap tiga filter: Novice + Beginner masuk **Beginner**,
+Intermediate + Upper Intermediate masuk **Intermediate**, Advanced masuk **Advanced**.
 
 ### Ganda
 

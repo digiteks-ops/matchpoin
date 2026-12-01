@@ -140,18 +140,19 @@ test("ganda hanya dihitung bila kedua pemain berada di entry yang sama", () => {
   );
 });
 
-test("kelas kualifikasi memakai tiga filter; Mahir masuk advanced", () => {
+test("kelas kualifikasi memakai tiga filter; Intermediate/Upper Intermediate masuk intermediate", () => {
   assert.equal(qualificationClassOfRating(null), "beginner");
   assert.equal(qualificationClassOfRating(1999), "beginner");
   assert.equal(qualificationClassOfRating(2000), "beginner");
-  assert.equal(qualificationClassOfRating(3999), "beginner");
-  assert.equal(qualificationClassOfRating(4000), "intermediate");
-  assert.equal(qualificationClassOfRating(5999), "intermediate");
-  // Strong Club digabung ke Intermediate.
-  assert.equal(qualificationClassOfRating(6000), "intermediate");
-  assert.equal(qualificationClassOfRating(7999), "intermediate");
-  assert.equal(qualificationClassOfRating(8000), "advanced");
-  assert.equal(qualificationClassOfRating(16500), "advanced");
+  assert.equal(qualificationClassOfRating(2999), "beginner");
+  assert.equal(qualificationClassOfRating(3000), "intermediate");
+  assert.equal(qualificationClassOfRating(3499), "intermediate");
+  // Intermediate + Upper Intermediate digabung ke kelas Intermediate.
+  assert.equal(qualificationClassOfRating(3500), "intermediate");
+  assert.equal(qualificationClassOfRating(3999), "intermediate");
+  assert.equal(qualificationClassOfRating(4000), "advanced");
+  assert.equal(qualificationClassOfRating(4250), "advanced");
+  assert.equal(qualificationClassOfRating(4999), "advanced");
 });
 
 test("slot Main Event: 8 besar Beginner + 8 besar Intermediate per kategori", () => {
@@ -162,10 +163,10 @@ test("slot Main Event: 8 besar Beginner + 8 besar Intermediate per kategori", ()
     })),
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
       entryId: `i${n}`,
-      rating: 5000,
+      rating: 3500,
     })),
-    { entryId: "a1", rating: 9000 },
-    { entryId: "a2", rating: 14500 },
+    { entryId: "a1", rating: 4700 },
+    { entryId: "a2", rating: 4800 },
   ];
 
   const qualified = selectQualificationSlots(rows);
@@ -189,7 +190,7 @@ test("slot bisa dibatasi dan baris rusak tidak membuat crash", () => {
     { entryId: "b1", rating: 1000 },
     { entryId: "b2", rating: 1000 },
     { entryId: "b3", rating: 1000 },
-    { entryId: "i1", rating: 5000 },
+    { entryId: "i1", rating: 3500 },
     null,
     { entryId: "", rating: 1000 },
   ];

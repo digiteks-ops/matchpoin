@@ -1,20 +1,25 @@
-// Deterministic MPR v3 simulation shared by the admin page and the CLI.
-// Players are paired against each other in a Swiss-style league; every rating
-// change uses the same MPR formula as production matches (persentase game,
-// jendela 30 laga / 12 bulan, jangkar kalibrasi).
+// Simulasi MPR v4 (Elo murni berbasis menang/kalah) yang deterministik.
+// Dipakai halaman admin dan skrip CLI. Setiap perubahan rating memakai rumus
+// yang sama dengan pertandingan sungguhan:
+//
+//   E_A = 1 / (1 + 10 ^ ((R_B - R_A) / 1000))
+//   Delta A = ROUND(130 × (S_A - E_A))
+//
+// Skor game hanya dipakai sebagai hiasan tampilan; tidak memengaruhi MPR.
 
 import {
-  MPR_DEFAULT_RATING,
-  MPR_DIFF_SCALE,
-  calculateMatchRatings,
+  MPR_DEFAULT_INITIAL_RATING,
+  MPR_K_FACTOR,
   mprCategoryLabel,
-  recalculatePlayerMpr,
+  mprClampRating,
+  mprExpectedScore,
+  mprRatingDelta,
 } from "../rating/mpr-core.mjs";
 
-export const SIMULATION_START_RATING = MPR_DEFAULT_RATING;
+export const SIMULATION_START_RATING = MPR_DEFAULT_INITIAL_RATING;
 export const SIMULATION_QUALIFIERS = 8;
 export const SIMULATION_ROUNDS = 7;
-/** Format skor simulasi: Race to 6. */
+/** Format skor simulasi: Race to 6 (hanya tampilan). */
 const SIMULATION_RACE_TO = 6;
 
 const PLAYER_NAMES = [
@@ -76,32 +81,17 @@ function createPlayer(name, index) {
     startRating: SIMULATION_START_RATING,
     rating: SIMULATION_START_RATING,
     matchesPlayed: 0,
-    validMatches: 0,
     wins: 0,
     losses: 0,
     matches: [],
-    /** Riwayat MPR_laga untuk rekalculasi berbobot (jendela 30 laga/12 bulan). */
-    history: [],
   };
-}
-
-/**
- * Tanggal sintetis per ronde supaya jendela 12 bulan selalu terpenuhi.
- * Ronde 1 = 7 hari sebelum "now" simulasi, dst.
- */
-const SIMULATION_NOW = Date.UTC(2027, 0, 31);
-function simulationMatchDate(round) {
-  return SIMULATION_NOW - (SIMULATION_ROUNDS - round + 1) * 24 * 60 * 60 * 1000;
 }
 
 // Swiss/Monrad pairing: sort by rating, then find a perfect matching that
 // avoids rematches.
 function pairRound(players, played) {
   const order = [...players].sort(
-    (a, b) =>
-      b.rating - a.rating ||
-      b.wins - a.wins ||
-      a.name.localeCompare(b.name)
+    (a, b) => b.rating - a.rating || b.wins - a.wins || a.name.localeCompare(b.name)
   );
 
   const failed = new Set();
@@ -148,74 +138,61 @@ function pairRound(players, played) {
 function applyMatch(first, second, round, played) {
   played.add(pairKey(first.id, second.id));
 
-  // Peluang menang logistik dari selisih MPR (skala 4000), lalu skor Race to 6
-  // disimulasikan: pemenang selalu mencapai 6 game, lawan 0–5 game.
-  const expectedFirst =
-    1 / (1 + Math.pow(10, (second.rating - first.rating) / MPR_DIFF_SCALE));
+  const expectedFirst = mprExpectedScore(first.rating, second.rating);
   const random = seededRandom(hashSeed(`${round}:${first.id}:${second.id}`));
   const firstWins = random() < expectedFirst;
-  const loserGames = Math.min(SIMULATION_RACE_TO - 1, Math.floor(random() * 5));
 
+  // Skor hanya hiasan; pemenang "mencapai 6 game".
+  const loserGames = Math.min(SIMULATION_RACE_TO - 1, Math.floor(random() * 5));
   const gamesFirst = firstWins ? SIMULATION_RACE_TO : loserGames;
   const gamesSecond = firstWins ? loserGames : SIMULATION_RACE_TO;
 
   const ratingBeforeFirst = first.rating;
   const ratingBeforeSecond = second.rating;
 
-  const calc = calculateMatchRatings({
-    side1: {
-      players: [
-        { userId: first.id, rating: first.rating, validMatches: first.validMatches },
-      ],
-      games: gamesFirst,
-    },
-    side2: {
-      players: [
-        { userId: second.id, rating: second.rating, validMatches: second.validMatches },
-      ],
-      games: gamesSecond,
-    },
-    winnerSide: firstWins ? 1 : 2,
-  });
+  const deltaFirst = mprRatingDelta(
+    ratingBeforeFirst,
+    ratingBeforeSecond,
+    firstWins ? 1 : 0
+  );
+  const deltaSecond = -deltaFirst;
 
-  const matchDate = simulationMatchDate(round);
+  first.rating = mprClampRating(ratingBeforeFirst + deltaFirst);
+  second.rating = mprClampRating(ratingBeforeSecond + deltaSecond);
 
-  const applyTo = (player, side, opponent) => {
-    if (calc.validation.counted && side.performanceRating !== null) {
-      player.history.push({
-        matchDate,
-        performanceRating: side.performanceRating,
-        opponentWeight: side.opponentWeight,
-      });
-    }
-    const recalc = recalculatePlayerMpr({
-      initialRating: SIMULATION_START_RATING,
-      matches: player.history,
-      now: SIMULATION_NOW,
-    });
-    player.rating = recalc.rating;
-    player.validMatches = recalc.validMatches;
-
+  const applyTo = (player, opponent, opponentRating, result, delta, ratingBefore) => {
     player.matches.push({
       id: `${round}-${player.id}-${opponent.id}`,
       round,
       opponent: opponent.name,
-      opponentRatingBefore: opponent === first ? ratingBeforeFirst : ratingBeforeSecond,
-      result: side === calc.side1 ? (firstWins ? "win" : "loss") : firstWins ? "loss" : "win",
+      opponentRatingBefore: opponentRating,
+      result,
       score: `${gamesFirst}–${gamesSecond}`,
-      gamePercentage: side.gamePercentage === null ? null : round3(side.gamePercentage),
-      performanceRating: side.performanceRating,
-      counted: calc.validation.counted,
-      exclusionReason: calc.validation.exclusionReason,
-      ratingBefore: player === first ? ratingBeforeFirst : ratingBeforeSecond,
+      ratingBefore,
       ratingAfter: player.rating,
-      delta: player.rating - (player === first ? ratingBeforeFirst : ratingBeforeSecond),
-      expected: player === first ? round3(expectedFirst) : round3(1 - expectedFirst),
+      delta: player.rating - ratingBefore,
+      expected:
+        player === first ? round3(expectedFirst) : round3(1 - expectedFirst),
+      kFactor: MPR_K_FACTOR,
     });
   };
 
-  applyTo(first, calc.side1, second);
-  applyTo(second, calc.side2, first);
+  applyTo(
+    first,
+    second,
+    ratingBeforeSecond,
+    firstWins ? "win" : "loss",
+    deltaFirst,
+    ratingBeforeFirst
+  );
+  applyTo(
+    second,
+    first,
+    ratingBeforeFirst,
+    firstWins ? "loss" : "win",
+    deltaSecond,
+    ratingBeforeSecond
+  );
 
   first.matchesPlayed += 1;
   second.matchesPlayed += 1;

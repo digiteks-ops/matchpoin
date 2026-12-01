@@ -7,6 +7,7 @@ import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PlayerName } from "@/components/players/player-name";
+import { CalibrationBadge } from "@/components/players/calibration-badge";
 import { MapPin, Loader2, Clock } from "lucide-react";
 import type { FullPlayerProfile } from "@/types/database.types";
 import {
@@ -26,7 +27,7 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
   const getRatingBadgeColor = (rating: number) => {
     const tier = ratingTierOf(rating);
     if (tier === "advanced") return "bg-rose-100 text-rose-800 border-rose-300";
-    if (tier === "strong-club") return "bg-purple-100 text-purple-800 border-purple-300";
+    if (tier === "upper-intermediate") return "bg-purple-100 text-purple-800 border-purple-300";
     if (tier === "intermediate") return "bg-amber-100 text-amber-800 border-amber-300";
     return "bg-blue-100 text-blue-800 border-blue-300";
   };
@@ -61,12 +62,15 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
             </div>
 
             <div className="space-y-0.5">
-              <Link
-                href={`/players/${player.userId}`}
-                className="font-bold font-heading text-slate-900 hover:text-matchpoin-navy transition-colors text-base line-clamp-1"
-              >
-                <PlayerName name={player.displayName} />
-              </Link>
+              <div className="flex items-center gap-1.5">
+                <Link
+                  href={`/players/${player.userId}`}
+                  className="font-bold font-heading text-slate-900 hover:text-matchpoin-navy transition-colors text-base line-clamp-1"
+                >
+                  <PlayerName name={player.displayName} />
+                </Link>
+                <CalibrationBadge validMatchCount={player.validMatchCount} />
+              </div>
               <div className="flex items-center gap-1.5 text-xs text-slate-500">
                 <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <span>{[player.cityName, player.province].filter(Boolean).join(", ") || "Makassar"}</span>
@@ -91,14 +95,6 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
               title="MPR – MatchPoin Rating"
             >
               {player.currentRating.toLocaleString("id-ID")}
-              {player.isProvisional && (
-                <span
-                  className="ml-1 text-[9px] font-normal text-amber-700"
-                  title="MPR Sementara: kurang dari 3 pertandingan valid"
-                >
-                  (S)
-                </span>
-              )}
             </div>
             <span className="text-[10px] text-slate-400 font-medium mt-0.5">
               {getRatingTier(player.currentRating)}

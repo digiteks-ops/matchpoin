@@ -8,8 +8,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, ShieldCheck, AlertTriangle, Database, Wifi, Server, Activity } from "lucide-react";
+import {
+  Search,
+  ShieldCheck,
+  AlertTriangle,
+  Database,
+  Wifi,
+  Server,
+  Activity,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+} from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
+import { paginationItems } from "@/lib/players/pagination";
 
 const VALID_TABS = ["overview", "users", "matches"];
 
@@ -59,6 +71,18 @@ interface MatchRow {
   city_name: string | null;
   created_at: string;
   participant_count: number;
+  host_name: string | null;
+  participant_names: string[];
+}
+
+interface MatchListResponse {
+  success: boolean;
+  matches: MatchRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  message?: string;
 }
 
 interface SystemHealth {
@@ -72,7 +96,7 @@ interface AdminSettingsClientProps {
   activeTab: string;
   initialUsers: UserRow[];
   initialPlayers: PlayerRow[];
-  initialMatches: MatchRow[];
+  initialMatchTotal: number;
   initialSystemHealth: SystemHealth;
 }
 
@@ -80,7 +104,7 @@ export default function AdminSettingsClient({
   activeTab,
   initialUsers,
   initialPlayers,
-  initialMatches,
+  initialMatchTotal,
   initialSystemHealth,
 }: AdminSettingsClientProps) {
   const router = useRouter();
@@ -97,9 +121,72 @@ export default function AdminSettingsClient({
 
   const [users, setUsers] = useState(initialUsers);
   const [players, setPlayers] = useState(initialPlayers);
-  const [matches, setMatches] = useState(initialMatches);
   const [systemHealth] = useState(initialSystemHealth);
   const [userSearch, setUserSearch] = useState("");
+
+  // --- Manajemen pertandingan: 20 baris/halaman + pencarian global ---------
+  const [matchSearchInput, setMatchSearchInput] = useState("");
+  const [matchQuery, setMatchQuery] = useState("");
+  const [matchPage, setMatchPage] = useState(1);
+  const [matchRows, setMatchRows] = useState<MatchRow[]>([]);
+  const [matchTotal, setMatchTotal] = useState(initialMatchTotal);
+  const [matchTotalPages, setMatchTotalPages] = useState(1);
+  const [matchLoading, setMatchLoading] = useState(false);
+  const [matchError, setMatchError] = useState<string | null>(null);
+  const [matchesLoaded, setMatchesLoaded] = useState(false);
+
+  // Ketik = cari; jeda 350 ms supaya tidak memanggil API tiap ketukan.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setMatchPage(1);
+      setMatchQuery(matchSearchInput.trim());
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [matchSearchInput]);
+
+  useEffect(() => {
+    if (tab !== "matches") return;
+    let active = true;
+    const controller = new AbortController();
+
+    async function loadMatches() {
+      setMatchLoading(true);
+      setMatchError(null);
+      try {
+        const params = new URLSearchParams({ page: String(matchPage) });
+        if (matchQuery) params.set("q", matchQuery);
+        const response = await fetch(`/api/admin/matches?${params}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const result = (await response.json()) as MatchListResponse;
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Respons daftar pertandingan tidak valid.");
+        }
+        if (!active) return;
+        setMatchRows(result.matches ?? []);
+        setMatchTotal(result.total ?? 0);
+        setMatchTotalPages(result.totalPages ?? 1);
+        // Server menjepit halaman di luar rentang; samakan state.
+        if (result.page && result.page !== matchPage) setMatchPage(result.page);
+        setMatchesLoaded(true);
+      } catch (error) {
+        if (!active || (error instanceof DOMException && error.name === "AbortError")) return;
+        setMatchError("Gagal memuat daftar pertandingan. Coba lagi.");
+      } finally {
+        if (active) setMatchLoading(false);
+      }
+    }
+
+    void loadMatches();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [tab, matchPage, matchQuery]);
+
+  const matchRangeStart = matchTotal === 0 ? 0 : (matchPage - 1) * 20 + 1;
+  const matchRangeEnd = matchTotal === 0 ? 0 : matchRangeStart + matchRows.length - 1;
 
   // Satu tab untuk pengguna + pemain: akun tanpa baris player_ratings tetap
   // tampil (rating kosong), dan pemain dicocokkan lewat id akun yang sama.
@@ -254,7 +341,7 @@ export default function AdminSettingsClient({
                     <p className="text-xs text-slate-500">Pemain Publik</p>
                   </div>
                   <div className="p-4 bg-slate-50 rounded-xl">
-                    <p className="text-2xl font-extrabold font-heading text-amber-600">{matches.length}</p>
+                    <p className="text-2xl font-extrabold font-heading text-amber-600">{matchTotal}</p>
                     <p className="text-xs text-slate-500">Pertandingan</p>
                   </div>
                 </div>
@@ -366,58 +453,198 @@ export default function AdminSettingsClient({
           <TabsContent value="matches">
             <Card className="border-slate-200">
               <CardHeader>
-                <CardTitle>Daftar Pertandingan</CardTitle>
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Daftar Pertandingan</CardTitle>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Maksimal 20 pertandingan per halaman. Cari judul pertandingan,
+                      nama pemain, atau nama host.
+                    </p>
+                  </div>
+                  <div className="relative w-full max-w-sm">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Input
+                      type="search"
+                      placeholder="Cari judul, nama pemain, atau host..."
+                      value={matchSearchInput}
+                      onChange={(event) => setMatchSearchInput(event.target.value)}
+                      className="pl-9 bg-slate-50 border-slate-200 text-sm"
+                      aria-label="Cari pertandingan"
+                    />
+                  </div>
+                </div>
               </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-left text-xs font-semibold text-slate-500 uppercase">
-                        <th className="pb-2">Pertandingan</th>
-                        <th className="pb-2">Kategori</th>
-                        <th className="pb-2">Tanggal & Waktu</th>
-                        <th className="pb-2">Venue</th>
-                        <th className="pb-2">Status</th>
-                        <th className="pb-2">Peserta</th>
-                        <th className="pb-2">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {matches.map((match) => (
-                        <tr key={match.id} className="hover:bg-slate-50">
-                          <td className="py-3 font-medium text-slate-900">{match.title}</td>
-                          <td className="py-3 text-xs text-slate-500 capitalize">{match.category.replace("_", " ")}</td>
-                          <td className="py-3 text-xs text-slate-500">
-                            {formatIndonesianDate(match.match_date, { weekday: "short", day: "numeric", month: "short" })}<br />
-                            {formatIndonesianTime(`1970-01-01T${match.start_time}+08:00`)} WITA
-                          </td>
-                          <td className="py-3 text-xs text-slate-500">
-                            {match.court_name || "Belum ditetapkan"} {match.city_name && `, ${match.city_name}`}
-                          </td>
-                          <td className="py-3">{getStatusBadge(match.status)}</td>
-                          <td className="py-3 text-center text-slate-600">{match.participant_count}</td>
-                          <td className="py-3">
-                            <div className="flex flex-col gap-1 text-xs font-semibold">
-                              <Link
-                                href={`/matches/${match.id}`}
-                                className="text-matchpoin-navy hover:underline"
-                              >
-                                Detail
-                              </Link>
-                              <Link
-                                href={`/admin/matches/${match.id}/result`}
-                                className="text-emerald-700 hover:underline"
-                              >
-                                Input Hasil
-                              </Link>
-                            </div>
-                          </td>
+              <CardContent className="space-y-4">
+                {matchError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+                  >
+                    {matchError}
+                  </div>
+                )}
+
+                {matchLoading && !matchesLoaded ? (
+                  <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Memuat pertandingan...
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-left text-xs font-semibold text-slate-500 uppercase">
+                          <th className="pb-2">Pertandingan</th>
+                          <th className="pb-2">Host</th>
+                          <th className="pb-2">Peserta</th>
+                          <th className="pb-2">Tanggal & Waktu</th>
+                          <th className="pb-2">Venue</th>
+                          <th className="pb-2">Status</th>
+                          <th className="pb-2">Aksi</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {matches.length === 0 && (
-                    <p className="text-center text-slate-500 py-8">Tidak ada pertandingan.</p>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {matchRows.map((match) => (
+                          <tr key={match.id} className="hover:bg-slate-50">
+                            <td className="py-3 align-top">
+                              <p className="font-medium text-slate-900">{match.title}</p>
+                              <p className="text-xs text-slate-500 capitalize">
+                                {match.category.replace("_", " ")}
+                              </p>
+                            </td>
+                            <td className="py-3 align-top text-xs text-slate-600">
+                              {match.host_name || "-"}
+                            </td>
+                            <td className="py-3 align-top text-xs text-slate-600">
+                              {match.participant_names.length > 0 ? (
+                                <span title={match.participant_names.join(", ")}>
+                                  {match.participant_names.slice(0, 3).join(", ")}
+                                  {match.participant_names.length > 3 &&
+                                    ` +${match.participant_names.length - 3}`}
+                                </span>
+                              ) : (
+                                "-"
+                              )}
+                            </td>
+                            <td className="py-3 align-top text-xs text-slate-500">
+                              {formatIndonesianDate(match.match_date, {
+                                weekday: "short",
+                                day: "numeric",
+                                month: "short",
+                              })}
+                              <br />
+                              {formatIndonesianTime(`1970-01-01T${match.start_time}+08:00`)} WITA
+                            </td>
+                            <td className="py-3 align-top text-xs text-slate-500">
+                              {match.court_name || "Belum ditetapkan"}
+                              {match.city_name && `, ${match.city_name}`}
+                            </td>
+                            <td className="py-3 align-top">{getStatusBadge(match.status)}</td>
+                            <td className="py-3 align-top">
+                              <div className="flex flex-col gap-1 text-xs font-semibold">
+                                <Link
+                                  href={`/matches/${match.id}`}
+                                  className="text-matchpoin-navy hover:underline"
+                                >
+                                  Detail
+                                </Link>
+                                <Link
+                                  href={`/admin/matches/${match.id}/result`}
+                                  className="text-emerald-700 hover:underline"
+                                >
+                                  Input Hasil
+                                </Link>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {matchRows.length === 0 && (
+                      <p className="text-center text-slate-500 py-8">
+                        {matchQuery
+                          ? `Tidak ada pertandingan yang cocok dengan "${matchQuery}".`
+                          : "Tidak ada pertandingan."}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-slate-500">
+                    {matchTotal === 0 ? (
+                      <>Tidak ada pertandingan.</>
+                    ) : (
+                      <>
+                        Menampilkan <strong>{matchRangeStart}–{matchRangeEnd}</strong> dari{" "}
+                        <strong>{matchTotal}</strong> pertandingan
+                        {matchLoading && (
+                          <Loader2 className="ml-2 inline h-3 w-3 animate-spin text-slate-400" />
+                        )}
+                      </>
+                    )}
+                  </p>
+
+                  {matchTotalPages > 1 && (
+                    <nav
+                      aria-label="Navigasi halaman pertandingan"
+                      className="flex flex-wrap items-center justify-center gap-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setMatchPage((current) => Math.max(1, current - 1))}
+                        disabled={matchPage <= 1 || matchLoading}
+                        aria-label="Halaman sebelumnya"
+                        className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:border-matchpoin-tennis hover:text-matchpoin-navy disabled:pointer-events-none disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-300"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                        <span className="hidden sm:inline">Sebelumnya</span>
+                      </button>
+
+                      {paginationItems(matchPage, matchTotalPages).map((item, index) =>
+                        item === "ellipsis" ? (
+                          <span
+                            key={`ellipsis-${index}`}
+                            aria-hidden="true"
+                            className="inline-flex h-9 min-w-9 items-center justify-center text-xs font-semibold text-slate-400"
+                          >
+                            …
+                          </span>
+                        ) : item === matchPage ? (
+                          <span
+                            key={item}
+                            aria-current="page"
+                            className="inline-flex h-9 min-w-9 items-center justify-center rounded-lg border border-matchpoin-navy bg-matchpoin-navy px-2.5 text-xs font-semibold text-white"
+                          >
+                            {item}
+                          </span>
+                        ) : (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => setMatchPage(item)}
+                            disabled={matchLoading}
+                            aria-label={`Halaman ${item}`}
+                            className="inline-flex h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:border-matchpoin-tennis hover:text-matchpoin-navy disabled:pointer-events-none disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-300"
+                          >
+                            {item}
+                          </button>
+                        )
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMatchPage((current) => Math.min(matchTotalPages, current + 1))
+                        }
+                        disabled={matchPage >= matchTotalPages || matchLoading}
+                        aria-label="Halaman berikutnya"
+                        className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:border-matchpoin-tennis hover:text-matchpoin-navy disabled:pointer-events-none disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-300"
+                      >
+                        <span className="hidden sm:inline">Berikutnya</span>
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </nav>
                   )}
                 </div>
               </CardContent>

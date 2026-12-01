@@ -172,10 +172,7 @@ export async function submitMySqlMatchResult(
   const category = typeof matchMetadata.category === "string" ? matchMetadata.category : "mens_singles";
   const isSingles = category.endsWith("singles");
   const playersPerTeam = isSingles ? 1 : 2;
-  const raceTo = Math.max(1, Number(matchMetadata.race_to) || 6);
-  if (team1Score > raceTo || team2Score > raceTo || Math.max(team1Score, team2Score) !== raceTo) {
-    throw new MatchWorkflowError(`Skor tidak valid. Format pertandingan Race to ${raceTo}.`);
-  }
+  // Format skor bebas; Race to hanya saran. MPR hanya memakai menang/kalah.
   const { team1, team2 } = teamLists(match, await getPlayers(connection, matchId));
   if (team1.length < playersPerTeam || team2.length < playersPerTeam) {
     throw new MatchWorkflowError("Peserta pertandingan belum lengkap atau susunan tim belum lengkap.");
@@ -533,16 +530,13 @@ async function applyMySqlVerifiedRatings(
   });
 
   // Skema MySQL legacy masih decimal(4,2) (maks 99.99) dan tidak memiliki kolom
-  // MPR v3. Supabase adalah sumber kebenaran MPR; bila nilai MPR v3 di luar
+  // MPR v4. Supabase adalah sumber kebenaran MPR; bila nilai MPR baru di luar
   // jangkauan kolom legacy, jangan menulis agar data tidak rusak.
   const LEGACY_MAX_RATING = 99.99;
   const rows = evaluation.outcomes.map((outcome) => {
     const player = [...team1, ...team2].find((item) => item.user_id === outcome.userId);
     const currentRating = Number(player?.current_rating ?? 1);
-    const newRating =
-      outcome.counted && outcome.performanceRating !== null
-        ? outcome.performanceRating
-        : currentRating;
+    const newRating = outcome.counted ? outcome.ratingAfter : currentRating;
     return { outcome, player, currentRating, newRating };
   });
 
@@ -550,7 +544,7 @@ async function applyMySqlVerifiedRatings(
     return {
       success: true,
       message:
-        "MPR v3 disimpan di Supabase. Skema MySQL legacy tidak dapat menyimpan skala 1.000–16.500.",
+        "MPR v4 disimpan di Supabase. Skema MySQL legacy tidak dapat menyimpan skala 0–4.999.",
       isDuplicate: false,
       results: [],
     };
@@ -576,7 +570,9 @@ async function applyMySqlVerifiedRatings(
         item.newRating,
         (
           item.outcome.counted
-            ? `MPR laga ${Math.round((item.outcome.gamePercentage ?? 0) * 100)}%`
+            ? `${item.outcome.delta >= 0 ? "+" : ""}${item.outcome.delta} (${
+                item.outcome.matchResult === "win" ? "menang" : "kalah"
+              })`
             : "Tidak dihitung untuk MPR."
         ).slice(0, 50),
         item.outcome.matchResult,

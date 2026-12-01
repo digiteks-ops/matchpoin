@@ -109,7 +109,7 @@ test("Google sign-up mengarah ke pemilihan level awal MPR", async () => {
   const register = await read("src/app/(auth)/register/page.tsx");
   const page = await read("src/app/(auth)/pilih-kategori/page.tsx");
 
-  // Pendaftaran email mengirim level sebagai jangkar kalibrasi; OAuth diarahkan
+  // Pendaftaran email mengirim level sebagai penentu MPR awal; OAuth diarahkan
   // ke halaman pemilihan level karena formulir registrasi tidak dijalankan.
   assert.match(register, /redirectTo="\/pilih-kategori"/);
   assert.match(register, /starting_level: level/);

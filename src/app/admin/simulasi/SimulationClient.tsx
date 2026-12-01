@@ -73,11 +73,9 @@ export default function SimulationClient() {
     [variant]
   );
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  // Kalkulator rating: contoh default A 3000 vs B 3500.
-  const [calcA, setCalcA] = useState(3000);
-  const [calcB, setCalcB] = useState(3500);
-  const [calcMatchesA, setCalcMatchesA] = useState(0);
-  const [calcMatchesB, setCalcMatchesB] = useState(0);
+  // Kalkulator rating: contoh default A 1000 vs B 1500.
+  const [calcA, setCalcA] = useState(1000);
+  const [calcB, setCalcB] = useState(1500);
 
   const qualifiedCount = useMemo(
     () => players.filter((player) => player.qualified).length,
@@ -167,11 +165,11 @@ export default function SimulationClient() {
         <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="space-y-1">
-            <p className="font-semibold">MPR – MatchPoin Rating v3 (berbasis persentase game).</p>
+            <p className="font-semibold">MPR – MatchPoin Rating v4 (Elo murni).</p>
             <p>
-              Skala integer 1.000–16.500. MPR laga = MPR lawan + (persentase game − 0,5) × 4.000.
-              MPR pemain adalah rata-rata tertimbang maksimal 30 laga valid terbaru dalam 12
-              bulan, dengan jangkar kalibrasi untuk 1–2 laga pertama.
+              Skala integer 0–4.999. Hanya menang/kalah yang dihitung:
+              E = 1 / (1 + 10^((MPR lawan − MPR) / 1.000)), Δ = ROUND(130 × (skor − E)).
+              Skor game tidak memengaruhi MPR.
             </p>
           </div>
         </div>
@@ -179,12 +177,8 @@ export default function SimulationClient() {
         <RatingCalculator
           ratingA={calcA}
           ratingB={calcB}
-          matchesA={calcMatchesA}
-          matchesB={calcMatchesB}
           onChangeA={setCalcA}
           onChangeB={setCalcB}
-          onChangeMatchesA={setCalcMatchesA}
-          onChangeMatchesB={setCalcMatchesB}
         />
 
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">

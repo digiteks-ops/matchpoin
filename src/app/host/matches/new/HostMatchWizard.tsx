@@ -180,8 +180,8 @@ export function HostMatchWizard({
       const min = minRating === "" ? null : Number(minRating);
       const max = maxRating === "" ? null : Number(maxRating);
       for (const value of [min, max]) {
-        if (value !== null && (!Number.isInteger(value) || value < 1000 || value > 16500)) {
-          return "Rentang MPR harus berupa angka 1.000–16.500.";
+        if (value !== null && (!Number.isInteger(value) || value < 0 || value > 4999)) {
+          return "Rentang MPR harus berupa angka 0–4.999.";
         }
       }
       if (min !== null && max !== null && min > max) {
@@ -591,12 +591,12 @@ export function HostMatchWizard({
                   <Input
                     id="minRating"
                     type="number"
-                    min={1000}
-                    max={16500}
+                    min={0}
+                    max={4999}
                     step={100}
                     value={minRating}
                     onChange={(event) => setMinRating(event.target.value)}
-                    placeholder="1000"
+                    placeholder="0"
                   />
                 </div>
                 <div className="space-y-2">
@@ -606,12 +606,12 @@ export function HostMatchWizard({
                   <Input
                     id="maxRating"
                     type="number"
-                    min={1000}
-                    max={16500}
+                    min={0}
+                    max={4999}
                     step={100}
                     value={maxRating}
                     onChange={(event) => setMaxRating(event.target.value)}
-                    placeholder="16500"
+                    placeholder="4999"
                   />
                 </div>
               </div>
@@ -773,7 +773,7 @@ export function HostMatchWizard({
                   </span>
                   <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">
                     Sistem otomatis mengundang pemain yang MPR-nya di dalam rentang{" "}
-                    {minRating || "1000"}–{maxRating || "16500"} setelah pertandingan dibuat.
+                    {minRating || "0"}–{maxRating || "4999"} setelah pertandingan dibuat.
                   </span>
                 </span>
               </button>
@@ -861,7 +861,7 @@ export function HostMatchWizard({
           <Badge variant="outline">{MATCH_GENDER_LABELS[gender]}</Badge>
           <Badge variant="outline">{isPrivate ? "Privat" : "Publik"}</Badge>
           <Badge variant="outline">
-            MPR {minRating || "1000"}–{maxRating || "16500"}
+            MPR {minRating || "0"}–{maxRating || "4999"}
           </Badge>
           <Badge variant="outline">
             {repeatMode === "none"

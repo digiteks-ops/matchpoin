@@ -10,7 +10,17 @@ export type Gender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
 export type PreferredHand = 'right' | 'left';
 export type BackhandStyle = 'one_handed' | 'two_handed';
 export type PlayFrequency = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'occasional';
-export type SkillLevel = 'newbie' | 'beginner' | 'intermediate' | 'advanced' | 'competitive' | 'expert';
+export type SkillLevel =
+  | 'novice'
+  | 'beginner'
+  | 'low-intermediate'
+  | 'intermediate'
+  | 'upper-intermediate'
+  | 'advanced'
+  // Nilai lama dipertahankan agar akun yang mendaftar sebelum MPR v4 tetap valid.
+  | 'newbie'
+  | 'competitive'
+  | 'expert';
 export type ProfileVisibility = 'public' | 'friends_only' | 'private';
 
 export interface Database {
@@ -336,7 +346,6 @@ export interface FullPlayerProfile {
   preferredTimes: string[];
   currentRating: number;
   peakRating: number;
-  isProvisional: boolean;
   matchesPlayed: number;
   validMatchCount?: number;
   wins: number;

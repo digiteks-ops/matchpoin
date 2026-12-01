@@ -36,20 +36,17 @@ function isLocalOrigin(value) {
 }
 
 /**
- * Memilih domain yang dipakai di tautan referral.
+ * Memilih domain yang dipakai di tautan referral dan QR-nya.
  *
- * `NEXT_PUBLIC_SITE_URL` berisi domain publik produksi. Saat halaman dibuka
- * dari localhost (npm run dev), tautan tetap memakai localhost agar alur
- * referral bisa diuji lokal. Pada preview deployment, domain publik dipakai
- * supaya tautan yang disalin tidak mengarah ke URL preview.
+ * `NEXT_PUBLIC_SITE_URL` berisi domain publik produksi. Domain publik itu
+ * selalu menang supaya tautan/QR yang disalin host tidak pernah berisi
+ * localhost atau URL preview deployment. Origin permintaan hanya dipakai
+ * sebagai cadangan bila domain publik belum dikonfigurasi.
  */
 export function resolveReferralOrigin(configuredOrigin, currentOrigin) {
   const configured = normalizeOrigin(configuredOrigin);
   const current = normalizeOrigin(currentOrigin);
-  if (isLocalOrigin(current)) return current;
-  if (!configured) return current;
-  if (current && !isLocalOrigin(current) && isLocalOrigin(configured)) {
-    return current;
-  }
-  return configured;
+  if (configured && !isLocalOrigin(configured)) return configured;
+  if (current && !isLocalOrigin(current)) return current;
+  return configured || current;
 }

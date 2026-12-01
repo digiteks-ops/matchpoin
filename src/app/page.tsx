@@ -30,7 +30,7 @@ export default function HomePage() {
     novice: "bg-sky-50 text-sky-800 border-sky-200",
     beginner: "bg-blue-50 text-blue-800 border-blue-200",
     intermediate: "bg-emerald-50 text-emerald-800 border-emerald-200",
-    "strong-club": "bg-amber-50 text-amber-800 border-amber-200",
+    "upper-intermediate": "bg-amber-50 text-amber-800 border-amber-200",
     advanced: "bg-rose-50 text-rose-800 border-rose-200",
   };
   const ratingLevels = RATING_TIERS.map((tier) => ({
@@ -192,9 +192,9 @@ export default function HomePage() {
             <div className="flex items-center gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <p className="text-xs sm:text-sm text-slate-700">
-                Rating awal pemain baru adalah MPR 3.000 (Pemula / Rekreasi). Setelah itu MPR
-                bergerak dari hasil pertandingan valid, dan statusnya menjadi
-                Terpercaya setelah 3 pertandingan valid.
+                Rating awal pemain baru berdasarkan penilaian diri sendiri. Setelah itu MPR
+                bergerak dari hasil pertandingan valid, dan statusnya menjadi Terpercaya
+                setelah 3 pertandingan valid.
               </p>
             </div>
             <Link href="/register">
@@ -277,10 +277,6 @@ export default function HomePage() {
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
                 <span>Tidak ada biaya pendaftaran</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Mulai dari MPR 3.000 (Pemula / Rekreasi)</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Users className="w-4 h-4 text-matchpoin-tennis" />

@@ -147,7 +147,7 @@ async function createOpenMatchViaUi(
   // Open matches default to a narrow MPR range, which can exclude the second
   // test account. Widen it so the join in the next step is allowed.
   await page.locator("#minRating").fill("1000").catch(() => undefined);
-  await page.locator("#maxRating").fill("16500").catch(() => undefined);
+  await page.locator("#maxRating").fill("4999").catch(() => undefined);
 
   const submit = page.getByRole("button", { name: /^Buat Pertandingan Terbuka$/ });
   await expect(submit).toBeEnabled({ timeout: 30_000 });

@@ -29,7 +29,7 @@ export const WA_MAX_FAILURES_PER_NUMBER = 3;
 export const INVITE_RATING_RANGE = 100;
 /** Rentang MPR yang dianggap masuk akal untuk input target undangan. */
 export const MPR_MIN = 0;
-export const MPR_MAX = 3000;
+export const MPR_MAX = 4999;
 /** Jumlah undangan maksimum dalam satu klik kirim (menjaga batas waktu server). */
 export const MAX_INVITES_PER_SEND = 50;
 

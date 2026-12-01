@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CommunityLogo } from "@/components/community/community-logo";
+import { CalibrationBadge, CalibrationNote } from "@/components/players/calibration-badge";
 import { WhatsappOptOutToggle } from "@/components/profile/whatsapp-opt-out-toggle";
 import { createClient } from "@/lib/supabase/client";
 import { resolveCommunityLogoUrl } from "@/lib/community/logo";
@@ -30,9 +31,8 @@ import {
 import type { DbUser, PlayerProfile, PlayerRating, City } from "@/types/database.types";
 import {
   MPR_STARTING_RATING,
+  mprCategoryDescription,
   mprCategoryLabel,
-  mprReliabilityDescription,
-  mprReliabilityLabel,
 } from "@/lib/rating/mpr-core.mjs";
 
 type MyCommunityItem = {
@@ -229,6 +229,7 @@ export default function ProfilePage() {
                     Terverifikasi
                   </Badge>
                 )}
+                <CalibrationBadge validMatchCount={validMatches} className="text-[10px] px-1.5" />
               </div>
               <p className="text-xs text-slate-500 flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-slate-400" />
@@ -299,18 +300,13 @@ export default function ProfilePage() {
               </CardHeader>
               <CardContent className="space-y-3 pt-2">
                 <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">
-                  <span>Keandalan MPR:</span>
-                  <span
-                    className="font-semibold text-slate-800"
-                    title={mprReliabilityDescription(validMatches)}
-                  >
-                    {mprReliabilityLabel(validMatches)}
-                  </span>
-                </div>
-                <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">
-                  <span>Laga valid:</span>
+                  <span>Pertandingan dinilai:</span>
                   <span className="font-bold text-slate-800">{validMatches}</span>
                 </div>
+                <p className="text-[11px] leading-snug text-slate-500">
+                  {mprCategoryDescription(currentRating)}
+                </p>
+                <CalibrationNote validMatchCount={validMatches} />
                 <div className="text-xs text-slate-600 flex justify-between py-1 border-b border-slate-100">
                   <span>Rating Tertinggi (Peak):</span>
                   <span className="font-bold text-slate-800">

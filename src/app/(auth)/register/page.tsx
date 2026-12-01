@@ -27,8 +27,8 @@ import {
 } from "@/lib/notifications/whatsapp-core.mjs";
 import { AlertCircle, ArrowLeft, Loader2, CheckCircle2, ShieldCheck } from "lucide-react";
 
-// Level saat mendaftar menjadi jangkar kalibrasi MPR awal. Kategori tampilan
-// (Beginner/Intermediate/Advanced/Pro) tetap ditentukan dari hasil pertandingan.
+// Kategori saat mendaftar menentukan MPR awal (Novice 1.500 … Advanced 4.000).
+// Setelah itu kategori dan MPR bergerak mengikuti hasil menang/kalah.
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -40,7 +40,7 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [accountRole, setAccountRole] = useState<"player" | "host">("player");
   const [referralCode, setReferralCode] = useState("");
-  const [level, setLevel] = useState<SkillLevel>("beginner");
+  const [level, setLevel] = useState<SkillLevel>("novice");
 
   useEffect(() => {
     const ref = new URLSearchParams(window.location.search).get("ref");
@@ -77,7 +77,7 @@ export default function RegisterPage() {
       setErrorMessage("Kata sandi melebihi batas 72 byte (UTF-8).");
       return;
     }
-
+
     if (password !== confirmPassword) {
       setErrorMessage("Konfirmasi kata sandi tidak cocok.");
       return;
@@ -365,10 +365,10 @@ export default function RegisterPage() {
                 />
               </div>
 
-              {/* Level awal menjadi jangkar kalibrasi; bisa berubah setelah
-                  cukup banyak pertandingan valid. */}
+              {/* Kategori awal menentukan MPR awal; kategori berikutnya
+                  mengikuti MPR saat ini secara otomatis. */}
               <div className="space-y-2">
-                <Label>Level Bermain Saat Ini</Label>
+                <Label>Kategori Awal &amp; MPR Awal</Label>
                 <div className="space-y-1.5">
                   {MPR_PLAYER_LEVELS.map((option) => (
                     <label
@@ -408,8 +408,8 @@ export default function RegisterPage() {
                   ))}
                 </div>
                 <p className="text-[11px] leading-snug text-slate-500">
-                  Level ini hanya jangkar awal. MPR Anda bergerak berdasarkan performa
-                  game di setiap pertandingan valid.
+                  Kategori ini menentukan MPR awal Anda. Setelah itu MPR hanya berubah
+                  dari hasil menang/kalah setiap pertandingan yang dikonfirmasi.
                 </p>
               </div>
             </CardContent>

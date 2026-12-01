@@ -1,5 +1,4 @@
 import type { Connection, RowDataPacket } from "mysql2/promise";
-import { mprIsCalibrating } from "@/lib/rating/mpr-core.mjs";
 
 interface PublicPlayerRow extends RowDataPacket {
   user_id: string;
@@ -72,7 +71,6 @@ function mapPublicPlayer(row: PublicPlayerRow) {
     preferredTimes: arrayValue(row.preferred_times),
     currentRating: row.current_rating === null ? null : Number(row.current_rating),
     peakRating: row.peak_rating === null ? null : Number(row.peak_rating),
-    isProvisional: mprIsCalibrating(matchesPlayed),
     matchesPlayed: row.matches_played === null ? null : matchesPlayed,
     wins: row.wins === null ? null : wins,
     losses: row.losses === null ? null : Number(row.losses),

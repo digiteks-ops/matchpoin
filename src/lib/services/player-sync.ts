@@ -56,8 +56,8 @@ export async function ensurePlayerRecords(
   const existingProfile = profileResult.data;
   const existingRating = ratingResult.data;
 
-  // Level saat mendaftar menjadi jangkar kalibrasi MPR; tanpa level, rating
-  // awal default 3000 dan bisa ditetapkan lewat halaman pilih-kategori.
+  // Kategori saat mendaftar menentukan MPR awal; tanpa kategori, rating awal
+  // default 1000 dan bisa ditetapkan lewat halaman pilih-kategori.
   const startingRating = mprInitialRating(startingLevel);
 
   const writes: Promise<unknown>[] = [];

@@ -36,7 +36,7 @@ import {
   type OpenMatchDetail,
   type UmpirePreference,
 } from "@/lib/matches/constants";
-import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
+import { MPR_MAX_RATING, MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
 import {
   notifyChallengeExpired,
   notifyMatchChallenge,
@@ -771,8 +771,8 @@ export async function createOpenMatch(
     tournament_id: tournamentId,
     umpire_option: input.umpireOption,
     umpire_name: input.umpireName || null,
-    min_rating: ratingRange.min || input.minRating || MPR_STARTING_RATING,
-    max_rating: ratingRange.max || input.maxRating || 9999,
+    min_rating: ratingRange.min || input.minRating || 0,
+    max_rating: ratingRange.max || input.maxRating || MPR_MAX_RATING,
     level: input.level ?? "all",
     reclub_link: input.reclubLink || null,
     end_time: endTime,
@@ -2081,8 +2081,8 @@ function buildMatchDetail(
     hostRole: meta.host_role === "host_only" ? "host_only" : "host_and_play",
     umpireOption: meta.umpire_option === "dengan_wasit" ? "dengan_wasit" : "tanpa_wasit",
     umpireName: meta.umpire_name ?? null,
-    minRating: Number(meta.min_rating ?? MPR_STARTING_RATING),
-    maxRating: Number(meta.max_rating ?? 9999),
+    minRating: Number(meta.min_rating ?? 0),
+    maxRating: Number(meta.max_rating ?? MPR_MAX_RATING),
     maxPlayers,
     currentPlayers,
     availableSlots,

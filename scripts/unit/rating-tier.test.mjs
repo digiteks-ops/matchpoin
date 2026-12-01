@@ -13,19 +13,18 @@ import { MPR_CATEGORIES, MPR_STARTING_RATING } from "../../src/lib/rating/mpr-co
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
-test("batas tingkat MPR: 1.000–2.000, 2.000–4.000, 4.000–6.000, 6.000–8.000, 8.000+", () => {
+test("batas lima tingkat MPR: 0–1.999, 2.000–2.999, 3.000–3.499, 3.500–3.999, 4.000–4.999", () => {
   const cases = [
-    [1000, "novice"],
+    [0, "novice"],
     [1999, "novice"],
     [2000, "beginner"],
-    [3999, "beginner"],
-    [4000, "intermediate"],
-    [5999, "intermediate"],
-    [6000, "strong-club"],
-    [7999, "strong-club"],
-    [8000, "advanced"],
-    [10000, "advanced"],
-    [16500, "advanced"],
+    [2999, "beginner"],
+    [3000, "intermediate"],
+    [3499, "intermediate"],
+    [3500, "upper-intermediate"],
+    [3999, "upper-intermediate"],
+    [4000, "advanced"],
+    [4999, "advanced"],
   ];
   for (const [rating, expected] of cases) {
     assert.equal(ratingTierOf(rating), expected, `${rating}`);
@@ -34,21 +33,21 @@ test("batas tingkat MPR: 1.000–2.000, 2.000–4.000, 4.000–6.000, 6.000–8.
 });
 
 test("label kategori dan rentang dari satu sumber", () => {
-  assert.equal(ratingTierLabel(1500), "Pemula Baru (Novice)");
-  assert.equal(ratingTierLabel(3000), "Pemula / Rekreasi (Beginner)");
-  assert.equal(ratingTierLabel(4000), "Menengah (Intermediate)");
-  assert.equal(ratingTierLabel(6000), "Menengah Atas (Strong Club)");
-  assert.equal(ratingTierLabel(9000), "Mahir (Advanced)");
+  assert.equal(ratingTierLabel(1500), "Novice");
+  assert.equal(ratingTierLabel(2500), "Beginner");
+  assert.equal(ratingTierLabel(3250), "Intermediate");
+  assert.equal(ratingTierLabel(3750), "Upper Intermediate");
+  assert.equal(ratingTierLabel(4250), "Advanced");
 
   assert.deepEqual(
     MPR_CATEGORIES.map((category) => category.key),
     RATING_TIER_OPTIONS.slice(1).map((option) => option.value)
   );
-  assert.equal(RATING_TIER_RANGES.novice, "1.000 – 2.000");
-  assert.equal(RATING_TIER_RANGES.beginner, "2.000 – 4.000");
-  assert.equal(RATING_TIER_RANGES.intermediate, "4.000 – 6.000");
-  assert.equal(RATING_TIER_RANGES["strong-club"], "6.000 – 8.000");
-  assert.equal(RATING_TIER_RANGES.advanced, "8.000 – 10.000");
+  assert.equal(RATING_TIER_RANGES.novice, "0 – 1.999");
+  assert.equal(RATING_TIER_RANGES.beginner, "2.000 – 2.999");
+  assert.equal(RATING_TIER_RANGES.intermediate, "3.000 – 3.499");
+  assert.equal(RATING_TIER_RANGES["upper-intermediate"], "3.500 – 3.999");
+  assert.equal(RATING_TIER_RANGES.advanced, "4.000 – 4.999");
 });
 
 test("filter tingkat mengecualikan tingkat lain", () => {
@@ -56,16 +55,15 @@ test("filter tingkat mengecualikan tingkat lain", () => {
   assert.equal(matchesRatingTier("novice", 2000), false);
   assert.equal(matchesRatingTier("beginner", 1999), false);
   assert.equal(matchesRatingTier("beginner", 2000), true);
-  assert.equal(matchesRatingTier("beginner", 4000), false);
-  assert.equal(matchesRatingTier("intermediate", 4000), true);
-  assert.equal(matchesRatingTier("intermediate", 6000), false);
-  assert.equal(matchesRatingTier("strong-club", 5999), false);
-  assert.equal(matchesRatingTier("strong-club", 6000), true);
-  assert.equal(matchesRatingTier("strong-club", 8000), false);
-  assert.equal(matchesRatingTier("advanced", 7999), false);
-  assert.equal(matchesRatingTier("advanced", 8000), true);
+  assert.equal(matchesRatingTier("beginner", 3000), false);
+  assert.equal(matchesRatingTier("intermediate", 3000), true);
+  assert.equal(matchesRatingTier("intermediate", 3500), false);
+  assert.equal(matchesRatingTier("upper-intermediate", 3500), true);
+  assert.equal(matchesRatingTier("upper-intermediate", 4000), false);
+  assert.equal(matchesRatingTier("advanced", 3999), false);
+  assert.equal(matchesRatingTier("advanced", 4000), true);
   // "all" berarti tanpa filter.
-  for (const rating of [1000, 2000, 4000, 6000, 8000, 16500]) {
+  for (const rating of [0, 2000, 3000, 3500, 4000, 4999]) {
     assert.equal(matchesRatingTier("all", rating), true, String(rating));
     assert.equal(matchesRatingTier("", rating), true, String(rating));
   }
@@ -75,20 +73,27 @@ test("rating rusak dianggap Novice dan tidak menyembunyikan pemain", () => {
   assert.equal(ratingTierOf(null), "novice");
   assert.equal(ratingTierOf(undefined), "novice");
   assert.equal(ratingTierOf(Number.NaN), "novice");
-  assert.equal(ratingTierOf("4000"), "intermediate");
-  assert.equal(ratingTierLabel(4000), "Menengah (Intermediate)");
+  assert.equal(ratingTierOf("3500"), "upper-intermediate");
+  assert.equal(ratingTierLabel(3750), "Upper Intermediate");
 });
 
-test("pemain baru default (3.000) mulai di Beginner", () => {
-  assert.equal(MPR_STARTING_RATING, 3000);
-  assert.equal(ratingTierOf(MPR_STARTING_RATING), "beginner");
-  assert.equal(ratingTierLabel(MPR_STARTING_RATING), "Pemula / Rekreasi (Beginner)");
+test("pemain baru default (1.500) mulai di Novice", () => {
+  assert.equal(MPR_STARTING_RATING, 1500);
+  assert.equal(ratingTierOf(MPR_STARTING_RATING), "novice");
+  assert.equal(ratingTierLabel(MPR_STARTING_RATING), "Novice");
 });
 
 test("opsi filter menampilkan Semua Level plus lima tingkat", () => {
   assert.deepEqual(
     RATING_TIER_OPTIONS.map((option) => option.value),
-    ["all", "novice", "beginner", "intermediate", "strong-club", "advanced"]
+    [
+      "all",
+      "novice",
+      "beginner",
+      "intermediate",
+      "upper-intermediate",
+      "advanced",
+    ]
   );
   assert.equal(RATING_TIER_OPTIONS[0].label, "Semua Level");
 });
@@ -112,7 +117,7 @@ test("setiap permukaan filter menawarkan kelima tingkat", async () => {
   assert.match(leaderboard, /params\.set\("level", selectedLevel\)/);
 
   // Leaderboard liga memakai KELAS KUALIFIKASI (Beginner/Intermediate/Advanced)
-  // dari MPR, bukan lima tingkat MPR terpisah.
+  // dari MPR, bukan enam tingkat MPR terpisah.
   const tournament = await read(
     "src/components/tournaments/league-qualification-leaderboard.tsx"
   );

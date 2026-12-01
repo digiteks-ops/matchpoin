@@ -14,6 +14,26 @@ Base tag: `pre-refactor`
 | 6 — Vercel | PARTIAL | Production deploy requires merge/Production Branch switch + env vars (`SUPABASE_SERVICE_ROLE_KEY`, Supabase URL/anon key, `NEXT_PUBLIC_SITE_URL`) |
 | 7 — Final report | NOT STARTED | After production deploy verification |
 
+## Phase 5C — Kategori MPR disederhanakan & rating awal registrasi baru (2026-12-01)
+
+- **Lima kategori**: Novice 0–1.999, Beginner 2.000–2.999, Intermediate 3.000–3.499, Upper Intermediate 3.500–3.999, Advanced 4.000–4.999. Kategori **Low Intermediate dihapus**; Advanced menjadi kategori teratas dan mencakup 4.000–4.999. Satu sumber tetap `MPR_CATEGORIES` di `src/lib/rating/mpr-core.mjs`.
+- **Rating awal saat daftar** (`MPR_INITIAL_RATINGS` / `MPR_PLAYER_LEVELS`): Novice **1.500**, Beginner **2.500**, Intermediate **3.500**, Advanced **4.000**. Hanya empat pilihan ini yang tampil di `/register` dan `/pilih-kategori`; tidak ada pilihan **competitive**. Default tanpa kategori = **1.500**.
+- **Akun lama tetap valid**: `low-intermediate` dipetakan ke Intermediate (3.500), `upper-intermediate` ke 3.750, `newbie` ke 1.500, dan `competitive`/`expert` ke Advanced (4.000) lewat `LEVEL_ALIASES`.
+- **Migrasi** `supabase/migrations/00070_mpr_initial_rating_v5.sql` memperbarui `apply_dtr_starting_rating`, `handle_new_user`, dan `ensure_user_records`. Rating pemain yang sudah ada tidak diubah.
+- **Kualifikasi liga**: Intermediate + Upper Intermediate masuk kelas **Intermediate**; Advanced masuk kelas **Advanced**. Batas kelas liga mengikuti batas tier Intermediate (3.000).
+- **Verifikasi**: `npm run test:unit` 388/388 lulus, `npm run typecheck` bersih, `npm run test:rating` lulus.
+
+## Phase 5B — MPR v4: Elo murni menang/kalah (2026-12-01)
+
+- **Engine** `src/lib/rating/mpr-core.mjs`: `E_A = 1 / (1 + 10 ^ ((R_B − R_A) / 1000))`, `Delta = ROUND(130 × (S_A − E_A))`, skala integer **0–4.999**, `MPR_ALGORITHM_VERSION = 4`. Laga seimbang **+65 / −65**. Hanya menang/kalah yang dipakai; skor game, persentase game, selisih set, dan margin tidak memengaruhi MPR.
+- **Enam kategori & MPR awal**: Novice 0–1.999 (1.000), Beginner 2.000–2.999 (2.500), Low Intermediate 3.000–3.499 (3.250), Intermediate 3.500–3.999 (3.750), Upper Intermediate 4.000–4.499 (4.250), Advanced 4.500–4.999 (4.750). Kategori otomatis mengikuti MPR saat ini.
+- **Ganda**: rata-rata MPR tim dihitung **sebelum** laga, satu delta Elo diterapkan sama besar ke kedua pemenang dan delta negatif yang sama ke kedua yang kalah.
+- **Tanpa kalibrasi/30 laga**: seluruh logika reliability, provisional, dan window 30 pertandingan dihapus. Pemain baru langsung punya MPR; MPR diperbarui setelah setiap laga valid yang difinalisasi.
+- **Workflow tetap**: hanya Host/Community Admin yang membuat laga & mencatat hasil; jendela sanggahan 24 jam; MPR hanya setelah hasil dikonfirmasi/final. Pending/disputed tidak pernah mengubah MPR; WO, retired, cancelled, skor tidak valid, dan duplikat dikecualikan. `rating_history` tetap unik per `(match_id, user_id)` untuk baris aktif dan menyimpan `engine_config` + `algorithm_version = 4`.
+- **UI**: registrasi menampilkan kategori + deskripsi + MPR awal; profil, leaderboard, direktori pemain, pencarian, riwayat laga, detail laga, dan UI Host/Admin memakai enam kategori dan skala baru. Race to 6 dan court change di 3 hanya **saran**, tidak divalidasi/dipaksakan; skor manual minimal 0 tanpa batas maksimum.
+- **Migrasi data lama** `supabase/migrations/00069_mpr_elo.sql`: kolom `player_ratings`/`rating_history` diubah ke INTEGER 0–4.999; `initial_rating` baru diambil dari kategori pendaftaran; rating lama dipetakan proporsional per rentang kategori lalu **seluruh riwayat diputar ulang kronologis** dengan Elo v4 dari `initial_rating` baru. Tidak ada akun, pertandingan, atau riwayat yang dihapus. RPC baru: `mpr_recalculate_player_history` dan `mpr_recalculate_all_players` (service_role) untuk koreksi/backfill.
+- **Verifikasi**: `npm run test:unit` 377/377 lulus, `npm run typecheck` bersih, `npm run test:rating` lulus.
+
 ## Phase 5A — QR referral, tautan sosial & domain matchpoin.web.id (2026-11-29)
 
 - **Konfigurasi terpusat** `src/lib/site-config.ts`: `SITE_URL` (dari `NEXT_PUBLIC_SITE_URL`, fallback `https://matchpoin.web.id`, tanpa trailing slash), `SOCIALS` (Instagram/Threads + handle), dan `absoluteUrl(path)`. Semua metadata, sitemap, robots, tautan referral/QR, serta teks WhatsApp membaca dari modul ini; tidak ada domain/handle yang ditulis ulang di `src`.

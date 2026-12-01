@@ -79,15 +79,6 @@ export default function TournamentsPage() {
                   {LEAGUE_MAIN_EVENT_SLOTS} besar Beginner & {LEAGUE_MAIN_EVENT_SLOTS} besar
                   Intermediate setiap kategori
                 </span>
-                <Link href="/tournament/daftar">
-                  <Button
-                    variant="tennis"
-                    size="sm"
-                    className="text-xs font-bold text-matchpoin-navy"
-                  >
-                    Daftar Turnamen
-                  </Button>
-                </Link>
                 <Link href="/communities">
                   <Button
                     variant="outline"

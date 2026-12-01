@@ -2,7 +2,6 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createPublicClient } from "@/lib/supabase/public";
-import { mprIsCalibrating } from "@/lib/rating/mpr-core.mjs";
 import { RATING_TIERS } from "@/lib/rating/rating-tier-core.mjs";
 import {
   PLAYERS_MAX_PAGE_SIZE,
@@ -32,7 +31,6 @@ export interface PublicPlayer {
   preferredTimes: string[];
   currentRating: number | null;
   peakRating: number | null;
-  isProvisional: boolean;
   matchesPlayed: number | null;
   validMatchCount: number | null;
   wins: number | null;
@@ -153,7 +151,6 @@ function mapPublicPlayer(row: PublicPlayerRow): PublicPlayer {
     preferredTimes: arrayValue(row.preferred_times),
     currentRating: row.current_rating === null ? null : Number(row.current_rating),
     peakRating: row.peak_rating === null ? null : Number(row.peak_rating),
-    isProvisional: mprIsCalibrating(validMatchCount),
     matchesPlayed: row.matches_played === null ? null : matchesPlayed,
     validMatchCount: row.valid_match_count === null ? null : validMatchCount,
     wins: row.wins === null ? null : wins,
@@ -242,7 +239,7 @@ export interface PublicPlayerFilters {
   province?: string | null;
   /** ID kota; "all"/kosong berarti tanpa filter. */
   cityId?: string | null;
-  /** Level MPR (beginner/intermediate/advanced/expert); "all" = tanpa filter. */
+  /** Level MPR (novice/beginner/intermediate/upper-intermediate/advanced); "all" = tanpa filter. */
   level?: string | null;
   /** Sembunyikan satu pemain (biasanya diri sendiri) dari hasil. */
   excludeUserId?: string | null;

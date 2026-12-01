@@ -771,9 +771,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
       return "Skor harus bilangan bulat dan tidak negatif.";
     }
     if (scoreA === scoreB) return "Skor tidak boleh seri.";
-    if (Math.max(scoreA, scoreB) !== RACE_TO) {
-      return `Format Race to ${RACE_TO}: pemenang harus mencapai ${RACE_TO} poin.`;
-    }
     return null;
   };
 
@@ -1288,8 +1285,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                       Catat Hasil
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
-                      Format Race to {RACE_TO}. Pemenang harus mencapai {RACE_TO} poin
-                      dan skor tidak boleh seri.
+                      Saran format: Race to {RACE_TO}. Skor bebas dan tidak boleh seri.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1482,7 +1478,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                             id={`mexicano-score-a-${match.id}`}
                             type="number"
                             min={0}
-                            max={RACE_TO}
                             inputMode="numeric"
                             value={draft.scoreA}
                             disabled={isSaved || isSaving || bulkSaving}
@@ -1504,7 +1499,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                             id={`mexicano-score-b-${match.id}`}
                             type="number"
                             min={0}
-                            max={RACE_TO}
                             inputMode="numeric"
                             value={draft.scoreB}
                             disabled={isSaved || isSaving || bulkSaving}

@@ -59,7 +59,7 @@ export async function Footer() {
               </li>
               <li>
                 <Link href="/communities" className="hover:text-matchpoin-tennis transition-colors">
-                  Komunitas
+                  Liga Komunitas
                 </Link>
               </li>
             </ul>
@@ -93,7 +93,7 @@ export async function Footer() {
                 <li>
                   <Link href="/communities" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
                     <Users className="w-4 h-4" />
-                    Komunitas
+                    Liga Komunitas
                   </Link>
                 </li>
               </ul>

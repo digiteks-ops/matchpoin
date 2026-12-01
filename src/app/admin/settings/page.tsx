@@ -23,9 +23,9 @@ export default async function AdminSettingsPage({
   let data = {
     users: [],
     players: [],
-    matches: [],
     tournaments: [],
     systemHealth: {},
+    matchTotal: 0,
   } as Awaited<ReturnType<typeof getAdminSettingsData>>;
 
   try {
@@ -35,9 +35,9 @@ export default async function AdminSettingsPage({
     data = {
       users: [],
       players: [],
-      matches: [],
       tournaments: [],
       systemHealth: { database: "error" },
+      matchTotal: 0,
     };
   }
 
@@ -46,7 +46,7 @@ export default async function AdminSettingsPage({
       activeTab={activeTab}
       initialUsers={data.users}
       initialPlayers={data.players}
-      initialMatches={data.matches}
+      initialMatchTotal={data.matchTotal}
       initialSystemHealth={data.systemHealth}
     />
   );

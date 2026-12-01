@@ -27,6 +27,8 @@ import { createClient } from "@supabase/supabase-js";
 import WebSocket from "ws";
 import { randomUUID } from "node:crypto";
 import {
+  MPR_ALGORITHM_VERSION,
+  MPR_ENGINE_CONFIG,
   calculateMprSingles,
   mprStartingRating,
 } from "../../src/lib/rating/mpr-core.mjs";
@@ -222,7 +224,13 @@ async function createPlayer([fullName, gender, level, cityName]) {
     .eq("user_id", userId);
   await supabase
     .from("player_ratings")
-    .update({ current_rating: rating, peak_rating: rating })
+    .update({
+      current_rating: rating,
+      peak_rating: rating,
+      initial_rating: rating,
+      starting_rating_set_at: isoDaysAgo(0),
+      rating_algorithm_version: MPR_ALGORITHM_VERSION,
+    })
     .eq("user_id", userId);
 
   return { id: userId, fullName, level, rating, existed: false };
@@ -282,13 +290,21 @@ async function createCompletedMatch(a, b, stateA, stateB, daysAgo, options = {})
   const { error: historyError } = await supabase.from("rating_history").insert([
     {
       user_id: a.id, match_id: matchId, old_rating: stateA.rating, new_rating: aNew,
+      match_result: winner === "A" ? "win" : "loss",
       opponent_id: b.id, opponent_rating: stateB.rating,
-      change_reason: "Pertandingan uji", metadata: { seed: SEED_TAG }, created_at: isoDaysAgo(daysAgo),
+      change_reason: "Pertandingan uji", metadata: { seed: SEED_TAG },
+      algorithm_version: MPR_ALGORITHM_VERSION, engine_config: MPR_ENGINE_CONFIG,
+      match_type: category, match_date: isoDaysAgo(daysAgo), counted: true,
+      created_at: isoDaysAgo(daysAgo),
     },
     {
       user_id: b.id, match_id: matchId, old_rating: stateB.rating, new_rating: bNew,
+      match_result: winner === "B" ? "win" : "loss",
       opponent_id: a.id, opponent_rating: stateA.rating,
-      change_reason: "Pertandingan uji", metadata: { seed: SEED_TAG }, created_at: isoDaysAgo(daysAgo),
+      change_reason: "Pertandingan uji", metadata: { seed: SEED_TAG },
+      algorithm_version: MPR_ALGORITHM_VERSION, engine_config: MPR_ENGINE_CONFIG,
+      match_type: category, match_date: isoDaysAgo(daysAgo), counted: true,
+      created_at: isoDaysAgo(daysAgo),
     },
   ]);
   if (historyError) throw new Error(`rating_history: ${historyError.message}`);
@@ -306,7 +322,8 @@ async function createCompletedMatch(a, b, stateA, stateB, daysAgo, options = {})
  * Pertandingan lintas level, dibuat "dari sisi admin": admin memilih kedua
  * pemain dan hasil akhirnya, bukan pemain yang mengajukan.
  *
- * Semua pemain dummy mulai dari MPR 1000, jadi setelah rangkaian pertandingan
+ * Semua pemain dummy memakai MPR awal sesuai kategori pendaftaran (Novice 1.500
+ * hingga Advanced 4.000), jadi setelah rangkaian pertandingan
  * di atas rating mereka sudah menyebar. Skenario di bawah memilih pemain
  * berating TERENDAH dan TERTINGGI yang nyata, lalu mempertandingkan keduanya
  * untuk memperlihatkan aturan poin MPR:
@@ -574,6 +591,8 @@ async function main() {
         matches_played: value.played,
         wins: value.wins,
         losses: value.losses,
+        valid_match_count: value.played,
+        rating_algorithm_version: MPR_ALGORITHM_VERSION,
         last_match_at: isoDaysAgo(1),
       })
       .eq("user_id", userId);
