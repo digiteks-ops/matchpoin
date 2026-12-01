@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PhotoUpload } from "@/components/matches/photo-upload";
 import { MatchInvitePanel } from "@/components/matches/match-invite-panel";
+import { MatchCommunityAddPanel } from "@/components/matches/match-community-add-panel";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import { PlayerName } from "@/components/players/player-name";
@@ -739,6 +740,16 @@ export function MatchDetailClient({
                 </CardContent>
               </Card>
             )}
+
+            {viewer.isOrganizer &&
+              match.status === "open" &&
+              match.communityId &&
+              match.availableSlots > 0 && (
+                <MatchCommunityAddPanel
+                  matchId={match.id}
+                  availableSlots={match.availableSlots}
+                />
+              )}
 
             {viewer.isOrganizer && match.status === "open" && (
               <MatchInvitePanel matchId={match.id} communityId={match.communityId ?? null} />

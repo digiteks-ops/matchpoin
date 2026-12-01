@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
+
+const service = await read("src/lib/services/match-service.ts");
+const route = await read("src/app/api/matches/[id]/community-players/route.ts");
+const panel = await read("src/components/matches/match-community-add-panel.tsx");
+const detail = await read("src/components/matches/match-detail-client.tsx");
+
+test("service menyediakan daftar & aksi tambah pemain komunitas", () => {
+  assert.match(service, /export async function listCommunityPlayersForMatch/);
+  assert.match(service, /export async function addCommunityPlayersToMatch/);
+});
+
+test("hanya anggota komunitas pertandingan yang dapat ditambahkan", () => {
+  // Daftar dan aksi sama-sama membaca community_members berstatus approved.
+  assert.match(service, /\.from\("community_members"\)/);
+  assert.match(service, /\.eq\("community_id", context\.communityId\)/);
+  assert.match(service, /\.eq\("status", "approved"\)/);
+  assert.match(service, /Hanya anggota komunitas pertandingan ini yang dapat ditambahkan/);
+});
+
+test("hanya Open Match yang menerima pemain komunitas", () => {
+  assert.match(service, /match\.is_challenge/);
+  assert.match(service, /meta\.match_type === "private"/);
+  assert.match(service, /Pemain komunitas hanya dapat ditambahkan ke Open Match/);
+});
+
+test("kapasitas mengikuti slot yang dibuka host", () => {
+  // open_slots membatasi kapasitas efektif; jangan melewati slot yang dibuka.
+  assert.match(service, /const openSlotsRaw = Number\(meta\.open_slots\)/);
+  assert.match(service, /Math\.min\(logicalPlayers, hostRows \+ openSlotsRaw\)/);
+  assert.match(service, /Slot tersisa \$\{remainingSlots\}/);
+});
+
+test("duplikat, rentang MPR, dan gender tetap dihormati", () => {
+  assert.match(service, /context\.activeUserIds\.has\(id\)/);
+  assert.match(service, /berada di luar rentang MPR pertandingan/);
+  assert.match(service, /matchesGender\(context\.gender, profile\.gender\)/);
+});
+
+test("pemain tambahan tersimpan sebagai peserta terkonfirmasi", () => {
+  assert.match(service, /status: "confirmed",\s*role: "community_member"/);
+  assert.match(service, /await resyncPlayerCount\(supabase, matchId\)/);
+  assert.match(service, /finalCount >= context\.capacity \? "full" : "open"/);
+});
+
+test("route GET/POST memakai sesi pengguna", () => {
+  assert.match(route, /export async function GET/);
+  assert.match(route, /export async function POST/);
+  assert.match(route, /supabase\.auth\.getUser\(\)/);
+  assert.match(route, /listCommunityPlayersForMatch\(params\.id, user\.id\)/);
+  assert.match(route, /addCommunityPlayersToMatch\(params\.id, user\.id, userIds\)/);
+});
+
+test("panel hanya tampil untuk host pada Open Match dengan slot tersisa", () => {
+  assert.match(detail, /<MatchCommunityAddPanel/);
+  assert.match(detail, /match\.communityId/);
+  assert.match(detail, /match\.availableSlots > 0/);
+  assert.match(panel, /\/api\/matches\/\$\{matchId\}\/community-players/);
+});

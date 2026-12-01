@@ -19,6 +19,7 @@ import {
 } from "@/lib/mysql/match-roster-core.mjs";
 import {
   buildMatchDates,
+  matchesGender,
   validateHostMatchOptions,
   type HostMatchOptions,
 } from "@/lib/matches/host-match-core.mjs";
@@ -1336,6 +1337,341 @@ export async function acceptParticipantRequest(
   // Peserta yang baru diterima ikut chat pertandingan. Best effort: kalau chat
   // belum pernah dibuka, RPC ini tidak membuat percakapan kosong.
   await syncMatchChatMembers(matchId);
+}
+
+/**
+ * Konteks penambahan pemain komunitas ke Open Match.
+ *
+ * Dipakai bersama oleh daftar kandidat dan aksi tambah supaya aturan kapasitas,
+ * duplikat, dan kelayakan selalu sama. Slot yang dihitung adalah slot yang
+ * dibuka host (`metadata.open_slots`), dibatasi kapasitas logis pertandingan.
+ */
+interface CommunityAddContext {
+  supabase: ReturnType<typeof createClient>;
+  matchId: string;
+  communityId: string;
+  meta: MatchMetadata;
+  capacity: number;
+  confirmedCount: number;
+  activeUserIds: Set<string>;
+  team1Count: number;
+  team2Count: number;
+  hasHostRow: boolean;
+  playersPerTeam: number;
+  minRating: number;
+  maxRating: number;
+  gender: string;
+}
+
+async function loadCommunityAddContext(
+  matchId: string,
+  organizerUserId: string
+): Promise<CommunityAddContext> {
+  const supabase = await assertOrganizer(matchId, organizerUserId);
+
+  const { data: match } = await supabase
+    .from("matches")
+    .select("id, organizer_id, community_id, status, max_players, metadata, match_kind, is_challenge")
+    .eq("id", matchId)
+    .maybeSingle();
+
+  if (!match) throw new Error("Pertandingan tidak ditemukan.");
+  if (match.status !== "open") throw new Error("Pendaftaran pertandingan ini sudah ditutup.");
+  if (match.is_challenge) {
+    throw new Error("Pemain komunitas hanya dapat ditambahkan ke Open Match.");
+  }
+  if (!match.community_id) throw new Error("Pertandingan ini tidak terhubung ke komunitas.");
+
+  const meta = asMetadata(match.metadata);
+  if (meta.match_type === "private") {
+    throw new Error("Pemain komunitas hanya dapat ditambahkan ke Open Match.");
+  }
+
+  const category = normalizeCategory(meta.category ?? "mens_singles");
+  const logicalPlayers = logicalPlayerCap(meta, category, match.match_kind);
+
+  const { data: roster } = await supabase
+    .from("match_participants")
+    .select("user_id, is_organizer, team, metadata, left_at")
+    .eq("match_id", matchId);
+
+  const rows = (roster ?? []) as Array<{
+    user_id: string;
+    is_organizer: boolean | null;
+    team: number | null;
+    metadata: unknown;
+    left_at: string | null;
+  }>;
+  const activeRows = rows.filter((row) => row.left_at === null);
+  const confirmedRows = activeRows.filter(
+    (row) => row.is_organizer || asParticipantMetadata(row.metadata).status === "confirmed"
+  );
+  const hostRows = activeRows.filter((row) => row.is_organizer).length;
+
+  // Host dapat membuka lebih sedikit slot daripada kapasitas logis; jangan
+  // melewati jumlah slot yang dibuka.
+  const openSlotsRaw = Number(meta.open_slots);
+  const capacity =
+    Number.isFinite(openSlotsRaw) && openSlotsRaw >= 1
+      ? Math.min(logicalPlayers, hostRows + openSlotsRaw)
+      : logicalPlayers;
+  const effectiveCapacity = Math.max(capacity, 1);
+
+  const teamOf = (value: unknown) => (value === 2 ? 2 : 1);
+  const team1Count = confirmedRows.filter((row) => teamOf(row.team) === 1).length;
+  const team2Count = confirmedRows.filter((row) => teamOf(row.team) === 2).length;
+
+  return {
+    supabase,
+    matchId,
+    communityId: match.community_id,
+    meta,
+    capacity: effectiveCapacity,
+    confirmedCount: confirmedRows.length,
+    activeUserIds: new Set(activeRows.map((row) => row.user_id)),
+    team1Count,
+    team2Count,
+    hasHostRow: hostRows > 0,
+    playersPerTeam: Math.max(1, Math.ceil(effectiveCapacity / 2)),
+    minRating: Number(meta.min_rating ?? 0),
+    maxRating: Number(meta.max_rating ?? MPR_MAX_RATING),
+    gender: typeof meta.gender === "string" ? meta.gender : "any",
+  };
+}
+
+export interface CommunityPlayerOption {
+  userId: string;
+  fullName: string;
+  rating: number;
+  eligible: boolean;
+  reason: string | null;
+}
+
+/**
+ * Anggota komunitas pertandingan yang belum terdaftar dan dapat ditambahkan.
+ * Hanya anggota berstatus `approved` pada komunitas pertandingan ini.
+ */
+export async function listCommunityPlayersForMatch(
+  matchId: string,
+  organizerUserId: string
+): Promise<{ availableSlots: number; players: CommunityPlayerOption[] }> {
+  const context = await loadCommunityAddContext(matchId, organizerUserId);
+
+  const { data: members, error: memberError } = await context.supabase
+    .from("community_members")
+    .select("user_id")
+    .eq("community_id", context.communityId)
+    .eq("status", "approved");
+  if (memberError) throw memberError;
+
+  const memberIds = Array.from(
+    new Set(
+      ((members ?? []) as Array<{ user_id: string }>)
+        .map((row) => row.user_id)
+        .filter((id) => id && !context.activeUserIds.has(id))
+    )
+  );
+  if (memberIds.length === 0) {
+    return {
+      availableSlots: Math.max(0, context.capacity - context.confirmedCount),
+      players: [],
+    };
+  }
+
+  const { data: profiles } = await context.supabase
+    .from("public_players")
+    .select("user_id, display_name, full_name, gender, current_rating")
+    .in("user_id", memberIds);
+
+  const players = ((profiles ?? []) as Array<{
+    user_id: string;
+    display_name: string | null;
+    full_name: string | null;
+    gender: string | null;
+    current_rating: number | string | null;
+  }>)
+    .map((profile) => {
+      const rating =
+        profile.current_rating === null || profile.current_rating === undefined
+          ? MPR_STARTING_RATING
+          : Number(profile.current_rating);
+      let reason: string | null = null;
+      if (rating < context.minRating || rating > context.maxRating) {
+        reason = `MPR di luar rentang ${context.minRating}–${context.maxRating}`;
+      } else if (!matchesGender(context.gender, profile.gender)) {
+        reason = "Gender tidak sesuai dengan pertandingan";
+      }
+      return {
+        userId: profile.user_id,
+        fullName: profile.display_name || profile.full_name || "Pemain MATCHPOIN",
+        rating,
+        eligible: reason === null,
+        reason,
+      } satisfies CommunityPlayerOption;
+    })
+    .sort((a, b) => a.fullName.localeCompare(b.fullName));
+
+  return {
+    availableSlots: Math.max(0, context.capacity - context.confirmedCount),
+    players,
+  };
+}
+
+/**
+ * Menambahkan anggota komunitas langsung sebagai pemain terkonfirmasi
+ * (khusus penyelenggara Open Match).
+ *
+ * Aturan yang dijaga: hanya anggota komunitas pertandingan, tidak melebihi slot
+ * yang dibuka host, tidak menduplikasi peserta aktif, dan tetap menghormati
+ * rentang MPR serta batas gender pertandingan.
+ */
+export async function addCommunityPlayersToMatch(
+  matchId: string,
+  organizerUserId: string,
+  userIds: string[]
+): Promise<{ added: number }> {
+  const requested = Array.from(
+    new Set(userIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0))
+  );
+  if (requested.length === 0) throw new Error("Pilih minimal satu pemain komunitas.");
+
+  const context = await loadCommunityAddContext(matchId, organizerUserId);
+  const { supabase } = context;
+
+  const { data: members, error: memberError } = await supabase
+    .from("community_members")
+    .select("user_id")
+    .eq("community_id", context.communityId)
+    .eq("status", "approved")
+    .in("user_id", requested);
+  if (memberError) throw memberError;
+
+  const memberIds = new Set(
+    ((members ?? []) as Array<{ user_id: string }>).map((row) => row.user_id)
+  );
+  const nonMembers = requested.filter((id) => !memberIds.has(id));
+  if (nonMembers.length > 0) {
+    throw new Error("Hanya anggota komunitas pertandingan ini yang dapat ditambahkan.");
+  }
+
+  const duplicate = requested.find((id) => context.activeUserIds.has(id));
+  if (duplicate) {
+    throw new Error("Sebagian pemain sudah terdaftar atau sedang menunggu di pertandingan ini.");
+  }
+
+  const remainingSlots = context.capacity - context.confirmedCount;
+  if (requested.length > remainingSlots) {
+    throw new Error(
+      remainingSlots <= 0
+        ? "Slot pertandingan sudah penuh."
+        : `Slot tersisa ${remainingSlots}. Kurangi jumlah pemain yang ditambahkan.`
+    );
+  }
+
+  const { data: profiles, error: profileError } = await supabase
+    .from("public_players")
+    .select("user_id, display_name, full_name, gender, current_rating")
+    .in("user_id", requested);
+  if (profileError) throw profileError;
+
+  const profileById = new Map(
+    ((profiles ?? []) as Array<{
+      user_id: string;
+      display_name: string | null;
+      full_name: string | null;
+      gender: string | null;
+      current_rating: number | string | null;
+    }>).map((row) => [row.user_id, row])
+  );
+
+  for (const userId of requested) {
+    const profile = profileById.get(userId);
+    if (!profile) throw new Error("Pemain komunitas tidak ditemukan.");
+    const rating =
+      profile.current_rating === null || profile.current_rating === undefined
+        ? MPR_STARTING_RATING
+        : Number(profile.current_rating);
+    if (rating < context.minRating || rating > context.maxRating) {
+      throw new Error(
+        `${profile.display_name || profile.full_name || "Pemain"} berada di luar rentang MPR pertandingan.`
+      );
+    }
+    if (!matchesGender(context.gender, profile.gender)) {
+      throw new Error(
+        `${profile.display_name || profile.full_name || "Pemain"} tidak sesuai batas gender pertandingan.`
+      );
+    }
+  }
+
+  // Baris lama (mis. pemain yang pernah keluar) dipakai ulang karena
+  // (match_id, user_id) unik; baris baru dibuat bila belum ada.
+  const { data: existingRows } = await supabase
+    .from("match_participants")
+    .select("id, user_id")
+    .eq("match_id", matchId)
+    .in("user_id", requested);
+  const existingByUser = new Map(
+    ((existingRows ?? []) as Array<{ id: string; user_id: string }>).map((row) => [
+      row.user_id,
+      row.id,
+    ])
+  );
+
+  let team1Count = context.team1Count;
+  let team2Count = context.team2Count;
+  const teamOf = (value: unknown) => (value === 2 ? 2 : 1);
+
+  for (const userId of requested) {
+    let team: 1 | 2;
+    if (context.capacity <= 1) {
+      team = 1;
+    } else if (context.capacity <= 2) {
+      team = context.hasHostRow ? 2 : team1Count < 1 ? 1 : 2;
+    } else {
+      team =
+        team1Count < context.playersPerTeam && team1Count <= team2Count ? 1 : 2;
+    }
+    if (teamOf(team) === 1) team1Count += 1;
+    else team2Count += 1;
+
+    const metadata = {
+      status: "confirmed",
+      role: "community_member",
+      added_by: organizerUserId,
+    };
+    const confirmedAt = new Date().toISOString();
+    const existingId = existingByUser.get(userId);
+
+    if (existingId) {
+      const { error } = await supabase
+        .from("match_participants")
+        .update({ metadata, team, confirmed_at: confirmedAt, left_at: null })
+        .eq("id", existingId);
+      if (error) throw error;
+    } else {
+      const { error } = await supabase.from("match_participants").insert({
+        match_id: matchId,
+        user_id: userId,
+        is_organizer: false,
+        team,
+        metadata,
+        confirmed_at: confirmedAt,
+      });
+      if (error) throw error;
+    }
+  }
+
+  await resyncPlayerCount(supabase, matchId);
+  const finalCount = context.confirmedCount + requested.length;
+  await supabase
+    .from("matches")
+    .update({ status: finalCount >= context.capacity ? "full" : "open" })
+    .eq("id", matchId);
+
+  // Pemain baru langsung ikut chat pertandingan. Best effort.
+  await syncMatchChatMembers(matchId);
+
+  return { added: requested.length };
 }
 
 /**
