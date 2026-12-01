@@ -388,14 +388,19 @@ export async function respondToInvite(
   const playersPerTeam = Math.ceil(maxPlayers / 2);
   const team1Count = confirmedRoster.filter((entry) => teamOf(entry.team) === 1).length;
   const team2Count = confirmedRoster.filter((entry) => teamOf(entry.team) === 2).length;
-  const team: 1 | 2 =
-    maxPlayers <= 2
-      ? 2
-      : team1Count < playersPerTeam && team1Count <= team2Count
-      ? 1
-      : team1Count >= playersPerTeam
-      ? 2
-      : 1;
+  // Tantangan: host sudah menentukan susunan tim, jadi tim yang tersimpan pada
+  // baris partisipan dipertahankan (lawan selalu di Team B, partner host di
+  // Team A). Undangan biasa mengisi slot kosong secara otomatis.
+  const storedTeam = teamOf(row.team);
+  const team: 1 | 2 = isChallenge
+    ? storedTeam
+    : maxPlayers <= 2
+    ? 2
+    : team1Count < playersPerTeam && team1Count <= team2Count
+    ? 1
+    : team1Count >= playersPerTeam
+    ? 2
+    : 1;
 
   const { error: updateError } = await supabase
     .from("match_participants")

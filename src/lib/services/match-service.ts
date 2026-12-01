@@ -749,14 +749,11 @@ export async function createOpenMatch(
   const isChallenge = inviteOpponent;
   const challengeOpponentIds = isChallenge ? referencedPlayers : [];
   if (isChallenge) {
-    if (input.category.includes("doubles")) {
-      throw new Error("Tantangan pribadi hanya tersedia untuk pertandingan tunggal.");
-    }
+    // Tantangan berlaku untuk tunggal (1 lawan) maupun ganda (partner host +
+    // 2 pemain lawan). Jumlah pemain sudah divalidasi roster; di sini dipastikan
+    // tidak ada yang kosong dan tidak ada yang menunjuk diri sendiri.
     if (challengeOpponentIds.length === 0) {
-      throw new Error("Pilih lawan yang ingin Anda tantang.");
-    }
-    if (challengeOpponentIds.length > 1) {
-      throw new Error("Tantangan pribadi hanya untuk satu lawan.");
+      throw new Error("Pilih pemain yang ingin Anda tantang.");
     }
     if (challengeOpponentIds.includes(userId)) {
       throw new Error("Anda tidak dapat menantang diri sendiri.");
@@ -866,7 +863,9 @@ export async function createOpenMatch(
   }
 
   const participantRows = roster.participants.map((participant) => {
-    const isInvited = isChallenge && participant.userId !== userId;
+    // Tantangan: hanya pihak lawan (Team B) yang menunggu jawaban. Partner host
+    // berada di tim yang sama dengan host sehingga langsung terkonfirmasi.
+    const isInvited = isChallenge && participant.team === 2;
     return {
       match_id: matchData.id,
       user_id: participant.userId,

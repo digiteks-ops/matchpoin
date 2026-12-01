@@ -92,7 +92,8 @@ test("label status tantangan tersedia dalam Bahasa Indonesia", () => {
 
 test("form buat pertandingan mengirim mode tantangan, rentang MPR, dan komunitas", async () => {
   const form = await read("src/components/matches/create-match-form.tsx");
-  assert.match(form, /inviteOpponent: !isAdmin && !isDoubles && singlesMode === "challenge"/);
+  // Phase 1: hanya dua mode (Tantang / Open Match), berlaku untuk tunggal & ganda.
+  assert.match(form, /inviteOpponent: !isAdmin && isChallengeMatch/);
   assert.match(form, /minRating: parsedMin \?\? undefined/);
   assert.match(form, /maxRating: parsedMax \?\? undefined/);
   assert.match(form, /communityId: isAdmin \? undefined : communityId \|\| undefined/);

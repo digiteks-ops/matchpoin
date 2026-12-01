@@ -8,10 +8,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertCircle, CalendarPlus, Check, Loader2, MapPin, Trophy, UserPlus } from "lucide-react";
-import { MATCH_CATEGORY_LABELS, type MatchCategory, type MatchType, type UmpirePreference } from "@/lib/matches/constants";
+import { MATCH_CATEGORY_LABELS, type MatchCategory, type UmpirePreference } from "@/lib/matches/constants";
 import { ERROR_CREATE_MATCH, ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
-import { addMinutesToTime, timeToMinutes, toPlatformIsoString } from "@/lib/utils";
+import {
+  addMinutesToTime,
+  timeToMinutes,
+  toPlatformIsoString,
+  todayInPlatformTimeZone,
+} from "@/lib/utils";
 import { RATING_TIER_OPTIONS } from "@/lib/rating/rating-tier-core.mjs";
 import { DEFAULT_CITY_NAME, DEFAULT_PROVINCE } from "@/lib/constants/location";
 import { createClient } from "@/lib/supabase/client";
@@ -23,12 +28,11 @@ export interface CityOption {
 }
 
 /**
- * Mode pertandingan tunggal:
- * - challenge: menantang satu pemain; lawan harus menerima/menolak.
- * - open: open match; pemain lain dapat mengajukan diri.
- * - private: lawan langsung terkonfirmasi (perilaku host lama).
+ * Mode pertandingan, berlaku untuk tunggal maupun ganda:
+ * - open: open match; pemain lain mengajukan diri mengisi slot yang dibuka.
+ * - challenge: menantang lawan tertentu; lawan harus menerima/menolak.
  */
-type SinglesMode = "challenge" | "open" | "private";
+type CreateMode = "open" | "challenge";
 
 interface CommunityOption {
   id: string;
@@ -53,6 +57,12 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<MatchCategory>(initialCategory ?? "mens_singles");
+  // Hanya dua format pertandingan: tunggal (1 vs 1) dan ganda (2 vs 2).
+  // Kategori putra/putri/campuran tidak dipilih lagi di sini; pertandingan umum
+  // di luar turnamen tidak dibatasi gender.
+  const [format, setFormat] = useState<"single" | "double">(
+    initialCategory?.includes("doubles") ? "double" : "single"
+  );
   const [province, setProvince] = useState<string>("");
   const [cityName, setCityName] = useState<string>("");
   const [courtName, setCourtName] = useState<string>("");
@@ -70,8 +80,9 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
   const [teamACaptainUserId, setTeamACaptainUserId] = useState(isAdmin ? "" : currentUserId);
   const [team1Score, setTeam1Score] = useState("");
   const [team2Score, setTeam2Score] = useState("");
-  const [matchType, setMatchType] = useState<MatchType>("private");
-  const [singlesMode, setSinglesMode] = useState<SinglesMode>(inviteUserId ? "challenge" : "private");
+  // Mode bawaan: Open Match. Tantang hanya dipakai bila pemain datang dari
+  // tombol "Tantang" di profil pemain lain (`inviteUserId`).
+  const [createMode, setCreateMode] = useState<CreateMode>(inviteUserId ? "challenge" : "open");
   const [minRating, setMinRating] = useState("");
   const [maxRating, setMaxRating] = useState("");
   const [communityId, setCommunityId] = useState("");
@@ -87,8 +98,10 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
   const RACE_TO_SCORE = 6;
   const COURT_SWITCH_AT = 4;
 
-  const isDoubles = category.includes("doubles");
-  const isOpenMatch = isDoubles ? matchType === "open" : singlesMode === "open";
+  const isDoubles = format === "double";
+  const isOpenMatch = createMode === "open";
+  const isChallengeMatch = createMode === "challenge";
+  // Slot yang masih dapat dibuka: ganda menyisakan 3 slot setelah host, tunggal 1.
   const maxOpenSlots = isDoubles ? 3 : 1;
   const categoryName = MATCH_CATEGORY_LABELS[category].split(" (")[0];
   const requiredDoublesPlayers = [partnerUserId, opponentUserId, opponentPartnerUserId].filter(Boolean).length;
@@ -146,13 +159,23 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
   }, [cityName, cityOptions]);
 
   useEffect(() => {
+    // Tunggal tidak punya partner; slot partner hanya ada di format ganda.
     if (!isDoubles) {
       setPartnerUserId("");
       setOpponentPartnerUserId("");
-      setMatchType("private");
-      return;
     }
   }, [isDoubles]);
+
+  useEffect(() => {
+    // Open Match tidak membawa lawan manual: slot lawan diisi lewat permohonan
+    // pemain lain. Tantang selalu menunjuk lawan tertentu.
+    if (createMode === "open") {
+      setOpponentUserId("");
+      setOpponentPartnerUserId("");
+      return;
+    }
+    if (inviteUserId) setOpponentUserId(inviteUserId);
+  }, [createMode, inviteUserId]);
 
   useEffect(() => {
     setOpenSlots(isDoubles ? 3 : 1);
@@ -169,10 +192,24 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
 
   useEffect(() => {
     if (isAdmin) {
-      setMatchType("private");
-      setSinglesMode("private");
+      setCreateMode("challenge");
     }
   }, [isAdmin]);
+
+  // Kategori tersimpan diturunkan dari format yang dipilih. Kategori awal
+  // (mis. dari leaderboard liga) dipertahankan selama formatnya sama.
+  const handleFormatChange = (next: "single" | "double") => {
+    setFormat(next);
+    setCategory((current) =>
+      next === "double"
+        ? current.includes("doubles")
+          ? current
+          : "mens_doubles"
+        : current.includes("singles")
+        ? current
+        : "mens_singles"
+    );
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -273,7 +310,9 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
     };
   }, [currentUserId, isAdmin]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  // Tanggal minimum mengikuti zona waktu platform (WITA), bukan UTC, agar
+  // pemain tidak bisa memilih "hari ini" yang sebenarnya sudah lewat di WITA.
+  const today = todayInPlatformTimeZone();
 
   const teamACaptainOptions = useMemo(
     () =>
@@ -319,20 +358,6 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
       ),
     [opponentUserId, opponents, partnerUserId, teamACaptainUserId]
   );
-
-  const handleCategoryChange = (next: MatchCategory) => {
-    setCategory(next);
-    if (!next.includes("doubles")) {
-      setPartnerUserId("");
-      setOpponentPartnerUserId("");
-      setMatchType("private");
-      if (singlesMode === "open") {
-        setOpponentUserId("");
-      } else if (inviteUserId) {
-        setOpponentUserId(inviteUserId);
-      }
-    }
-  };
 
   const handleOpponentChange = (value: string) => {
     setOpponentUserId(value);
@@ -429,33 +454,30 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
         setError("Pertandingan tenis tidak boleh berakhir seri.");
         return;
       }
-    } else {
-      if (isDoubles && matchType === "private" && !partnerUserId) {
-        setError("Pilih partner untuk Team A.");
+    } else if (isChallengeMatch) {
+      // Tantang: seluruh pemain sudah ditentukan host. Ganda membutuhkan 3
+      // pemain lain (partner host, lawan, partner lawan); tunggal 1 lawan.
+      const needed = isDoubles
+        ? [
+            { value: partnerUserId, message: "Pilih partner untuk Team A." },
+            { value: opponentUserId, message: "Pilih pemain yang ingin Anda tantang." },
+            { value: opponentPartnerUserId, message: "Pilih partner lawan untuk Team B." },
+          ]
+        : [{ value: opponentUserId, message: "Pilih pemain yang ingin Anda tantang." }];
+      const missing = needed.find((slot) => !slot.value);
+      if (missing) {
+        setError(missing.message);
         return;
       }
-      if (isDoubles && matchType === "private" && !opponentUserId) {
-        setError("Pilih lawan utama untuk Team B.");
-        return;
-      }
-      if (isDoubles && matchType === "private" && !opponentPartnerUserId) {
-        setError("Pilih partner lawan untuk Team B.");
-        return;
-      }
-      if (isDoubles && matchType === "private" && new Set([partnerUserId, opponentUserId, opponentPartnerUserId]).size !== 3) {
-        setError("Setiap pemain hanya boleh mengisi satu posisi.");
-        return;
-      }
-      if (!isDoubles && singlesMode === "private" && !opponentUserId) {
-        setError("Pilih lawan untuk pertandingan tunggal (1 vs 1).");
-        return;
-      }
-      if (!isDoubles && singlesMode === "challenge" && !opponentUserId) {
-        setError("Pilih pemain yang ingin Anda tantang.");
-        return;
-      }
-      if (!isDoubles && singlesMode === "challenge" && opponentUserId === currentUserId) {
+      const chosen = isDoubles
+        ? [partnerUserId, opponentUserId, opponentPartnerUserId]
+        : [opponentUserId];
+      if (chosen.includes(currentUserId)) {
         setError("Anda tidak dapat menantang diri sendiri.");
+        return;
+      }
+      if (new Set(chosen).size !== chosen.length) {
+        setError("Setiap pemain hanya boleh mengisi satu posisi.");
         return;
       }
     }
@@ -514,31 +536,23 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
           courtSwitchAt: COURT_SWITCH_AT,
           partnerUserId: isAdmin
             ? undefined
-            : isDoubles && matchType === "private"
+            : isDoubles && isChallengeMatch
             ? partnerUserId
             : undefined,
           opponentUserId: isAdmin
             ? undefined
-            : isDoubles
-            ? matchType === "private"
-              ? opponentUserId
-              : undefined
-            : singlesMode === "open"
-            ? undefined
-            : opponentUserId,
+            : isChallengeMatch
+            ? opponentUserId
+            : undefined,
           opponentPartnerUserId: isAdmin
             ? undefined
-            : isDoubles && matchType === "private"
+            : isDoubles && isChallengeMatch
             ? opponentPartnerUserId
             : undefined,
-          matchType: isAdmin
-            ? "private"
-            : isDoubles
-            ? matchType
-            : singlesMode === "open"
-            ? "open"
-            : "private",
-          inviteOpponent: !isAdmin && !isDoubles && singlesMode === "challenge",
+          // Hanya dua mode: open match (slot diisi lewat permohonan) dan
+          // tantang (lawan ditunjuk, menunggu jawaban).
+          matchType: isChallengeMatch ? "private" : "open",
+          inviteOpponent: !isAdmin && isChallengeMatch,
           minRating: parsedMin ?? undefined,
           maxRating: parsedMax ?? undefined,
           communityId: isAdmin ? undefined : communityId || undefined,
@@ -587,37 +601,9 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
         }
       }
 
-      let invited = false;
-      if (inviteUserId && !isDoubles && singlesMode === "private" && opponentUserId !== inviteUserId) {
-        try {
-          const inviteRes = await fetch(`/api/matches/${json.matchId}/invite`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ inviteeId: inviteUserId }),
-          });
-          const inviteJson = (await inviteRes.json().catch(() => ({}))) as {
-            success?: boolean;
-            message?: string;
-          };
-          invited = Boolean(inviteRes.ok && inviteJson.success);
-          if (!invited) {
-            logError("create.invite", inviteJson.message ?? inviteRes.status, {
-              matchId: json.matchId,
-              inviteUserId,
-            });
-            setNotice(
-              inviteJson.message
-                ? `Pertandingan dibuat, tetapi ${inviteJson.message.charAt(0).toLowerCase()}${inviteJson.message.slice(1)}`
-                : "Pertandingan dibuat, tetapi undangan gagal dikirim."
-            );
-          }
-        } catch (inviteErr) {
-          logError("create.invite", inviteErr, { matchId: json.matchId, inviteUserId });
-          setNotice("Pertandingan dibuat, tetapi undangan gagal dikirim.");
-        }
-      }
-
-      router.push(`/matches/${json.matchId}${invited && inviteUserId ? "?invited=1" : ""}`);
+      // Tantangan sudah menyimpan lawan sebagai partisipan `invited` saat match
+      // dibuat, jadi tidak perlu undangan terpisah di sini.
+      router.push(`/matches/${json.matchId}`);
       // No router.refresh() here: calling refresh immediately after push can
       // cancel the navigation in Next 14, leaving the user on /matches/new.
     } catch (err) {
@@ -658,14 +644,12 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
               </div>
               <div>
                 <p className="font-bold">
-                  {!isDoubles && singlesMode === "challenge"
-                    ? "Tantangan siap dikirim"
-                    : "Undangan siap dikirim"}
+                  {isChallengeMatch ? "Tantangan siap dikirim" : "Undangan siap dikirim"}
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  {isDoubles
+                  {isDoubles && isChallengeMatch
                     ? `${inviteName || "Pemain ini"} sudah dipilih sebagai lawan utama Team B. Lengkapi partner Host dan partner lawan.`
-                    : !isDoubles && singlesMode === "challenge"
+                    : isChallengeMatch
                     ? `${inviteName || "Pemain ini"} akan menerima tantangan dan harus menerima atau menolaknya.`
                     : `${inviteName || "Pemain ini"} akan diundang setelah pertandingan dibuat.`}
                 </p>
@@ -723,64 +707,85 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
               <Label id="category-label">Kategori</Label>
               <span className="text-[11px] text-slate-400">Pilih format pertandingan</span>
             </div>
-            <div className="grid gap-2 sm:grid-cols-5" role="group" aria-labelledby="category-label">
-              {(Object.keys(MATCH_CATEGORY_LABELS) as MatchCategory[]).map((key) => (
+            <div className="grid gap-2 sm:grid-cols-2" role="group" aria-labelledby="category-label">
+              {([
+                { id: "single", label: "Tunggal", desc: "1 vs 1 · 2 pemain" },
+                { id: "double", label: "Ganda", desc: "2 vs 2 · 4 pemain" },
+              ] as { id: "single" | "double"; label: string; desc: string }[]).map((option) => (
                 <button
-                  key={key}
+                  key={option.id}
                   type="button"
-                  onClick={() => handleCategoryChange(key)}
+                  onClick={() => handleFormatChange(option.id)}
                   disabled={isSubmitting}
+                  aria-pressed={format === option.id}
                   className={`min-h-16 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-all ${
-                    category === key
+                    format === option.id
                       ? "border-matchpoin-navy bg-matchpoin-navy text-white shadow-sm"
                       : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
                   }`}
                 >
-                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide opacity-60">{key.includes("doubles") ? "Ganda" : "Tunggal"}</span>
-                  {MATCH_CATEGORY_LABELS[key].split(" (")[0]}
+                  <span className="block text-sm font-bold">{option.label}</span>
+                  <span
+                    className={`mt-0.5 block text-[10px] font-medium ${
+                      format === option.id ? "text-white/70" : "text-slate-400"
+                    }`}
+                  >
+                    {option.desc}
+                  </span>
                 </button>
               ))}
             </div>
             <p className="text-[11px] leading-relaxed text-slate-500">
-              {isDoubles ? "Format ganda membutuhkan 4 pemain: 2 pemain di Team A dan 2 pemain di Team B." : "Format tunggal membutuhkan 2 pemain."}
+              {isDoubles
+                ? "Format ganda membutuhkan 4 pemain: 2 pemain di Team A dan 2 pemain di Team B."
+                : "Format tunggal membutuhkan 2 pemain."}
             </p>
             {!isAdmin && (
               <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] leading-relaxed text-emerald-800">
                 Pertandingan umum di luar turnamen tidak dibatasi gender: pemain putra dan putri
-                boleh bertemu. Kategori hanya menentukan format, sedangkan susunan pemain diatur host.
+                boleh bertemu. Format hanya menentukan jumlah pemain, sedangkan susunan pemain
+                diatur host.
               </p>
             )}
           </div>
 
-          {!isDoubles && !isAdmin && (
+          {!isAdmin && (
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
               <div>
-                <p className="text-sm font-bold text-slate-900">Susunan pemain tunggal</p>
+                <p className="text-sm font-bold text-slate-900">Mode pertandingan</p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                  Pertandingan tunggal dimainkan 1 vs 1. Anda berada di sisi A, lawan di sisi B.
-                  Pilih <strong>Tantang</strong> untuk menantang satu pemain, atau{" "}
-                  <strong>Open Match</strong> agar pemain lain dapat bergabung.
+                  Berlaku untuk tunggal maupun ganda. Pilih <strong>Tantang</strong> untuk
+                  menunjuk lawan tertentu, atau <strong>Open Match</strong> agar pemain lain
+                  dapat mengajukan diri mengisi slot yang Anda buka.
                 </p>
               </div>
               <div className="space-y-3">
-                <Label className="text-xs font-semibold text-slate-700">Mode Lawan</Label>
-                <div className="grid gap-2 sm:grid-cols-3">
+                <Label className="text-xs font-semibold text-slate-700">Pilih Mode</Label>
+                <div className="grid gap-2 sm:grid-cols-2">
                   {([
-                    { id: "challenge", label: "Tantang", desc: "Menunggu lawan menerima" },
-                    { id: "open", label: "Open Match", desc: "Pemain lain bisa bergabung" },
-                    { id: "private", label: "Lawan Langsung", desc: "Lawan langsung terkonfirmasi" },
-                  ] as { id: SinglesMode; label: string; desc: string }[]).map((mode) => (
+                    {
+                      id: "challenge" as CreateMode,
+                      label: "Tantang",
+                      desc: isDoubles
+                        ? "Tentukan 3 pemain lain, lawan harus menerima"
+                        : "Tunjuk satu lawan, menunggu diterima",
+                    },
+                    {
+                      id: "open" as CreateMode,
+                      label: "Open Match",
+                      desc: isDoubles
+                        ? "Buka slot, pemain lain bergabung"
+                        : "Pemain lain bisa bergabung",
+                    },
+                  ]).map((mode) => (
                     <button
                       key={mode.id}
                       type="button"
-                      onClick={() => {
-                        setSinglesMode(mode.id);
-                        if (mode.id === "open") setOpponentUserId("");
-                        else if (inviteUserId) setOpponentUserId(inviteUserId);
-                      }}
+                      onClick={() => setCreateMode(mode.id)}
                       disabled={isSubmitting}
+                      aria-pressed={createMode === mode.id}
                       className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
-                        singlesMode === mode.id
+                        createMode === mode.id
                           ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
                           : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
                       }`}
@@ -792,306 +797,114 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 </div>
               </div>
 
-              {singlesMode !== "open" ? (
-                <div className="space-y-2">
-                  <Label htmlFor="singlesOpponent">
-                    {singlesMode === "challenge" ? "Pemain yang Ditantang" : "Lawan"}
-                  </Label>
-                  <select
-                    id="singlesOpponent"
-                    value={opponentUserId}
-                    onChange={(event) => handleOpponentChange(event.target.value)}
-                    disabled={isSubmitting || opponentsLoading}
-                    className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
-                  >
-                    <option value="">
-                      {opponentsLoading ? "Memuat pemain..." : "Pilih lawan"}
-                    </option>
-                    {opponentOptions.map((player) => (
-                      <option key={player.user_id} value={player.user_id}>
-                        {player.display_name}
-                      </option>
-                    ))}
-                  </select>
-                  {inviteName && inviteUserId && opponentUserId === inviteUserId ? (
-                    <p className="text-[11px] text-emerald-700">
-                      {inviteName} sudah dipilih sebagai lawan dari halaman profil.
-                    </p>
-                  ) : singlesMode === "challenge" ? (
-                    <p className="text-[11px] text-amber-700">
-                      Tantangan menunggu diterima. Jika jadwal lewat tanpa jawaban, statusnya
-                      menjadi <strong>Kedaluwarsa</strong> dan tidak memengaruhi MPR.
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-slate-500">
-                      Pilih pemain yang sudah memiliki profil publik di MATCHPOIN.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-                  <p className="font-semibold">Slot lawan terbuka</p>
-                  <p className="mt-1 leading-relaxed">
-                    Pertandingan tampil sebagai open match. Pemain lain dapat mengajukan diri
-                    mengambil slot lawan. Anda tidak dapat bergabung ke match sendiri.
-                  </p>
-                </div>
-              )}
-
-              {singlesMode === "open" && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="openSlots">Jumlah slot terbuka</Label>
-                    <Input
-                      id="openSlots"
-                      type="number"
-                      min={1}
-                      max={maxOpenSlots}
-                      value={openSlots}
-                      onChange={(event) => setOpenSlots(Number(event.target.value))}
-                      disabled={isSubmitting}
-                    />
-                    <p className="text-[11px] leading-relaxed text-slate-500">
-                      Slot lawan yang dibuka untuk pemain lain. Maksimal {maxOpenSlots} slot.
-                    </p>
-                  </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="minRating">MPR Minimal (opsional)</Label>
-                    <Input
-                      id="minRating"
-                      type="number"
-                      min={0}
-                      value={minRating}
-                      onChange={(event) => setMinRating(event.target.value)}
-                      placeholder="Contoh: 1000"
-                      disabled={isSubmitting}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="maxRating">MPR Maksimal (opsional)</Label>
-                    <Input
-                      id="maxRating"
-                      type="number"
-                      min={0}
-                      value={maxRating}
-                      onChange={(event) => setMaxRating(event.target.value)}
-                      placeholder="Contoh: 1400"
-                      disabled={isSubmitting}
-                    />
-                  </div>
-                  <p className="text-[11px] leading-relaxed text-slate-500 sm:col-span-2">
-                    Kosongkan untuk menerima semua level MPR. Server menolak permohonan pemain
-                    yang berada di luar rentang ini.
-                  </p>
-                </div>
-                </div>
-              )}
-
-            </div>
-          )}
-
-          {!isAdmin && communities.length > 0 && (
-            <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
-              <Label htmlFor="communityId">Komunitas (opsional)</Label>
-              <select
-                id="communityId"
-                value={communityId}
-                onChange={(event) => setCommunityId(event.target.value)}
-                disabled={isSubmitting}
-                className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
-              >
-                <option value="">Tanpa komunitas</option>
-                {communities.map((community) => (
-                  <option key={community.id} value={community.id}>
-                    {community.name}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[11px] leading-relaxed text-slate-500">
-                Hanya komunitas yang Anda ikuti atau kelola yang dapat dipilih. Server
-                memverifikasi keanggotaan Anda.
-              </p>
-            </div>
-          )}
-
-          {isDoubles && !isAdmin && (
-            <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p className="text-sm font-bold text-slate-900">Susunan pemain ganda</p>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                    Host selalu berada di Team A. Lawan utama selalu berada di Team B.
-                  </p>
-                </div>
-                <span className="inline-flex w-fit items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600">
-                  4 pemain · 2 vs 2
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                <Label htmlFor="matchType" className="text-xs font-semibold text-slate-700">Pilihan Lawan</Label>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {([
-                    { id: "private", label: "Pilih Lawan", desc: "Tentukan sendiri 4 pemain" },
-                    { id: "open", label: "Terbuka", desc: "Slot lawan terbuka untuk siapa pun" },
-                  ] as { id: MatchType; label: string; desc: string }[]).map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setMatchType(t.id)}
-                      disabled={isSubmitting}
-                      className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
-                        matchType === t.id
-                          ? `border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm`
-                          : `border-slate-200 bg-white text-slate-600 hover:border-slate-300`
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold">{t.label}</span>
-                        <span className="text-[10px] text-slate-400">{t.desc}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {matchType === "private" ? (
-              <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-stretch">
-                <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-matchpoin-navy text-xs font-bold text-white">A</span>
-                      <div>
-                        <p className="text-sm font-bold text-slate-900">Team A · Host Side</p>
-                        <p className="text-[11px] text-slate-500">Penyelenggara dan pasangannya</p>
-                      </div>
-                    </div>
-                    <span className="text-[11px] font-semibold text-emerald-700">{partnerUserId ? "2/2" : "1/2"}</span>
-                  </div>
-
-                  <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Host / Organizer</p>
-                    <p className="mt-1 truncate text-sm font-semibold text-slate-800">Anda</p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="partnerUserId" className="text-xs text-slate-600">Partner Host</Label>
-                    <select
-                      id="partnerUserId"
-                      value={partnerUserId}
-                      onChange={(event) => setPartnerUserId(event.target.value)}
-                      className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
-                      disabled={isSubmitting || partnersLoading}
-                      required={isDoubles}
-                    >
-                      <option value="">{partnersLoading ? "Memuat pemain..." : "Pilih partner Host"}</option>
-                      {partnerOptions.map((player) => (
-                        <option key={player.user_id} value={player.user_id}>{player.display_name}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {matchType === "private" && (
-                  <>
-                    <div className="hidden items-center justify-center lg:flex">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-xs font-extrabold text-slate-400 shadow-sm">VS</div>
-                    </div>
-
-                    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-matchpoin-tennis text-xs font-bold text-matchpoin-navy">B</span>
-                          <div>
-                            <p className="text-sm font-bold text-slate-900">Team B · Opponent Side</p>
-                            <p className="text-[11px] text-slate-500">Lawan dan pasangannya</p>
-                          </div>
-                        </div>
-                        <span className="text-[11px] font-semibold text-emerald-700">{(opponentUserId ? 1 : 0) + (opponentPartnerUserId ? 1 : 0)}/2</span>
-                      </div>
-
+              {isChallengeMatch ? (
+                <div className="space-y-3">
+                  {isDoubles ? (
+                    <div className="grid gap-3 sm:grid-cols-3">
                       <div className="space-y-2">
-                        <Label htmlFor="opponentUserId" className="text-xs text-slate-600">Opponent</Label>
+                        <Label htmlFor="partnerUserId" className="text-xs text-slate-600">
+                          Partner Host
+                        </Label>
                         <select
-                          id="opponentUserId"
+                          id="partnerUserId"
+                          value={partnerUserId}
+                          onChange={(event) => setPartnerUserId(event.target.value)}
+                          className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
+                          disabled={isSubmitting || partnersLoading}
+                        >
+                          <option value="">
+                            {partnersLoading ? "Memuat pemain..." : "Pilih partner Host"}
+                          </option>
+                          {partnerOptions.map((player) => (
+                            <option key={player.user_id} value={player.user_id}>
+                              {player.display_name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="doublesOpponent" className="text-xs text-slate-600">
+                          Pemain yang Ditantang
+                        </Label>
+                        <select
+                          id="doublesOpponent"
                           value={opponentUserId}
                           onChange={(event) => handleOpponentChange(event.target.value)}
                           className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
                           disabled={isSubmitting || opponentsLoading}
-                          required={isDoubles}
                         >
-                          <option value="">{opponentsLoading ? "Memuat pemain..." : "Pilih lawan utama"}</option>
+                          <option value="">
+                            {opponentsLoading ? "Memuat pemain..." : "Pilih lawan utama"}
+                          </option>
                           {opponentOptions.map((player) => (
-                            <option key={player.user_id} value={player.user_id}>{player.display_name}</option>
+                            <option key={player.user_id} value={player.user_id}>
+                              {player.display_name}
+                            </option>
                           ))}
                         </select>
                       </div>
-
                       <div className="space-y-2">
-                        <Label htmlFor="opponentPartnerUserId" className="text-xs text-slate-600">Partner Lawan</Label>
+                        <Label htmlFor="opponentPartnerUserId" className="text-xs text-slate-600">
+                          Partner Lawan
+                        </Label>
                         <select
                           id="opponentPartnerUserId"
                           value={opponentPartnerUserId}
                           onChange={(event) => setOpponentPartnerUserId(event.target.value)}
                           className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
                           disabled={isSubmitting || opponentsLoading}
-                          required={isDoubles}
                         >
-                          <option value="">{opponentsLoading ? "Memuat pemain..." : "Pilih partner lawan"}</option>
+                          <option value="">
+                            {opponentsLoading ? "Memuat pemain..." : "Pilih partner lawan"}
+                          </option>
                           {opponentPartnerOptions.map((player) => (
-                            <option key={player.user_id} value={player.user_id}>{player.display_name}</option>
+                            <option key={player.user_id} value={player.user_id}>
+                              {player.display_name}
+                            </option>
                           ))}
                         </select>
                       </div>
                     </div>
-                  </>
-                )}
-              </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <Label htmlFor="singlesOpponent">Pemain yang Ditantang</Label>
+                      <select
+                        id="singlesOpponent"
+                        value={opponentUserId}
+                        onChange={(event) => handleOpponentChange(event.target.value)}
+                        disabled={isSubmitting || opponentsLoading}
+                        className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
+                      >
+                        <option value="">
+                          {opponentsLoading ? "Memuat pemain..." : "Pilih lawan"}
+                        </option>
+                        {opponentOptions.map((player) => (
+                          <option key={player.user_id} value={player.user_id}>
+                            {player.display_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  {inviteName && inviteUserId && opponentUserId === inviteUserId && (
+                    <p className="text-[11px] text-emerald-700">
+                      {inviteName} sudah dipilih sebagai lawan dari halaman profil.
+                    </p>
+                  )}
+                  <p className="text-[11px] text-amber-700">
+                    Tantangan menunggu diterima. Jika jadwal lewat tanpa jawaban, statusnya
+                    menjadi <strong>Kedaluwarsa</strong> dan tidak memengaruhi MPR.
+                  </p>
+                </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="rounded-xl border border-slate-200 bg-white p-4">
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-bold text-slate-900">4 slot · 2 vs 2</p>
-                        <p className="text-[11px] text-slate-500">
-                          Slot 1 sudah Anda tempati. {openSlots} dari 3 slot lain dibuka untuk pemain lain.
-                        </p>
-                      </div>
-                      <span className="text-[11px] font-semibold text-matchpoin-navy">1/4 terisi</span>
-                    </div>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {[
-                        { slot: 1, team: "A", label: "Host / Organizer", value: "Anda", filled: true },
-                        { slot: 2, team: "A", label: "Partner Host", value: "Terbuka", filled: false },
-                        { slot: 3, team: "B", label: "Challenger", value: "Terbuka", filled: false },
-                        { slot: 4, team: "B", label: "Partner Challenger", value: "Terbuka", filled: false },
-                      ].map((s) => (
-                        <div
-                          key={s.slot}
-                          className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 ${
-                            s.filled ? "border-emerald-200 bg-emerald-50/70" : "border-dashed border-slate-300 bg-slate-50"
-                          }`}
-                        >
-                          <span
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
-                              s.filled ? "bg-matchpoin-navy text-white" : "bg-white text-slate-400 ring-1 ring-slate-200"
-                            }`}
-                          >
-                            {s.slot}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-slate-800">
-                              {s.value}
-                              <span className="ml-1 font-normal text-slate-400">· Team {s.team}</span>
-                            </p>
-                            <p className="truncate text-[10px] text-slate-500">{s.label}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                    <p className="font-semibold">Slot lawan terbuka</p>
+                    <p className="mt-1 leading-relaxed">
+                      Pertandingan tampil sebagai open match. Pemain lain dapat mengajukan diri
+                      mengambil slot yang Anda buka. Anda tidak dapat bergabung ke match sendiri.
+                    </p>
                   </div>
-
                   <div className="space-y-2">
                     <Label htmlFor="openSlots">Jumlah slot terbuka</Label>
                     <Input
@@ -1107,7 +920,6 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                       Slot yang dibuka untuk pemain lain. Maksimal {maxOpenSlots} slot.
                     </p>
                   </div>
-
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="minRating">MPR Minimal (opsional)</Label>
@@ -1140,36 +952,30 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                   </div>
                 </div>
               )}
+            </div>
+          )}
 
-              <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-[11px] text-slate-500">
-                {matchType === "private" ? (
-                  <>
-                    <span className={`inline-flex items-center gap-1 ${partnerUserId ? "text-emerald-700" : "text-slate-400"}`}>
-                      <Check className="h-3 w-3" /> Partner Host
-                    </span>
-                    <span className="text-slate-300">·</span>
-                    <span className={`inline-flex items-center gap-1 ${opponentUserId ? "text-emerald-700" : "text-slate-400"}`}>
-                      <Check className="h-3 w-3" /> Lawan utama
-                    </span>
-                    <span className="text-slate-300">·</span>
-                    <span className={`inline-flex items-center gap-1 ${opponentPartnerUserId ? "text-emerald-700" : "text-slate-400"}`}>
-                      <Check className="h-3 w-3" /> Partner lawan
-                    </span>
-                    <span className="ml-auto">Pemain yang sudah dipilih tidak muncul di dropdown lain.</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="inline-flex items-center gap-1 text-emerald-700">
-                      <Check className="h-3 w-3" /> Host
-                    </span>
-                    <span className="text-slate-300">·</span>
-                    <span className="inline-flex items-center gap-1 text-slate-400">
-                      <Check className="h-3 w-3" /> 3 slot terbuka
-                    </span>
-                    <span className="ml-auto">Pemain lain dapat bergabung lewat halaman pertandingan.</span>
-                  </>
-                )}
-              </div>
+          {!isAdmin && communities.length > 0 && (
+            <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
+              <Label htmlFor="communityId">Komunitas (opsional)</Label>
+              <select
+                id="communityId"
+                value={communityId}
+                onChange={(event) => setCommunityId(event.target.value)}
+                disabled={isSubmitting}
+                className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis"
+              >
+                <option value="">Tanpa komunitas</option>
+                {communities.map((community) => (
+                  <option key={community.id} value={community.id}>
+                    {community.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                Hanya komunitas yang Anda ikuti atau kelola yang dapat dipilih. Server
+                memverifikasi keanggotaan Anda.
+              </p>
             </div>
           )}
 
@@ -1546,15 +1352,13 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                 ? adminFilledSlots < (isDoubles ? 4 : 2)
                   ? `Lengkapi ${(isDoubles ? 4 : 2) - adminFilledSlots} slot pemain lagi.`
                   : "Skor opsional: isi untuk langsung menyimpan hasil dan memperbarui rating."
-                : isDoubles && matchType === "private" && requiredDoublesPlayers < 3
-                  ? `Lengkapi ${3 - requiredDoublesPlayers} pemain lagi untuk membuat match ganda dengan lawan pilihan.`
-                  : isDoubles && matchType === "open"
-                    ? `Match ganda terbuka: ${openSlots} slot akan dibuka untuk pemain lain.`
-                    : !isDoubles && singlesMode === "open"
-                      ? `Match tunggal terbuka: ${openSlots} slot lawan menunggu pemain lain bergabung.`
-                      : !isDoubles && !opponentUserId
-                        ? "Pilih lawan untuk membuat pertandingan tunggal 1 vs 1."
-                        : "Semua data utama sudah siap. Periksa kembali sebelum menyimpan."}
+                : isChallengeMatch && isDoubles && requiredDoublesPlayers < 3
+                  ? `Lengkapi ${3 - requiredDoublesPlayers} pemain lagi untuk mengirim tantangan ganda.`
+                  : isChallengeMatch && !opponentUserId
+                    ? "Pilih pemain yang ingin Anda tantang."
+                    : isOpenMatch
+                      ? `Match ${isDoubles ? "ganda" : "tunggal"} terbuka: ${openSlots} slot menunggu pemain lain bergabung.`
+                      : "Semua data utama sudah siap. Periksa kembali sebelum menyimpan."}
             </p>
             <div className="flex justify-end">
               <Button
@@ -1575,10 +1379,10 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                     ? adminFilledSlots < (isDoubles ? 4 : 2) ||
                       (team1Score !== "") !== (team2Score !== "") ||
                       (team1Score !== "" && Number(team1Score) === Number(team2Score))
-                    : (!isDoubles && singlesMode === "private" && !opponentUserId) ||
-                      (isDoubles &&
-                        matchType === "private" &&
-                        (!partnerUserId || !opponentUserId || !opponentPartnerUserId)))
+                    : isChallengeMatch &&
+                      (isDoubles
+                        ? !partnerUserId || !opponentUserId || !opponentPartnerUserId
+                        : !opponentUserId))
                 }
                 className="w-full text-matchpoin-navy font-bold gap-2 sm:w-auto"
               >
@@ -1594,11 +1398,13 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                       ? team1Score !== "" && team2Score !== ""
                         ? "Buat & Simpan Skor"
                         : "Buat Pertandingan"
-                      : isDoubles
-                        ? "Buat Match Ganda"
-                        : singlesMode === "open"
-                          ? "Buat Pertandingan Terbuka"
-                          : "Buat Pertandingan"}
+                      : isOpenMatch
+                        ? isDoubles
+                          ? "Buat Match Ganda Terbuka"
+                          : "Buat Pertandingan Terbuka"
+                        : isDoubles
+                          ? "Kirim Tantangan Ganda"
+                          : "Kirim Tantangan"}
                   </>
                 )}
               </Button>
