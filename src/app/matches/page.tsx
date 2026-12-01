@@ -257,7 +257,7 @@ export default async function MatchesPage({
                       <span className="min-w-0">
                         <span className="capitalize">{formatIndonesianDate(match.matchDate, { weekday: "short", day: "numeric", month: "short" })}</span>
                         <span className="mx-1.5 text-slate-300">•</span>
-                        <span className="whitespace-nowrap">{formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} WIB</span>
+                        <span className="whitespace-nowrap">{formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} WITA</span>
                       </span>
                     </div>
                     <div className="flex items-start gap-2">

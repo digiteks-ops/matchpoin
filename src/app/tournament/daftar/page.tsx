@@ -303,7 +303,7 @@ export default function LeaguePage() {
 
   useEffect(() => {
     if (!league?.end_date) return;
-    const endDate = new Date(`${league.end_date}T23:59:59+07:00`);
+    const endDate = new Date(`${league.end_date}T23:59:59+08:00`);
     const tick = () => {
       const diff = endDate.getTime() - Date.now();
       if (diff <= 0) {

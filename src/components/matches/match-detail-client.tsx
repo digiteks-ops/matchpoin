@@ -541,7 +541,7 @@ export function MatchDetailClient({
                 <Clock className="w-4 h-4 text-slate-400" />
                 <span>
                   {formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} –{" "}
-                  {formatIndonesianTime(`1970-01-01T${endTime}+08:00`)} WIB
+                  {formatIndonesianTime(`1970-01-01T${endTime}+08:00`)} WITA
                 </span>
               </div>
               <div className="flex items-start gap-2 sm:col-span-2">

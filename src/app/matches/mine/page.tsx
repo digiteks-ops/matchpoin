@@ -218,7 +218,7 @@ export default async function MyMatchesPage() {
                         year: "numeric",
                       })}
                       <Clock className="ml-1 h-3.5 w-3.5 text-slate-400" />
-                      {formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} WIB
+                      {formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} WITA
                     </p>
                     <p className="flex items-center gap-1.5">
                       <MapPin className="h-3.5 w-3.5 text-slate-400" />

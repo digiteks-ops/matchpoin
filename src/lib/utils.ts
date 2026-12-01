@@ -6,12 +6,23 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
+ * Zona waktu platform: WITA (Waktu Indonesia Tengah) / GMT+8.
+ * Satu sumber kebenaran untuk semua tampilan dan perhitungan jam.
+ * WIB (Asia/Jakarta, GMT+7) TIDAK dipakai di aplikasi ini.
+ */
+export const PLATFORM_TIME_ZONE = "Asia/Makassar";
+/** Offset ISO untuk WITA/GMT+8, dipakai saat menggabungkan tanggal + jam lokal. */
+export const PLATFORM_UTC_OFFSET = "+08:00";
+/** Label singkat zona waktu platform untuk UI. */
+export const PLATFORM_TIME_ZONE_LABEL = "WITA";
+
+/**
  * Today's calendar date (YYYY-MM-DD) in the platform timezone (Asia/Makassar).
  * Server and client agree because the timezone is explicit.
  */
 export function todayInPlatformTimeZone(): string {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Makassar",
+    timeZone: PLATFORM_TIME_ZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -24,7 +35,7 @@ export function todayInPlatformTimeZone(): string {
  */
 export function toPlatformIsoString(date: string, time: string): string | null {
   const normalized = time.length === 5 ? `${time}:00` : time;
-  const parsed = new Date(`${date}T${normalized}+08:00`);
+  const parsed = new Date(`${date}T${normalized}${PLATFORM_UTC_OFFSET}`);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
@@ -87,8 +98,8 @@ export function formatIndonesianDate(
   );
 
   const resolved: Intl.DateTimeFormatOptions = hasComponents
-    ? { timeZone: "Asia/Makassar", ...options }
-    : { timeZone: "Asia/Makassar", dateStyle: "medium", ...options };
+    ? { timeZone: PLATFORM_TIME_ZONE, ...options }
+    : { timeZone: PLATFORM_TIME_ZONE, dateStyle: "medium", ...options };
 
   return new Intl.DateTimeFormat("id-ID", resolved).format(d);
 }
@@ -102,7 +113,7 @@ export function formatIndonesianTime(
 ): string {
   const d = typeof date === "string" ? new Date(date) : date;
   return new Intl.DateTimeFormat("id-ID", {
-    timeZone: "Asia/Makassar",
+    timeZone: PLATFORM_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
