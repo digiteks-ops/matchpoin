@@ -30,12 +30,34 @@ export function isCommunityLogoObjectKey(key, communityId) {
   return /^[a-zA-Z0-9._-]+$/.test(filename) && filename.length > 0;
 }
 
+/**
+ * Membersihkan URL project Supabase sebelum dipakai menyusun URL Storage.
+ *
+ * Nilai environment kadang tersimpan dengan garis miring atau backslash di
+ * akhir (`https://project.supabase.co\`). Library Supabase mem-parse URL
+ * sehingga karakter itu hilang sendiri, tetapi URL yang kita susun manual
+ * akan rusak (`https://project.supabase.co\/storage/...`) dan gambar gagal
+ * dimuat oleh optimizer Next.js. Karena itu normalisasi di satu tempat ini.
+ */
+export function normalizeSupabaseBaseUrl(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().replace(/[\\/]+$/, "");
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return `${parsed.origin}${parsed.pathname.replace(/[\\/]+$/, "")}`;
+  } catch {
+    return null;
+  }
+}
+
 export function communityLogoUrl(baseUrl, key, version) {
   if (!baseUrl || !key) return null;
   if (typeof key !== "string") return null;
   if (!key.startsWith("communities/") || key.includes("..")) return null;
 
-  const base = baseUrl.trim().replace(/\/+$/, "");
+  const base = normalizeSupabaseBaseUrl(baseUrl);
   if (!base) return null;
 
   const cacheVersion =

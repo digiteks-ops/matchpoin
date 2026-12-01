@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import Image from "next/image";
 import { Users } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -38,7 +41,8 @@ interface CommunityLogoProps {
 
 /**
  * One reusable community logo with size variants and a default fallback.
- * When `src` is empty it renders the MATCHPOIN community emblem instead.
+ * When `src` is empty — or the stored file cannot be loaded — it renders the
+ * MATCHPOIN community emblem instead of a broken image.
  */
 export function CommunityLogo({
   src,
@@ -50,15 +54,25 @@ export function CommunityLogo({
   const label = name?.trim() || "Komunitas";
   const sizeClass = SIZE_CLASSES[size];
   const pixels = SIZE_PIXELS[size];
+  // Menyimpan src yang gagal dimuat (bukan boolean) supaya logo baru tetap
+  // dicoba tampil ketika host mengganti gambar tanpa me-remount komponen.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const imageSrc = src?.trim() ? src.trim() : null;
+  const showImage = Boolean(imageSrc) && failedSrc !== imageSrc;
+  // Pratinjau unggahan memakai blob:/data: yang tidak bisa dilewatkan optimizer
+  // Next.js, jadi tampilkan apa adanya.
+  const isPreviewSrc = imageSrc ? /^(blob|data):/i.test(imageSrc) : false;
 
-  if (src) {
+  if (imageSrc && showImage) {
     return (
       <Image
-        src={src}
+        src={imageSrc}
         alt={`Logo ${label}`}
         width={pixels}
         height={pixels}
         loading={priority ? "eager" : "lazy"}
+        unoptimized={isPreviewSrc}
+        onError={() => setFailedSrc(imageSrc)}
         className={cn("shrink-0 rounded-xl border border-slate-200 object-cover", sizeClass, className)}
       />
     );

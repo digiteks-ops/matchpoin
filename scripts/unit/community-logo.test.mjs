@@ -9,6 +9,7 @@ import {
   communityLogoStoragePath,
   communityLogoUrl,
   isCommunityLogoObjectKey,
+  normalizeSupabaseBaseUrl,
 } from "../../src/lib/community/logo-core.mjs";
 import { buildCommunityRankings } from "../../src/lib/community/community-ranking-core.mjs";
 import { readImageDimensions } from "../../src/lib/storage/image-dimensions.mjs";
@@ -65,6 +66,29 @@ test("logo URLs are public and cache-busted by logo_updated_at", () => {
   );
   assert.equal(communityLogoUrl(null, "communities/c1/logo.webp", "1"), null);
   assert.equal(communityLogoUrl("https://example.supabase.co", null, "1"), null);
+});
+
+test("logo URLs survive a project URL with a trailing backslash", () => {
+  // Regresi: env NEXT_PUBLIC_SUPABASE_URL yang tersimpan dengan "\" di akhir
+  // pernah menghasilkan URL "https://project.supabase.co\/storage/..." yang
+  // ditolak optimizer Next.js (logo komunitas tampil rusak).
+  const expected =
+    "https://example.supabase.co/storage/v1/object/public/community-logos/communities/c1/logo.webp?v=1";
+  assert.equal(
+    communityLogoUrl("https://example.supabase.co\\/", "communities/c1/logo.webp", null),
+    expected
+  );
+  assert.equal(
+    communityLogoUrl("https://example.supabase.co\\\\", "communities/c1/logo.webp", null),
+    expected
+  );
+  assert.equal(
+    communityLogoUrl("  https://example.supabase.co/  ", "communities/c1/logo.webp", null),
+    expected
+  );
+  assert.equal(normalizeSupabaseBaseUrl("https://example.supabase.co\\"), "https://example.supabase.co");
+  assert.equal(normalizeSupabaseBaseUrl("ftp://example.supabase.co"), null);
+  assert.equal(normalizeSupabaseBaseUrl("   "), null);
 });
 
 test("server dimension parser reads PNG and WebP headers", () => {
@@ -126,6 +150,10 @@ test("the reusable logo component has sizes, fallback, alt text and lazy loading
   assert.match(component, /alt=\{`Logo \$\{label\}`\}/);
   assert.match(component, /loading=\{priority \? "eager" : "lazy"\}/);
   assert.match(component, /Logo default/);
+  // Logo yang gagal dimuat jatuh ke emblem default, bukan ikon gambar rusak.
+  assert.match(component, /onError=\{\(\) => setFailedSrc\(imageSrc\)\}/);
+  assert.match(component, /unoptimized=\{isPreviewSrc\}/);
+  assert.match(component, /\^\(blob\|data\):/);
 });
 
 test("logo uploader compresses before upload and supports replace/remove", async () => {

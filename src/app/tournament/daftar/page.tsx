@@ -585,8 +585,8 @@ export default function LeaguePage() {
             <p className="text-slate-600 text-xs sm:text-sm max-w-xl leading-relaxed">
               Daftar per kategori (Single Man, Double Man, Double Woman), lihat peserta
               &amp; klasemen. Pendaftaran: 1–31 Desember 2026 (WITA). Turnamen adalah main event
-              dari pertandingan kualifikasi yang dicatat Host Komunitas; 8 besar Beginner &amp;
-              8 besar Intermediate setiap kategori lolos ke Main Event.
+              dari pertandingan kualifikasi yang dicatat Host Komunitas; khusus 8 Top Rank
+              setiap kategori lolos ke Main Event.
             </p>
             <Badge variant={regPeriodOpen ? "outline" : "secondary"} className={regPeriodOpen ? "border-emerald-200 text-emerald-700 bg-emerald-50 w-fit" : "w-fit"}>
               Status Pendaftaran: {regPeriodOpen ? "OPEN" : regClosed ? "CLOSED" : `Dibuka ${formatLeagueDate(REG_OPEN)}`}
@@ -713,8 +713,8 @@ export default function LeaguePage() {
                         <p className="mt-0.5">
                           Tidak ada pilihan level saat mendaftar. Setelah terdaftar, hasil
                           pertandingan yang dicatat Host Komunitas pada kategori ini masuk ke
-                          klasemen kualifikasi. 8 besar Beginner &amp; 8 besar Intermediate
-                          setiap kategori lolos ke Main Event.
+                          klasemen kualifikasi. Top 8 Rank Beginner &amp; Intermediate lolos ke
+                          Main Event.
                         </p>
                       </div>
 

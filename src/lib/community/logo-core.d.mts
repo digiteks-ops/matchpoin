@@ -17,4 +17,7 @@ export function communityLogoUrl(
   key: string | null | undefined,
   version?: string | null
 ): string | null;
+export function normalizeSupabaseBaseUrl(
+  value: string | null | undefined
+): string | null;
 export function isCommunityId(value: string | null | undefined): boolean;

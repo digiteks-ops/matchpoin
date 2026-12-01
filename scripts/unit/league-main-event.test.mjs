@@ -29,8 +29,13 @@ test("the league rules text is the corrected one", () => {
   assert.match(tournamentsPage, /ROAD to Main Event/);
   assert.match(tournamentsPage, /Turnamen Tennis Komunitas/);
   assert.match(tournamentsPage, /Season 1 - Makassar/);
-  assert.match(tournamentsPage, /besar Beginner/);
-  assert.match(tournamentsPage, /besar Intermediate/);
+  assert.ok(tournamentsPage.includes("Khusus {LEAGUE_MAIN_EVENT_SLOTS} Top Rank Setiap Kategori"));
+  assert.ok(
+    tournamentsPage.includes("Top {LEAGUE_MAIN_EVENT_SLOTS} Rank Beginner &amp; Intermediate")
+  );
+  // Salinan lama "8 besar Beginner & 8 besar Intermediate" sudah tidak dipakai.
+  assert.doesNotMatch(tournamentsPage, /besar Beginner/);
+  assert.doesNotMatch(tournamentsPage, /besar Intermediate/);
   assert.match(tournamentsPage, /Ketentuan Turnamen Tennis Season 1/);
   // Tidak ada lagi syarat 17 pertandingan atau batas kuota.
   assert.doesNotMatch(tournamentsPage, /17 pertandingan/);

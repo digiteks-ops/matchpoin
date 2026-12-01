@@ -14,6 +14,13 @@ Base tag: `pre-refactor`
 | 6 — Vercel | PARTIAL | Production deploy requires merge/Production Branch switch + env vars (`SUPABASE_SERVICE_ROLE_KEY`, Supabase URL/anon key, `NEXT_PUBLIC_SITE_URL`) |
 | 7 — Final report | NOT STARTED | After production deploy verification |
 
+## Phase 5D — Copy kualifikasi /tournament & logo komunitas rusak (2026-12-01)
+
+- **Copy Main Event**: teks "8 besar Beginner & 8 besar Intermediate setiap kategori" di `/tournament` diganti menjadi **"Khusus 8 Top Rank Setiap Kategori"** (badge hero, langkah Road to Main Event, dan daftar ketentuan). Deskripsi tiap kategori (Single Man, Double Man, Double Woman) menjadi **"Top 8 Rank Beginner & Intermediate lolos ke Main Event."** Copy yang sama diselaraskan di `/tournament/daftar`.
+- **Logo komunitas rusak/tidak tampil**: akar masalahnya `NEXT_PUBLIC_SUPABASE_URL` yang tersimpan dengan `\` di akhir, sehingga `communityLogoUrl` menghasilkan `https://<project>.supabase.co\/storage/...`. Library Supabase mem-parse URL (backslash hilang sendiri), tetapi URL yang disusun manual ditolak optimizer Next.js (`INVALID_IMAGE_OPTIMIZE_REQUEST`) — contoh kasus logo IKA17. `normalizeSupabaseBaseUrl` di `src/lib/community/logo-core.mjs` kini memangkas spasi, `/`, dan `\` di akhir serta memvalidasi protokol sebelum URL dibuat.
+- **Fallback aman**: `CommunityLogo` sekarang komponen klien yang menyimpan `src` gagal muat (`failedSrc`) dan menampilkan emblem default, bukan ikon gambar rusak; pratinjau unggahan `blob:`/`data:` dirender `unoptimized` agar tetap tampil.
+- **Verifikasi**: `npm run test:unit` 407/407 lulus (termasuk regresi URL ber-backslash), `npx tsc --noEmit` dan `npm run lint` bersih, serta `/tournament`, `/tournament/daftar`, dan `/communities` dicek langsung di dev server.
+
 ## Phase 5C — Kategori MPR disederhanakan & rating awal registrasi baru (2026-12-01)
 
 - **Lima kategori**: Novice 0–1.999, Beginner 2.000–2.999, Intermediate 3.000–3.499, Upper Intermediate 3.500–3.999, Advanced 4.000–4.999. Kategori **Low Intermediate dihapus**; Advanced menjadi kategori teratas dan mencakup 4.000–4.999. Satu sumber tetap `MPR_CATEGORIES` di `src/lib/rating/mpr-core.mjs`.

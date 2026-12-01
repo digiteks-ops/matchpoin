@@ -46,7 +46,7 @@ const ROADMAP = [
   {
     icon: Crown,
     title: "Lolos ke Main Event",
-    body: `${LEAGUE_MAIN_EVENT_SLOTS} besar Beginner & ${LEAGUE_MAIN_EVENT_SLOTS} besar Intermediate setiap kategori berhak tampil di Main Event.`,
+    body: `Khusus ${LEAGUE_MAIN_EVENT_SLOTS} Top Rank setiap kategori berhak tampil di Main Event.`,
   },
 ];
 
@@ -76,8 +76,7 @@ export default function TournamentsPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-2 rounded-xl bg-matchpoin-tennis/90 px-3 py-2 text-xs font-bold text-matchpoin-navy">
                   <Crown className="h-4 w-4" />
-                  {LEAGUE_MAIN_EVENT_SLOTS} besar Beginner & {LEAGUE_MAIN_EVENT_SLOTS} besar
-                  Intermediate setiap kategori
+                  Khusus {LEAGUE_MAIN_EVENT_SLOTS} Top Rank Setiap Kategori
                 </span>
                 <Link href="/communities">
                   <Button
@@ -175,8 +174,8 @@ export default function TournamentsPage() {
                   {category.eligibilityLabel}
                 </p>
                 <div className="mt-3 rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600">
-                  {LEAGUE_MAIN_EVENT_SLOTS} besar Beginner & {LEAGUE_MAIN_EVENT_SLOTS} besar
-                  Intermediate lolos ke Main Event.
+                  Top {LEAGUE_MAIN_EVENT_SLOTS} Rank Beginner &amp; Intermediate lolos ke Main
+                  Event.
                 </div>
               </div>
             ))}
@@ -221,8 +220,7 @@ export default function TournamentsPage() {
             </li>
             <li>
               <strong className="text-slate-800">
-                Lolos ke Main Event: {LEAGUE_MAIN_EVENT_SLOTS} besar Beginner &{" "}
-                {LEAGUE_MAIN_EVENT_SLOTS} besar Intermediate setiap kategori.
+                Lolos ke Main Event: Khusus {LEAGUE_MAIN_EVENT_SLOTS} Top Rank Setiap Kategori.
               </strong>{" "}
               Peringkat ditentukan oleh MatchPoin Rating (MPR) tertinggi.
             </li>
