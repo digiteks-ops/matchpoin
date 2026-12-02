@@ -65,7 +65,7 @@ export function MobileTabBar() {
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "relative flex h-full min-w-0 flex-col items-center justify-center gap-0.5 px-1 transition-colors",
-                  isActive ? "text-ball" : "text-slate-400 hover:text-white"
+                  isActive ? "text-win" : "text-slate-500 hover:text-ink"
                 )}
               >
                 <Icon className="h-[22px] w-[22px]" strokeWidth={isActive ? 2.4 : 1.9} />
@@ -76,7 +76,7 @@ export function MobileTabBar() {
                   aria-hidden="true"
                   className={cn(
                     "absolute inset-x-3 bottom-0 h-0.5 rounded-full",
-                    isActive ? "bg-ball" : "bg-transparent"
+                    isActive ? "bg-win" : "bg-transparent"
                   )}
                 />
               </Link>

@@ -50,18 +50,18 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        // MATCHPOIN Night Session Arena palette. Existing matchpoin-* tokens stay.
-        court: "#060D1A",
-        paper: "#0D172A",
+        // MATCHPOIN Social Clubhouse palette. Existing matchpoin-* tokens stay.
+        court: "#F6F7F4",
+        paper: "#FFFFFF",
         ink: {
-          DEFAULT: "#F8FAFC",
-          2: "#38BDF8",
+          DEFAULT: "#0F172A",
+          2: "#0E7C4A",
         },
-        ball: "#B8FF00",
-        line: "rgba(255, 255, 255, 0.10)",
-        win: "#10B981",
-        warn: "#F59E0B",
-        danger: "#F43F5E",
+        ball: "#A6FF00",
+        line: "#E2E8F0",
+        win: "#0E7C4A",
+        warn: "#B45309",
+        danger: "#B42318",
         // MATCHPOIN Brand Palette
         matchpoin: {
           navy: {

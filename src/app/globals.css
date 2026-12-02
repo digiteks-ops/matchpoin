@@ -4,35 +4,35 @@
 
 @layer base {
   :root {
-    --background: 219 62% 6%; /* #060D1A Midnight Navy */
-    --foreground: 210 40% 98%; /* #F8FAFC Crisp Ink */
+    --background: 75 18% 96%; /* #F6F7F4 Soft Sand Court */
+    --foreground: 222 47% 11%; /* #0F172A Slate Ink */
 
-    --card: 219 53% 11%; /* #0D172A Surface Slate */
-    --card-foreground: 210 40% 98%;
+    --card: 0 0% 100%; /* #FFFFFF Pure White */
+    --card-foreground: 222 47% 11%;
 
-    --popover: 219 53% 11%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
 
-    --primary: 77 100% 50%; /* #B8FF00 Volt Tennis */
-    --primary-foreground: 219 62% 6%;
+    --primary: 153 80% 27%; /* #0E7C4A Emerald Court */
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 219 51% 15%; /* #13213B */
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 147 45% 94%; /* #E8F5EE Emerald Soft */
+    --secondary-foreground: 153 80% 27%;
 
-    --muted: 219 45% 15%;
-    --muted-foreground: 215 20% 65%; /* #94A3B8 */
+    --muted: 75 14% 92%;
+    --muted-foreground: 215 16% 47%; /* #64748B Slate */
 
-    --accent: 77 100% 50%; /* #B8FF00 Volt Tennis */
-    --accent-foreground: 219 62% 6%;
+    --accent: 81 100% 50%; /* #A6FF00 Electric Lime */
+    --accent-foreground: 218 72% 15%;
 
-    --destructive: 350 89% 60%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
 
-    --border: 217 33% 20%;
-    --input: 217 33% 20%;
-    --ring: 77 100% 50%; /* Volt Tennis focus ring */
+    --border: 214 32% 91%; /* #E2E8F0 */
+    --input: 214 32% 91%;
+    --ring: 153 80% 27%; /* Emerald focus ring */
 
-    --radius: 0.875rem; /* 14px Bento cards */
+    --radius: 1rem; /* 16px Clubhouse cards */
 
     /* Jarak aman konten dari chrome bawah. Dipakai FAB dan panel chat. */
     --bottom-chrome: 68px; /* tab bar 56px + gap 12px */
@@ -79,8 +79,6 @@
   }
   body {
     @apply bg-court text-ink antialiased;
-    background-image: radial-gradient(circle at top right, #112447 0%, #060D1A 55%);
-    background-attachment: fixed;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 }
@@ -94,7 +92,7 @@
 
   /* Label kecil ala papan skor: condensed, uppercase, renggang. */
   .eyebrow {
-    @apply font-display text-xs font-semibold uppercase tracking-[0.14em] text-slate-400;
+    @apply font-display text-xs font-semibold uppercase tracking-[0.14em] text-slate-500;
   }
 
   /* Angka adalah bintangnya: condensed + tabular agar selalu lurus. */
@@ -102,9 +100,9 @@
     @apply font-display font-semibold tabular-nums tracking-tight;
   }
 
-  /* Bento tile Night Session Arena */
-  .arena-tile {
-    @apply rounded-2xl border border-line bg-paper/85 backdrop-blur-md;
+  /* Social Clubhouse card */
+  .clubhouse-card {
+    @apply rounded-2xl border border-line bg-paper;
   }
 }
 

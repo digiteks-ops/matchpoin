@@ -28,7 +28,7 @@ const NotificationBell = dynamic(
   () => import("@/components/notifications/notification-bell").then((mod) => mod.NotificationBell),
   {
     ssr: false,
-    loading: () => <div className="h-9 w-9 animate-pulse rounded-full bg-white/10" />,
+    loading: () => <div className="h-9 w-9 animate-pulse rounded-full bg-slate-100" />,
   }
 );
 
@@ -137,13 +137,13 @@ export function Navbar() {
   const registerHref = "/register";
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-line bg-court/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+    <header className="sticky top-0 z-50 w-full border-b border-line bg-paper/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="page-shell flex h-14 items-center justify-between gap-3 md:h-16">
         <div className="flex min-w-0 items-center gap-6">
           <Logo className="shrink-0" />
 
           <nav
-            className="hidden items-center gap-1 rounded-xl border border-line bg-paper/90 p-1 md:flex"
+            className="hidden items-center gap-1 md:flex"
             aria-label="Navigasi utama"
           >
             {NAV_LINKS.map((link) => {
@@ -153,10 +153,10 @@ export function Navbar() {
                   key={link.href}
                   href={link.href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                  className={`relative rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
                     active
-                      ? "bg-[#13213B] font-bold text-ball"
-                      : "text-slate-300 hover:bg-white/5 hover:text-white"
+                      ? "bg-[#E8F5EE] font-bold text-[#0E7C4A]"
+                      : "text-slate-600 hover:bg-court hover:text-ink"
                   }`}
                 >
                   {link.label}
@@ -168,7 +168,7 @@ export function Navbar() {
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {loading ? (
-            <div className="h-9 w-24 animate-pulse rounded-full bg-white/10" />
+            <div className="h-9 w-24 animate-pulse rounded-full bg-slate-100" />
           ) : user ? (
             <>
               <NotificationBell />
@@ -180,25 +180,25 @@ export function Navbar() {
                   aria-haspopup="menu"
                   aria-expanded={userDropdown}
                   aria-label="Menu akun"
-                  className="flex h-9 items-center gap-1.5 rounded-full pl-0.5 pr-1 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ball focus-visible:ring-offset-2"
+                  className="flex h-9 items-center gap-1.5 rounded-full pl-0.5 pr-1 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-win focus-visible:ring-offset-2"
                 >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ball text-[#060D1A]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0B1F44] text-[#A6FF00]">
                     <UserIcon className="h-4 w-4" />
                   </span>
-                  <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 md:block" />
+                  <ChevronDown className="hidden h-3.5 w-3.5 text-slate-500 md:block" />
                 </button>
 
                 {userDropdown && (
                   <div
                     role="menu"
-                    className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-xl border border-line bg-paper py-1 shadow-xl shadow-black/40"
+                    className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-2xl border border-line bg-paper py-1 shadow-lg shadow-slate-900/10"
                   >
                     {isAdmin ? (
                       <Link
                         role="menuitem"
                         href="/admin"
                         onClick={() => setUserDropdown(false)}
-                        className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10"
+                        className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-court"
                       >
                         <Settings className="h-4 w-4" />
                         Dasbor Admin
@@ -208,7 +208,7 @@ export function Navbar() {
                         role="menuitem"
                         href={dashboardHref}
                         onClick={() => setUserDropdown(false)}
-                        className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10"
+                        className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-court"
                       >
                         <LayoutDashboard className="h-4 w-4" />
                         Dasbor
@@ -218,7 +218,7 @@ export function Navbar() {
                       role="menuitem"
                       href={profileHref}
                       onClick={() => setUserDropdown(false)}
-                      className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10"
+                      className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-court"
                     >
                       <UserIcon className="h-4 w-4" />
                       Profil
@@ -227,7 +227,7 @@ export function Navbar() {
                       role="menuitem"
                       type="button"
                       onClick={handleLogout}
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-danger hover:bg-rose-500/15"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-danger hover:bg-red-50"
                     >
                       <LogOut className="h-4 w-4" />
                       Keluar
@@ -237,15 +237,15 @@ export function Navbar() {
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-1 sm:gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Link
                 href={loginHref}
-                className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+                className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-court hover:text-ink"
               >
                 Masuk
               </Link>
               <Link href={registerHref}>
-                <Button variant="tennis" size="sm" className="px-3">
+                <Button variant="tennis" size="sm" className="rounded-full px-4">
                   Daftar Gratis
                 </Button>
               </Link>

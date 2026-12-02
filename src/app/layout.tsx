@@ -83,7 +83,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#060D1A",
+  themeColor: "#0E7C4A",
 };
 
 export default function RootLayout({
@@ -92,8 +92,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`dark ${fontSans.variable} ${fontDisplay.variable}`}>
-      <body className="font-sans min-h-screen flex flex-col bg-court text-ink antialiased selection:bg-ball selection:text-[#060D1A]">
+    <html lang="id" className={`${fontSans.variable} ${fontDisplay.variable}`}>
+      <body className="font-sans min-h-screen flex flex-col bg-court text-ink antialiased selection:bg-ball selection:text-ink">
         {/*
           Ditulis inline dan sedini mungkin: `beforeinstallprompt` hanya dipicu
           sekali oleh browser dan bisa datang sebelum komponen tombol selesai
