@@ -83,7 +83,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto max-w-3xl space-y-6 px-4 sm:px-6">
+      <div className="page-shell space-y-6 px-4 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-3xl font-extrabold font-heading text-slate-900">Notifikasi</h1>

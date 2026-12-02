@@ -133,6 +133,22 @@ test("rating sama dipecah oleh kemenangan, pemain tanpa rating paling bawah", ()
   );
 });
 
+test("nama tampilan dipakai sebelum full_name", () => {
+  const league = buildCommunityLeague({
+    members: [
+      {
+        user_id: "u1",
+        full_name: "Nama Lengkap Lama",
+        display_name: "Nama Panggilan",
+        rating: 3000,
+      },
+    ],
+    matches: [],
+  });
+
+  assert.equal(league.rows[0].name, "Nama Panggilan");
+});
+
 test("tanpa anggota dan pertandingan menghasilkan liga kosong", () => {
   const league = buildCommunityLeague({ members: [], matches: [] });
   assert.equal(league.totalMatches, 0);

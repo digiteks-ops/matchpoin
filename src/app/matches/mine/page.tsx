@@ -1,11 +1,14 @@
 import Link from "next/link";
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getMyMatches, type OpenMatchDetail } from "@/lib/services/match-service";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ArrowLeft, Calendar, Clock, MapPin, Plus, Trophy } from "lucide-react";
+import { CommunityLogo } from "@/components/community/community-logo";
+import { PlayerName } from "@/components/players/player-name";
+import { ArrowLeft, Calendar, Clock, MapPin, Plus, Trophy, Users } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { matchStatusLabel } from "@/lib/matches/constants";
 import { matchStartInstant } from "@/lib/matches/challenge-core.mjs";
@@ -119,7 +122,7 @@ export default async function MyMatchesPage() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto max-w-5xl space-y-6 px-4 sm:px-6">
+      <div className="page-shell space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-1.5">
             <Link
@@ -231,6 +234,47 @@ export default async function MyMatchesPage() {
                       Buka detail untuk menerima atau menolak tantangan.
                     </p>
                   )}
+
+                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-[11px]">
+                    <span className="flex shrink-0 items-center gap-1.5 text-slate-500">
+                      <Users className="h-3.5 w-3.5 text-slate-400" />
+                      <strong className="text-slate-800">{match.currentPlayers}</strong>/
+                      {match.maxPlayers} pemain
+                    </span>
+                    <span className="flex min-w-0 items-center justify-end gap-1.5 text-right text-slate-600">
+                      {match.communityLogoUrl ? (
+                        <CommunityLogo
+                          src={match.communityLogoUrl}
+                          name={match.communityName ?? match.organizerName}
+                          size="xs"
+                          className="h-5 w-5 rounded-full"
+                        />
+                      ) : match.organizerAvatarUrl ? (
+                        <Image
+                          src={match.organizerAvatarUrl}
+                          alt={match.organizerName}
+                          width={20}
+                          height={20}
+                          className="h-5 w-5 shrink-0 rounded-full object-cover"
+                        />
+                      ) : (
+                        <CommunityLogo
+                          name={match.organizerName}
+                          size="xs"
+                          className="h-5 w-5 rounded-full"
+                        />
+                      )}
+                      <span className="truncate">
+                        <span className="text-slate-400">Host:</span>{" "}
+                        <strong className="text-slate-800">
+                          <PlayerName
+                            name={match.organizerName}
+                            rating={match.organizerRating}
+                          />
+                        </strong>
+                      </span>
+                    </span>
+                  </div>
                 </Link>
               ))}
             </div>

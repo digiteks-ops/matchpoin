@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  assignPlayerInRound,
   computePlayCounts,
   flattenRounds,
   generateRounds,
@@ -146,6 +147,78 @@ test("swapPlayerInRound exchanges two active players without duplicates", () => 
   assert.ok(swapped.matches[0].teamA.includes(second));
   assert.ok(swapped.matches[0].teamB.includes(first));
   assert.equal(new Set(roundSlots(swapped)).size, 4);
+});
+
+test("single-round swap keeps later rounds (and saved matches) untouched", () => {
+  const players = makePlayers(4);
+  const rounds = generateRounds({ players, mode: "doubles", count: 2 });
+  assert.equal(rounds.length, 2);
+
+  const target = rounds[0];
+  const fromId = target.matches[0].teamA[0];
+  const toId = target.matches[0].teamB[0];
+  const swapped = swapPlayerInRound(target, fromId, toId);
+  const nextRounds = rounds.map((round) => (round.index === 0 ? swapped : round));
+
+  // Ronde setelahnya tidak berubah sehingga match yang sudah tersimpan aman.
+  assert.deepEqual(nextRounds[1], rounds[1]);
+  assert.ok(swapPlayerInRound(target, fromId, toId).matches[0].teamA.includes(toId));
+});
+
+test("pemain pengganti dari ronde lain bisa masuk tanpa duplikat dalam satu ronde", () => {
+  const players = makePlayers(6);
+  const rounds = generateRounds({ players, mode: "doubles", count: 2 });
+  const fromId = rounds[0].matches[0].teamA[0];
+  const round0Slots = new Set(roundSlots(rounds[0]));
+  const toId = roundSlots(rounds[1]).find((id) => !round0Slots.has(id));
+
+  assert.ok(toId, "butuh pemain dari ronde lain sebagai pengganti");
+  const swapped = swapPlayerInRound(rounds[0], fromId, toId);
+  const slots = roundSlots(swapped);
+
+  assert.ok(slots.includes(toId));
+  assert.ok(!slots.includes(fromId));
+  assert.equal(new Set(slots).size, roundSlots(rounds[0]).length);
+});
+
+test("substitusi ke match tersimpan tidak mengubah roster match tersimpan", () => {
+  const players = makePlayers(8);
+  const [round] = generateRounds({ players, mode: "doubles", count: 1 });
+  const [savedMatch, editedMatch] = round.matches;
+  const fromId = editedMatch.teamA[0];
+  const toId = savedMatch.teamA[0];
+  const savedBefore = JSON.stringify(savedMatch);
+
+  const next = assignPlayerInRound(
+    round,
+    editedMatch.id,
+    fromId,
+    toId,
+    new Set([savedMatch.id])
+  );
+
+  const editedAfter = next.matches.find((match) => match.id === editedMatch.id);
+  const savedAfter = next.matches.find((match) => match.id === savedMatch.id);
+  assert.ok(editedAfter.teamA.includes(toId));
+  assert.ok(!editedAfter.teamA.includes(fromId));
+  // Match tersimpan tetap persis sama walaupun pemainnya juga dipakai di match lain.
+  assert.equal(JSON.stringify(savedAfter), savedBefore);
+});
+
+test("menukar dua pemain dalam match yang sama tidak menggandakan nama", () => {
+  const players = makePlayers(8);
+  const [round] = generateRounds({ players, mode: "doubles", count: 1 });
+  const [match] = round.matches;
+  const fromId = match.teamA[0];
+  const toId = match.teamB[0];
+
+  const next = assignPlayerInRound(round, match.id, fromId, toId);
+  const edited = next.matches.find((item) => item.id === match.id);
+  const slots = [...edited.teamA, ...edited.teamB];
+
+  assert.equal(new Set(slots).size, 4);
+  assert.ok(edited.teamA.includes(toId));
+  assert.ok(edited.teamB.includes(fromId));
 });
 
 test("schedule counts total matches and trims the final round", () => {

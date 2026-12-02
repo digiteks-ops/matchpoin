@@ -1,0 +1,49 @@
+{
+  "name": "MATCHPOIN — Tennis Matchmaking & Rating",
+  "short_name": "MATCHPOIN",
+  "description": "Pantau rating MPR, temukan lawan tenis seimbang, dan jadwalkan pertandingan di Makassar.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B1F44",
+  "theme_color": "#0B1F44",
+  "lang": "id",
+  "dir": "ltr",
+  "categories": ["sports", "health", "social"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Pertandingan",
+      "short_name": "Pertandingan",
+      "url": "/matches",
+      "description": "Lihat dan buat pertandingan terbuka"
+    },
+    {
+      "name": "Peringkat MPR",
+      "short_name": "Peringkat",
+      "url": "/leaderboard",
+      "description": "Papan peringkat pemain"
+    }
+  ]
+}

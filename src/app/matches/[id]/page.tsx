@@ -8,6 +8,15 @@ import {
   hydrateMatchResultPhotos,
 } from "@/lib/services/rating-service";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
+import {
+  listHostCommunities,
+  resolveMatchShareReferralCode,
+} from "@/lib/supabase/community-service";
+import {
+  isReferralCode,
+  normalizeReferralCode,
+} from "@/lib/referral/referral-core.mjs";
+import { logError } from "@/lib/errors";
 import { getPlayerWhatsappNumber } from "@/lib/notifications/whatsapp-service";
 import {
   buildJoinRequestMessage,
@@ -28,8 +37,10 @@ export const dynamic = "force-dynamic";
 
 export default async function MatchDetailPage({
   params,
+  searchParams,
 }: {
   params: { id: string };
+  searchParams?: { created?: string; ref?: string };
 }) {
   const supabase = createClient();
   const {
@@ -120,12 +131,45 @@ export default async function MatchDetailPage({
   const ratingChanges =
     result?.status === "confirmed" ? await getMatchRatingChanges(params.id) : [];
 
+  // Penyelenggara dapat memasang komunitas setelah pertandingan dibuat.
+  let hostCommunities: Array<{ id: string; name: string }> = [];
+  if (user && match.organizerId === user.id) {
+    try {
+      hostCommunities = (await listHostCommunities(user.id)).map((community) => ({
+        id: community.id,
+        name: community.name,
+      }));
+    } catch (error) {
+      logError("match.detail.communities", error, { matchId: match.id, userId: user.id });
+    }
+  }
+
+  // Tautan berbagi pertandingan sekaligus membawa referral host. Kode dari
+  // komunitas laga/host diutamakan; bila tidak ada, pertahankan kode yang
+  // sudah terbawa di URL agar atribusi tidak hilang saat tautan diteruskan.
+  let shareReferralCode: string | null = null;
+  try {
+    shareReferralCode = await resolveMatchShareReferralCode({
+      communityId: match.communityId,
+      organizerId: match.organizerId,
+    });
+  } catch (error) {
+    logError("match.detail.referral", error, { matchId: match.id });
+  }
+  if (!shareReferralCode) {
+    const incoming = normalizeReferralCode(searchParams?.ref);
+    if (isReferralCode(incoming)) shareReferralCode = incoming;
+  }
+
   return (
     <MatchDetailClient
       match={match}
       result={resultForViewer}
       viewer={viewer}
       ratingChanges={ratingChanges}
+      justCreated={searchParams?.created === "1"}
+      hostCommunities={hostCommunities}
+      shareReferralCode={shareReferralCode}
     />
   );
 }

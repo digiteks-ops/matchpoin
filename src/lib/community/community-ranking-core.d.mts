@@ -13,7 +13,7 @@ export interface CommunityMemberInput {
 export interface CommunityPlayerInput {
   user_id: string;
   current_rating?: number | string | null;
-  wins?: number | null;
+  valid_match_count?: number | string | null;
 }
 
 export interface CommunityRanking {
@@ -22,7 +22,7 @@ export interface CommunityRanking {
   city: string | null;
   logoUrl: string | null;
   memberCount: number;
-  totalWins: number;
+  totalValidMatches: number;
 }
 
 export function buildCommunityRankings(

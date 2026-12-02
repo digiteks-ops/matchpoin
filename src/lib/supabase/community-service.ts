@@ -56,7 +56,9 @@ export interface CommunityMember {
   role: string;
   status: string;
   joined_at: string;
+  /** Nama tampilan kanonis (player_profiles.display_name ?? users.full_name). */
   full_name: string | null;
+  display_name: string | null;
   email: string | null;
   avatar_url: string | null;
   rating: number | null;
@@ -177,6 +179,96 @@ async function ownedCommunity(hostId: string, communityId: string) {
   return supabase;
 }
 
+interface MemberIdentity {
+  name: string | null;
+  email: string | null;
+  avatarUrl: string | null;
+}
+
+/**
+ * Nama tampilan untuk sekumpulan anggota komunitas.
+ *
+ * View `public_players` adalah satu-satunya sumber data pemain yang boleh
+ * dibaca pengunjung anonim dan sudah menggabungkan `player_profiles.display_name`
+ * dengan `users.full_name`. Query langsung ke `users` mengembalikan nol baris
+ * untuk anon di produksi, yang membuat semua nama jatuh ke "Pemain". Profil
+ * privat (tidak ada di view) dilengkapi lewat service role bila tersedia.
+ */
+async function loadMemberIdentities(
+  userIds: string[],
+  options: { includeEmail?: boolean } = {}
+): Promise<Map<string, MemberIdentity>> {
+  const identities = new Map<string, MemberIdentity>();
+  const unique = Array.from(new Set(userIds.filter(Boolean)));
+  if (unique.length === 0) return identities;
+
+  const supabase = createClient();
+  const { data: publicRows } = await supabase
+    .from("public_players")
+    .select("user_id, display_name, full_name, avatar_url")
+    .in("user_id", unique);
+
+  for (const row of (publicRows ?? []) as Array<{
+    user_id: string;
+    display_name: string | null;
+    full_name: string | null;
+    avatar_url: string | null;
+  }>) {
+    identities.set(row.user_id, {
+      name: row.display_name || row.full_name || null,
+      email: null,
+      avatarUrl: row.avatar_url ?? null,
+    });
+  }
+
+  const missing = unique.filter((id) => !identities.has(id));
+  if (missing.length === 0 && !options.includeEmail) return identities;
+
+  const client = createAdminClient() ?? supabase;
+  const idsToLoad = missing.length > 0 ? missing : unique;
+  const [{ data: users }, { data: profiles }] = await Promise.all([
+    client
+      .from("users")
+      .select("id, full_name, avatar_url, email")
+      .in("id", idsToLoad),
+    client
+      .from("player_profiles")
+      .select("user_id, display_name")
+      .in("user_id", idsToLoad),
+  ]);
+
+  const profileName = new Map(
+    ((profiles ?? []) as { user_id: string; display_name: string | null }[]).map((row) => [
+      row.user_id,
+      row.display_name,
+    ])
+  );
+  const userById = new Map(
+    ((users ?? []) as Array<{
+      id: string;
+      full_name: string | null;
+      avatar_url: string | null;
+      email?: string | null;
+    }>).map((row) => [row.id, row])
+  );
+
+  for (const id of idsToLoad) {
+    const user = userById.get(id);
+    const existing = identities.get(id);
+    identities.set(id, {
+      name:
+        existing?.name ||
+        profileName.get(id) ||
+        user?.full_name ||
+        null,
+      email: user?.email ?? existing?.email ?? null,
+      avatarUrl: existing?.avatarUrl ?? user?.avatar_url ?? null,
+    });
+  }
+
+  return identities;
+}
+
 async function playerDisplayName(userId: string): Promise<string> {
   const admin = createAdminClient();
   if (!admin) return "Seorang pemain";
@@ -191,41 +283,25 @@ async function playerDisplayName(userId: string): Promise<string> {
 }
 
 async function hydratePendingMembers(
-  rows: { id: string; user_id: string; requested_at: string }[],
-  supabase: ReturnType<typeof createClient>
+  rows: { id: string; user_id: string; requested_at: string }[]
 ): Promise<CommunityJoinRequest[]> {
   if (rows.length === 0) return [];
 
   const userIds = rows.map((row) => row.user_id);
-  const [ratings, admin] = await Promise.all([
+  const [ratings, identities] = await Promise.all([
     getPlayerRatings(userIds),
-    createAdminClient(),
+    loadMemberIdentities(userIds, { includeEmail: true }),
   ]);
 
-  const userQuery = admin ?? supabase;
-  const { data: users } = await userQuery
-    .from("users")
-    .select("id, full_name, email, avatar_url")
-    .in("id", userIds);
-
-  const byId = new Map(
-    ((users ?? []) as {
-      id: string;
-      full_name: string | null;
-      email: string | null;
-      avatar_url: string | null;
-    }[]).map((user) => [user.id, user])
-  );
-
   return rows.map((row) => {
-    const user = byId.get(row.user_id);
+    const identity = identities.get(row.user_id);
     return {
       id: row.id,
       user_id: row.user_id,
       requested_at: row.requested_at,
-      full_name: user?.full_name ?? null,
-      email: user?.email ?? null,
-      avatar_url: user?.avatar_url ?? null,
+      full_name: identity?.name ?? null,
+      email: identity?.email ?? null,
+      avatar_url: identity?.avatarUrl ?? null,
       rating: ratings.get(row.user_id) ?? null,
     };
   });
@@ -315,14 +391,10 @@ export async function getCommunity(
   if (!data) return null;
 
   const community = data as CommunityRecord;
-  const [adminResult, countResult] = await Promise.all([
+  const [identities, countResult] = await Promise.all([
     community.admin_id
-      ? supabase
-          .from("users")
-          .select("full_name, email")
-          .eq("id", community.admin_id)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
+      ? loadMemberIdentities([community.admin_id])
+      : Promise.resolve(new Map<string, MemberIdentity>()),
     supabase
       .from("community_members")
       .select("id", { count: "exact", head: true })
@@ -332,8 +404,9 @@ export async function getCommunity(
 
   return {
     ...community,
-    admin_name:
-      adminResult.data?.full_name || adminResult.data?.email || null,
+    admin_name: community.admin_id
+      ? identities.get(community.admin_id)?.name ?? null
+      : null,
     member_count: countResult.count ?? 0,
     logo_url: resolveCommunityLogoUrl(community),
   };
@@ -363,32 +436,20 @@ export async function listCommunityMembers(
   }[];
   if (rows.length === 0) return [];
 
-  const { data: users } = await supabase
-    .from("users")
-    .select("id, full_name, email, avatar_url")
-    .in(
-      "id",
-      rows.map((row) => row.user_id)
-    );
-
-  const ratings = await getPlayerRatings(rows.map((row) => row.user_id));
-
-  const byId = new Map(
-    ((users ?? []) as {
-      id: string;
-      full_name: string | null;
-      email: string | null;
-      avatar_url: string | null;
-    }[]).map((user) => [user.id, user])
-  );
+  const userIds = rows.map((row) => row.user_id);
+  const [ratings, identities] = await Promise.all([
+    getPlayerRatings(userIds),
+    loadMemberIdentities(userIds, { includeEmail: true }),
+  ]);
 
   return rows.map((row) => {
-    const user = byId.get(row.user_id);
+    const identity = identities.get(row.user_id);
     return {
       ...row,
-      full_name: user?.full_name ?? null,
-      email: user?.email ?? null,
-      avatar_url: user?.avatar_url ?? null,
+      full_name: identity?.name ?? null,
+      display_name: identity?.name ?? null,
+      email: identity?.email ?? null,
+      avatar_url: identity?.avatarUrl ?? null,
       rating: ratings.get(row.user_id) ?? null,
     };
   });
@@ -423,6 +484,42 @@ export async function getCommunityLeague(
     members: memberRows,
     matches: (matchResult.data ?? []) as Array<Record<string, unknown>>,
   });
+}
+
+/**
+ * Kode referral yang dipakai saat membagikan tautan pertandingan.
+ *
+ * Utamakan komunitas yang benar-benar terpasang pada pertandingan, lalu
+ * komunitas milik penyelenggara. Dengan begitu pemain baru yang mendaftar dari
+ * tautan laga tetap tercatat sebagai referral host/komunitas yang tepat.
+ */
+export async function resolveMatchShareReferralCode(input: {
+  communityId?: string | null;
+  organizerId?: string | null;
+}): Promise<string | null> {
+  const supabase = createClient();
+
+  if (input.communityId && isCommunityId(input.communityId)) {
+    const { data } = await supabase
+      .from("communities")
+      .select("referral_code")
+      .eq("id", input.communityId)
+      .maybeSingle();
+    if (typeof data?.referral_code === "string" && data.referral_code) {
+      return data.referral_code;
+    }
+  }
+
+  if (!input.organizerId) return null;
+
+  const { data } = await supabase
+    .from("communities")
+    .select("referral_code")
+    .eq("admin_id", input.organizerId)
+    .order("created_at", { ascending: true })
+    .limit(1);
+  const code = Array.isArray(data) ? data[0]?.referral_code : null;
+  return typeof code === "string" && code ? code : null;
 }
 
 /**
@@ -980,7 +1077,7 @@ export async function listPendingJoinRequests(
     requested_at: string;
   }[];
 
-  return hydratePendingMembers(rows, supabase);
+  return hydratePendingMembers(rows);
 }
 
 export async function listPendingInvites(
@@ -1006,7 +1103,7 @@ export async function listPendingInvites(
     requested_at: string;
   }[];
 
-  return hydratePendingMembers(rows, supabase);
+  return hydratePendingMembers(rows);
 }
 
 export async function countPendingJoinRequests(

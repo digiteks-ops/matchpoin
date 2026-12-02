@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/errors";
 import {
   RATING_JUMP_ALERT,
+  SAME_PAIR_MAX_MATCHES,
   SAME_PAIR_WINDOW_DAYS,
 } from "@/lib/matches/challenge-core.mjs";
 
@@ -226,7 +227,9 @@ async function loadRepeatedPairs(): Promise<SuspiciousPair[]> {
     pairs.set(key, entry);
   }
 
-  const flagged = Array.from(pairs.entries()).filter(([, value]) => value.matchIds.length >= 3);
+  const flagged = Array.from(pairs.entries()).filter(
+    ([, value]) => value.matchIds.length >= SAME_PAIR_MAX_MATCHES
+  );
   if (flagged.length === 0) return [];
 
   const names = await loadNames(flagged.flatMap(([, value]) => value.userIds));

@@ -12,6 +12,7 @@ import { CalibrationBadge, CalibrationNote } from "@/components/players/calibrat
 import { WhatsappOptOutToggle } from "@/components/profile/whatsapp-opt-out-toggle";
 import { createClient } from "@/lib/supabase/client";
 import { resolveCommunityLogoUrl } from "@/lib/community/logo";
+import { normalizeAvatarUrl } from "@/lib/profile/avatar-core.mjs";
 import { calculateProfileCompletion } from "@/lib/services/player-service";
 import type { PlayerStats } from "@/lib/services/match-history-service";
 import {
@@ -190,6 +191,7 @@ export default function ProfilePage() {
   }
 
   const completion = calculateProfileCompletion(user, profile);
+  const avatarSrc = normalizeAvatarUrl(user?.avatar_url);
   const currentRating = Number(rating?.current_rating ?? MPR_STARTING_RATING);
   const validMatches = Number(rating?.valid_match_count ?? 0);
 
@@ -199,15 +201,15 @@ export default function ProfilePage() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8">
-      <div className="container mx-auto px-4 sm:px-6 max-w-4xl space-y-6">
+      <div className="page-shell space-y-6">
         {/* Profile Card Header */}
         <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <div className="relative">
-              {user?.avatar_url ? (
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="relative shrink-0">
+              {avatarSrc ? (
                 <Image
-                  src={user.avatar_url}
-                  alt={user.full_name || "Foto Profil"}
+                  src={avatarSrc}
+                  alt={user?.full_name || "Foto Profil"}
                   width={80}
                   height={80}
                   className="rounded-full object-cover border-4 border-slate-100 shadow-sm"
@@ -219,9 +221,9 @@ export default function ProfilePage() {
               )}
             </div>
 
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-extrabold font-heading text-slate-900">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="break-words text-2xl font-extrabold font-heading text-slate-900">
                   {user?.full_name || profile?.display_name || "Pemain MATCHPOIN"}
                 </h1>
                 {profile?.is_verified_player && (
@@ -281,7 +283,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Grid Information */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Rating & Match Records */}
           <div className="space-y-6">
             <Card className="border-slate-200">
@@ -409,7 +411,7 @@ export default function ProfilePage() {
           </div>
 
           {/* Playing Style & Attributes */}
-          <div className="md:col-span-2 space-y-6">
+          <div className="space-y-6 lg:col-span-2">
             <Card className="border-slate-200">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base font-bold text-slate-800">
@@ -493,122 +495,122 @@ export default function ProfilePage() {
                 </div>
               </CardContent>
             </Card>
+
+            {/* Match Statistics & Recent History */}
+            <Card className="border-slate-200">
+              <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle className="text-base font-bold text-slate-800">Statistik & Riwayat</CardTitle>
+                  <CardDescription className="text-xs">
+                    5 pertandingan terakhir beserta perubahan rating MPR.
+                  </CardDescription>
+                </div>
+                <Link href="/profile/history" className="w-full shrink-0 sm:w-auto">
+                  <Button variant="outline" size="sm" className="w-full text-xs sm:w-auto">
+                    Lihat Pertandingan
+                  </Button>
+                </Link>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-center">
+                    <p className="text-[10px] uppercase font-semibold text-slate-400">Total</p>
+                    <p className="text-xl font-extrabold font-heading text-slate-800">{stats?.totalMatches ?? 0}</p>
+                  </div>
+                  <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100 text-center">
+                    <p className="text-[10px] uppercase font-semibold text-emerald-600">Menang</p>
+                    <p className="text-xl font-extrabold font-heading text-emerald-700">{stats?.wins ?? 0}</p>
+                  </div>
+                  <div className="p-3 bg-rose-50 rounded-xl border border-rose-100 text-center">
+                    <p className="text-[10px] uppercase font-semibold text-rose-600">Kalah</p>
+                    <p className="text-xl font-extrabold font-heading text-rose-700">{stats?.losses ?? 0}</p>
+                  </div>
+                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-center">
+                    <p className="text-[10px] uppercase font-semibold text-slate-400">Win Rate</p>
+                    <p className="text-xl font-extrabold font-heading text-matchpoin-navy">{stats?.winPercentage ?? 0}%</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 border border-slate-100 rounded-xl">
+                    <p className="text-slate-400 uppercase text-[10px] font-semibold">Tunggal</p>
+                    <p className="font-bold text-slate-800 mt-0.5">
+                      {stats?.singlesWins ?? 0}M · {stats?.singlesLosses ?? 0}K
+                    </p>
+                  </div>
+                  <div className="p-3 border border-slate-100 rounded-xl">
+                    <p className="text-slate-400 uppercase text-[10px] font-semibold">Ganda</p>
+                    <p className="font-bold text-slate-800 mt-0.5">
+                      {stats?.doublesWins ?? 0}M · {stats?.doublesLosses ?? 0}K
+                    </p>
+                  </div>
+                </div>
+
+                {stats && stats.recentMatches.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    {stats.recentMatches.slice(0, 5).map((entry) => (
+                      <Link
+                        key={`${entry.id}-${entry.matchDate}`}
+                        href={`/matches/${entry.id}`}
+                        className="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 hover:bg-slate-50 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-800 truncate">{entry.title}</p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-[10px] text-slate-400">{entry.categoryLabel}</p>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          {entry.scoreA !== null && entry.scoreB !== null ? (
+                            <p className="font-bold text-slate-800">{entry.scoreA}–{entry.scoreB}</p>
+                          ) : (
+                            <p className="text-slate-400">-</p>
+                          )}
+                          {entry.ratingChange !== null && (
+                            <p
+                              className={`text-[10px] font-bold ${
+                                entry.ratingChange > 0
+                                  ? "text-emerald-600"
+                                  : entry.ratingChange < 0
+                                  ? "text-rose-600"
+                                  : "text-slate-500"
+                              }`}
+                              title={
+                                entry.ratingBefore !== null && entry.ratingAfter !== null
+                                  ? `${Math.round(entry.ratingBefore)} → ${Math.round(entry.ratingAfter)}`
+                                  : undefined
+                              }
+                            >
+                              MPR {entry.ratingChange > 0 ? "+" : ""}
+                              {Math.round(entry.ratingChange)}
+                            </p>
+                          )}
+                          <p
+                            className={`text-[10px] font-semibold ${
+                              entry.result === "win"
+                                ? "text-emerald-600"
+                                : entry.result === "loss"
+                                ? "text-rose-600"
+                                : "text-slate-400"
+                            }`}
+                          >
+                            {entry.result === "win"
+                              ? "Menang"
+                              : entry.result === "loss"
+                              ? "Kalah"
+                              : entry.resultStatus === "pending"
+                              ? "Pending"
+                              : "—"}
+                          </p>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </div>
         </div>
-
-        {/* Match Statistics & Recent History */}
-        <Card className="border-slate-200">
-          <CardHeader className="pb-3 flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-bold text-slate-800">Statistik & Riwayat</CardTitle>
-              <CardDescription className="text-xs">
-                5 pertandingan terakhir beserta perubahan rating MPR.
-              </CardDescription>
-            </div>
-            <Link href="/profile/history">
-              <Button variant="outline" size="sm" className="text-xs">
-                Lihat Pertandingan
-              </Button>
-            </Link>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-center">
-                <p className="text-[10px] uppercase font-semibold text-slate-400">Total</p>
-                <p className="text-xl font-extrabold font-heading text-slate-800">{stats?.totalMatches ?? 0}</p>
-              </div>
-              <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100 text-center">
-                <p className="text-[10px] uppercase font-semibold text-emerald-600">Menang</p>
-                <p className="text-xl font-extrabold font-heading text-emerald-700">{stats?.wins ?? 0}</p>
-              </div>
-              <div className="p-3 bg-rose-50 rounded-xl border border-rose-100 text-center">
-                <p className="text-[10px] uppercase font-semibold text-rose-600">Kalah</p>
-                <p className="text-xl font-extrabold font-heading text-rose-700">{stats?.losses ?? 0}</p>
-              </div>
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-center">
-                <p className="text-[10px] uppercase font-semibold text-slate-400">Win Rate</p>
-                <p className="text-xl font-extrabold font-heading text-matchpoin-navy">{stats?.winPercentage ?? 0}%</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 border border-slate-100 rounded-xl">
-                <p className="text-slate-400 uppercase text-[10px] font-semibold">Tunggal</p>
-                <p className="font-bold text-slate-800 mt-0.5">
-                  {stats?.singlesWins ?? 0}M · {stats?.singlesLosses ?? 0}K
-                </p>
-              </div>
-              <div className="p-3 border border-slate-100 rounded-xl">
-                <p className="text-slate-400 uppercase text-[10px] font-semibold">Ganda</p>
-                <p className="font-bold text-slate-800 mt-0.5">
-                  {stats?.doublesWins ?? 0}M · {stats?.doublesLosses ?? 0}K
-                </p>
-              </div>
-            </div>
-
-            {stats && stats.recentMatches.length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                {stats.recentMatches.slice(0, 5).map((entry) => (
-                  <Link
-                    key={`${entry.id}-${entry.matchDate}`}
-                    href={`/matches/${entry.id}`}
-                    className="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 hover:bg-slate-50 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-slate-800 truncate">{entry.title}</p>
-                      <div className="flex items-center gap-1.5">
-                        <p className="text-[10px] text-slate-400">{entry.categoryLabel}</p>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      {entry.scoreA !== null && entry.scoreB !== null ? (
-                        <p className="font-bold text-slate-800">{entry.scoreA}–{entry.scoreB}</p>
-                      ) : (
-                        <p className="text-slate-400">-</p>
-                      )}
-                      {entry.ratingChange !== null && (
-                        <p
-                          className={`text-[10px] font-bold ${
-                            entry.ratingChange > 0
-                              ? "text-emerald-600"
-                              : entry.ratingChange < 0
-                              ? "text-rose-600"
-                              : "text-slate-500"
-                          }`}
-                          title={
-                            entry.ratingBefore !== null && entry.ratingAfter !== null
-                              ? `${Math.round(entry.ratingBefore)} → ${Math.round(entry.ratingAfter)}`
-                              : undefined
-                          }
-                        >
-                          MPR {entry.ratingChange > 0 ? "+" : ""}
-                          {Math.round(entry.ratingChange)}
-                        </p>
-                      )}
-                      <p
-                        className={`text-[10px] font-semibold ${
-                          entry.result === "win"
-                            ? "text-emerald-600"
-                            : entry.result === "loss"
-                            ? "text-rose-600"
-                            : "text-slate-400"
-                        }`}
-                      >
-                        {entry.result === "win"
-                          ? "Menang"
-                          : entry.result === "loss"
-                          ? "Kalah"
-                          : entry.resultStatus === "pending"
-                          ? "Pending"
-                          : "—"}
-                      </p>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
       </div>
     </div>
   );

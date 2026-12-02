@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { assertValidImageFile, compressImage } from "@/lib/utils/image";
 import { mprInitialRating } from "@/lib/rating/mpr-core.mjs";
+import { avatarPublicUrl } from "@/lib/profile/avatar-core.mjs";
 import { normalizeWhatsappNumber } from "@/lib/notifications/whatsapp-core.mjs";
 import type { DbUser, PlayerProfile, PlayerRating, SkillLevel } from "@/types/database.types";
 
@@ -271,9 +272,13 @@ export async function uploadAvatar(
     throw new Error(`Gagal mengunggah foto: ${uploadError.message}`);
   }
 
-  const {
-    data: { publicUrl },
-  } = supabase.storage.from("avatars").getPublicUrl(filePath);
+  // Susun URL sendiri dari base yang sudah dirapikan: `getPublicUrl()`
+  // menghasilkan garis miring ganda bila env berakhir dengan '/', dan URL itu
+  // ditolak optimizer Next.js sehingga foto tidak tampil.
+  const publicUrl = avatarPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, filePath);
+  if (!publicUrl) {
+    throw new Error("Gagal menyusun URL foto profil.");
+  }
 
   const { error: updateError } = await supabase
     .from("users")

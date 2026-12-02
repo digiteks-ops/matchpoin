@@ -55,6 +55,152 @@ export class HostRecordError extends Error {
   }
 }
 
+/** Input perubahan skor match yang sudah tercatat. Susunan pemain tidak diubah. */
+export interface HostScoreUpdateInput {
+  team1Score: number;
+  team2Score: number;
+  winnerTeam: 1 | 2;
+}
+
+export interface HostScoreUpdateResult {
+  matchId: string;
+  team1Score: number;
+  team2Score: number;
+  confirmDeadline: string;
+}
+
+/**
+ * Mengubah skor match Mexicano yang sudah disimpan host.
+ *
+ * Sebelum fitur ini, match yang sudah dikirim terkunci permanen: kesalahan ketik
+ * skor hanya bisa diperbaiki lewat halaman detail match. Aturan yang dijaga:
+ *
+ *   - hanya host pencatat yang boleh mengubah (bukan peserta lain),
+ *   - hanya hasil berstatus `pending`; hasil yang sudah `confirmed` sudah
+ *     memengaruhi MPR sehingga tidak boleh diubah diam-diam,
+ *   - susunan pemain tetap: yang diubah hanya skor dan pemenang, sehingga
+ *     sourceId (idempotency key) tidak perlu berubah.
+ */
+export async function updateHostMatchScore(
+  hostId: string,
+  matchId: string,
+  input: HostScoreUpdateInput
+): Promise<HostScoreUpdateResult> {
+  const admin = createAdminClient();
+  if (!admin) {
+    throw new HostRecordError("Konfigurasi server belum lengkap.", 500);
+  }
+
+  if (
+    !Number.isInteger(input.team1Score) ||
+    !Number.isInteger(input.team2Score) ||
+    input.team1Score < 0 ||
+    input.team2Score < 0
+  ) {
+    throw new HostRecordError("Skor harus berupa bilangan bulat dan tidak negatif.");
+  }
+  if (input.team1Score === input.team2Score) {
+    throw new HostRecordError("Pertandingan tenis tidak boleh berakhir seri.");
+  }
+  const expectedWinner = input.team1Score > input.team2Score ? 1 : 2;
+  if (input.winnerTeam !== expectedWinner) {
+    throw new HostRecordError("Pemenang tidak sesuai dengan skor yang dimasukkan.");
+  }
+
+  const { data: match, error: matchError } = await admin
+    .from("matches")
+    .select("id, organizer_id, status, source, metadata, match_results(id, status, metadata)")
+    .eq("id", matchId)
+    .maybeSingle();
+
+  if (matchError) {
+    logError("host.score.load", matchError, { hostId, matchId });
+    throw new HostRecordError("Gagal memuat pertandingan.", 500);
+  }
+  if (!match) {
+    throw new HostRecordError("Pertandingan tidak ditemukan.", 404);
+  }
+  if (match.organizer_id !== hostId) {
+    throw new HostRecordError("Hanya host yang mencatat pertandingan ini yang dapat mengubah skor.", 403);
+  }
+  if (match.source !== "mexicano") {
+    throw new HostRecordError("Hanya skor match Mexicano yang dapat diubah dari jadwal.");
+  }
+
+  const resultRows = match.match_results;
+  const result = Array.isArray(resultRows) ? resultRows[0] : resultRows;
+  if (!result) {
+    throw new HostRecordError("Skor pertandingan ini belum tersimpan.", 404);
+  }
+  if (result.status === "confirmed") {
+    throw new HostRecordError(
+      "Hasil sudah dikonfirmasi dan memengaruhi MPR, jadi skornya tidak dapat diubah.",
+      409
+    );
+  }
+  if (result.status === "under_review") {
+    throw new HostRecordError("Hasil sedang ditinjau dan tidak dapat diubah.", 409);
+  }
+
+  const now = new Date();
+  const confirmDeadline = addHours(now, CONFIRM_WINDOW_HOURS).toISOString();
+  const resultMeta =
+    result.metadata && typeof result.metadata === "object" && !Array.isArray(result.metadata)
+      ? (result.metadata as Record<string, unknown>)
+      : {};
+
+  const { error: resultError } = await admin
+    .from("match_results")
+    .update({
+      team1_score: input.team1Score,
+      team2_score: input.team2Score,
+      winner_team: input.winnerTeam,
+      status: "pending",
+      submitted_at: now.toISOString(),
+      confirmed_at: null,
+      disputed_at: null,
+      // Batas konfirmasi dihitung ulang agar lawan meninjau skor yang terbaru.
+      metadata: {
+        ...resultMeta,
+        dispute_deadline: confirmDeadline,
+        status_actor: hostId,
+        score_revised_at: now.toISOString(),
+      },
+    })
+    .eq("match_id", matchId);
+
+  if (resultError) {
+    logError("host.score.update", resultError, { hostId, matchId });
+    throw new HostRecordError(`Skor gagal diperbarui: ${resultError.message}`, 500);
+  }
+
+  const matchMeta =
+    match.metadata && typeof match.metadata === "object" && !Array.isArray(match.metadata)
+      ? (match.metadata as Record<string, unknown>)
+      : {};
+
+  const { error: statusError } = await admin
+    .from("matches")
+    .update({
+      status: "pending",
+      result_submitted_at: now.toISOString(),
+      confirm_deadline: confirmDeadline,
+      metadata: { ...matchMeta, confirm_deadline: confirmDeadline, status_actor: hostId },
+    })
+    .eq("id", matchId);
+
+  if (statusError) {
+    logError("host.score.status", statusError, { hostId, matchId });
+  }
+
+  return {
+    matchId,
+    team1Score: input.team1Score,
+    team2Score: input.team2Score,
+    confirmDeadline,
+  };
+}
+
 function cleanIds(value: string[]): string[] {
   return Array.from(
     new Set(
@@ -338,7 +484,7 @@ export async function recordHostMatch(
         umpire_option: "tanpa_wasit",
         umpire_name: null,
         race_to: RACE_TO,
-        court_switch_at: 4,
+        court_switch_at: 3,
         court_swapped: false,
         manual_court: true,
         court_name: isMexicano ? "Mexicano" : "Catatan Host",

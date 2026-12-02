@@ -23,7 +23,7 @@ export default async function RecordHostMatchPage() {
   if (!community) {
     return (
       <div className="flex-1 bg-slate-50 py-8">
-        <div className="container mx-auto max-w-2xl px-4 sm:px-6">
+        <div className="page-shell px-4 sm:px-6">
           <Link
             href="/host/matches/new"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-matchpoin-navy"
@@ -94,7 +94,7 @@ export default async function RecordHostMatchPage() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto max-w-3xl space-y-6 px-4 sm:px-6">
+      <div className="page-shell space-y-6 px-4 sm:px-6">
         <div className="flex items-center justify-between">
           <Link
             href="/host/matches/new"

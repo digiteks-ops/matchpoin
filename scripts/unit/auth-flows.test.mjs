@@ -80,9 +80,10 @@ test("register and login are clearly separate flows", async () => {
   // Masuk memakai signInWithPassword saja.
   assert.match(login, /auth\.signInWithPassword/);
   assert.doesNotMatch(login, /auth\.signUp/);
-  // Tautan silang antar kedua halaman.
+  // Tautan silang antar kedua halaman. Login memakai referralSignupPath agar
+  // kode referral dari tautan pertandingan ikut terbawa ke pendaftaran.
   assert.match(register, /href="\/login"/);
-  assert.match(login, /href="\/register"/);
+  assert.match(login, /referralSignupPath\(referralCode\)/);
 });
 
 test("recovery links use the fragment, so the callback must not treat them as errors", async () => {

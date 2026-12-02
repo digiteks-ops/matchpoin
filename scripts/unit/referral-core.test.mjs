@@ -3,6 +3,8 @@ import test from "node:test";
 
 import {
   isReferralCode,
+  matchSharePath,
+  matchShareUrl,
   normalizeReferralCode,
   referralSignupPath,
   referralSignupUrl,
@@ -33,6 +35,16 @@ test("referralSignupUrl joins the origin without duplicate slashes", () => {
     "https://matchpoin.app/register?ref=AB12CD"
   );
   assert.equal(referralSignupUrl("", "ab12cd"), "/register?ref=AB12CD");
+});
+
+test("matchSharePath membawa referral tanpa menghilangkan tujuan laga", () => {
+  assert.equal(matchSharePath("abc-123", "ab12cd"), "/matches/abc-123?ref=AB12CD");
+  assert.equal(matchSharePath("abc-123", ""), "/matches/abc-123");
+  assert.equal(matchSharePath("", "ab12cd"), "");
+  assert.equal(
+    matchShareUrl("https://matchpoin.web.id/", "abc-123", "ab12cd"),
+    "https://matchpoin.web.id/matches/abc-123?ref=AB12CD"
+  );
 });
 
 test("resolveReferralOrigin ignores a stale localhost APP_URL in production", () => {

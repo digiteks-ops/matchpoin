@@ -127,7 +127,7 @@ test("tukar pemain hanya aman bila tidak ada skor tersimpan pada ronde itu atau 
   assert.equal(isSwapSafe(new Set([0, 1]), 2), true);
 });
 
-test("scheduler mengirim rating, mengunci override berisiko, dan tetap ranked", async () => {
+test("scheduler mengirim rating, mengunci hanya match tersimpan, dan tetap ranked", async () => {
   const scheduler = await read("src/components/matches/mexicano-scheduler.tsx");
   const hostRecordService = await read("src/lib/services/host-record-service.ts");
 
@@ -135,13 +135,16 @@ test("scheduler mengirim rating, mengunci override berisiko, dan tetap ranked", 
   assert.match(scheduler, /rating: player\.rating \?\? null/);
   assert.match(scheduler, /Sistem memakai[\s\S]*?rating terbaru agar setiap match seimbang/);
 
-  // Override manual diblokir bila ronde yang diedit atau ronde setelahnya punya skor.
-  assert.match(scheduler, /isSwapSafe\(savedRoundIndexes, editedMatch\.roundIndex\)/);
-  assert.match(
-    scheduler,
-    /Tukar pemain dibatalkan agar skor dan hasil ranking tidak berubah\./
-  );
-  assert.match(scheduler, /disabled=\{slotsLocked\}/);
+  // Hanya match yang sudah tersimpan yang dibekukan. Match yang belum disubmit
+  // tetap bisa ditukar pemainnya, dan skor tersimpan bisa dibuka lagi lewat
+  // status `editing` tanpa membuka susunan pemainnya.
+  assert.match(scheduler, /const lineupLocked = isScoreLocked\(draft\.status\)/);
+  assert.match(scheduler, /const scoreLocked = !canTypeScore\(draft\.status\) \|\| bulkSaving/);
+  assert.match(scheduler, /assignPlayerInRound\(/);
+  assert.match(scheduler, /hasSavedAtOrAfter/);
+  assert.match(scheduler, /savedMatchIds/);
+  assert.doesNotMatch(scheduler, /isSwapSafe\(savedRoundIndexes/);
+  assert.match(scheduler, /disabled=\{lineupLocked\}/);
   assert.match(scheduler, /disabled=\{disabled\}/);
 
   // Perubahan struktural dikunci setelah skor pertama tersimpan.

@@ -27,6 +27,25 @@ export function referralSignupUrl(origin, code) {
   return `${base}${referralSignupPath(code)}`;
 }
 
+/**
+ * Tautan berbagi pertandingan yang sekaligus membawa kode referral host.
+ * Pemain baru yang mendaftar lewat tautan ini otomatis tercatat sebagai
+ * referral komunitas host, tanpa menghilangkan tujuan awal (detail laga).
+ */
+export function matchSharePath(matchId, code) {
+  const id = typeof matchId === "string" ? matchId.trim() : "";
+  if (!id) return "";
+  const path = `/matches/${encodeURIComponent(id)}`;
+  const normalized = normalizeReferralCode(code);
+  return normalized ? `${path}?ref=${encodeURIComponent(normalized)}` : path;
+}
+
+/** URL lengkap berbagi pertandingan (dipakai tombol Salin/WhatsApp). */
+export function matchShareUrl(origin, matchId, code) {
+  const base = typeof origin === "string" ? origin.replace(/\/+$/, "") : "";
+  return `${base}${matchSharePath(matchId, code)}`;
+}
+
 function normalizeOrigin(value) {
   return typeof value === "string" ? value.trim().replace(/\/+$/, "") : "";
 }

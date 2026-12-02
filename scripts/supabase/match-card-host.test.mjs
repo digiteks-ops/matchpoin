@@ -7,6 +7,10 @@ const service = await readFile(
   "utf8"
 );
 const page = await readFile(new URL("../../src/app/matches/page.tsx", import.meta.url), "utf8");
+const mine = await readFile(
+  new URL("../../src/app/matches/mine/page.tsx", import.meta.url),
+  "utf8"
+);
 const constants = await readFile(
   new URL("../../src/lib/matches/constants.ts", import.meta.url),
   "utf8"
@@ -40,4 +44,15 @@ test("match card renders the host avatar with a name fallback", () => {
   assert.match(page, /match\.organizerName/);
   // Fallback memakai CommunityLogo yang menampilkan inisial dari `name`.
   assert.match(page, /<CommunityLogo[\s\S]*?name=\{match\.organizerName\}/);
+});
+
+test("My Matches card juga menampilkan host seperti /matches", () => {
+  assert.match(mine, /import Image from "next\/image"/);
+  assert.match(mine, /import \{ CommunityLogo \} from "@\/components\/community\/community-logo"/);
+  assert.match(mine, /import \{ PlayerName \} from "@\/components\/players\/player-name"/);
+  assert.match(mine, /match\.communityLogoUrl/);
+  assert.match(mine, /match\.organizerAvatarUrl/);
+  assert.match(mine, /<CommunityLogo[\s\S]*?name=\{match\.organizerName\}/);
+  assert.match(mine, /<PlayerName[\s\S]*?name=\{match\.organizerName\}/);
+  assert.match(mine, /Host:/);
 });

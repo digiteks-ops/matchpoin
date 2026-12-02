@@ -22,7 +22,7 @@ export default async function AdminMatchResultPage({ params }: { params: { id: s
 
   const category = (match.metadata as Record<string, unknown> | null)?.category;
   return (
-    <div className="container mx-auto max-w-xl px-4 py-8 sm:px-6">
+    <div className="page-shell max-w-xl px-4 py-8 sm:px-6">
       <Link href={`/matches/${match.id}`} className="text-xs font-semibold text-slate-500 underline">
         ← Kembali ke pertandingan
       </Link>

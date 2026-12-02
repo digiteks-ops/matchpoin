@@ -59,6 +59,9 @@ export function toUserMessage(error: unknown, fallback: string = ERROR_GENERIC):
       return "Data terkait tidak ditemukan.";
     case "23505":
       return "Data sudah ada.";
+    case "23514":
+      // CHECK constraint (mis. jumlah pemain atau durasi di luar batas kolom).
+      return "Data tidak memenuhi aturan pertandingan. Periksa jumlah pemain dan jadwal.";
     case "PGRST116":
       return "Data tidak ditemukan.";
     default:

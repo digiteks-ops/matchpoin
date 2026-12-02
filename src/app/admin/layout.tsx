@@ -30,7 +30,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="flex min-h-screen flex-col bg-slate-100">
       <header className="border-b border-slate-800 bg-matchpoin-navy text-white">
-        <div className="container mx-auto flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div className="page-shell flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-matchpoin-tennis" />
             <span className="font-heading text-lg font-extrabold">MatchPoin Admin</span>
@@ -46,7 +46,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             Lihat situs pemain
           </Link>
         </div>
-        <nav className="container mx-auto flex gap-1 overflow-x-auto px-4 pb-2 sm:px-6">
+        <nav className="page-shell flex gap-1 overflow-x-auto pb-2">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (

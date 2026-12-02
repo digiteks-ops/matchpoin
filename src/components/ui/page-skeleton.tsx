@@ -4,7 +4,7 @@ export function PageSkeleton({
   variant?: "list" | "detail" | "form" | "dashboard";
 }) {
   return (
-    <div className="container mx-auto space-y-6 px-4 py-8 sm:px-6" aria-busy="true" aria-live="polite">
+    <div className="page-shell space-y-6 py-8" aria-busy="true" aria-live="polite">
       <div className="space-y-2">
         <div className="h-7 w-52 animate-pulse rounded-lg bg-slate-200" />
         <div className="h-3 w-80 max-w-full animate-pulse rounded bg-slate-100" />

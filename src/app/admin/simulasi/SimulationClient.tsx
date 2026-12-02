@@ -93,7 +93,7 @@ export default function SimulationClient() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto space-y-6 px-4 sm:px-6">
+      <div className="page-shell space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">

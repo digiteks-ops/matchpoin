@@ -36,7 +36,7 @@ export default async function ProfileHistoryPage() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto max-w-4xl px-4 sm:px-6 space-y-6">
+      <div className="page-shell space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-1.5">
             <Link href="/profile" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-matchpoin-navy">

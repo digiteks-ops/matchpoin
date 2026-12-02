@@ -33,7 +33,7 @@ export default async function CommunitiesPage() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto max-w-6xl space-y-6 px-4 sm:px-6">
+      <div className="page-shell space-y-6">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold uppercase tracking-wider text-matchpoin-navy">
             <Users className="h-3.5 w-3.5 text-matchpoin-tennis" />

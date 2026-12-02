@@ -56,10 +56,10 @@ async function queryCommunityRankings() {
     }
     const chunkResults = await Promise.all(
       chunks.map((chunk) =>
-        supabase.from("public_players").select("user_id, current_rating, wins").in("user_id", chunk)
+        supabase.from("public_players").select("user_id, valid_match_count").in("user_id", chunk)
       )
     );
-    const players: { user_id: string; current_rating: number | null; wins: number | null }[] = [];
+    const players: { user_id: string; valid_match_count: number | null }[] = [];
     for (const { data } of chunkResults) {
       if (data) players.push(...data);
     }

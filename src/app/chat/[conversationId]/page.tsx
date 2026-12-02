@@ -165,7 +165,7 @@ export default function ChatConversationPage({
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto max-w-3xl space-y-4 px-4 sm:px-6">
+      <div className="page-shell space-y-4 px-4 sm:px-6">
         <Link
           href="/chat"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-matchpoin-navy"

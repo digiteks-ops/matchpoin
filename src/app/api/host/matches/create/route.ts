@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { requireApiRole } from "@/lib/auth/guards";
+import { getSupabaseSession } from "@/lib/auth/supabase-auth";
+import { hasRole } from "@/lib/auth/roles";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { logError } from "@/lib/errors";
 import { createOpenMatch } from "@/lib/services/match-service";
 import {
@@ -28,17 +30,28 @@ function text(value: unknown): string {
 }
 
 /**
- * Pembuatan pertandingan oleh host (Phase 2).
+ * Pembuatan pertandingan terpadu (wizard).
  *
- * Pemain biasa tidak dapat memakai route ini: `requireApiRole("host")` menolak
- * mereka sebelum input dibaca. Urutan isian form mengikuti spesifikasi host:
- * komunitas (opsional) → jenis → jadwal & lapangan → slot → privasi → rentang
- * MPR → gender → pengulangan → peran host, ditambah opsi "Carikan Lawan".
+ * Semua pengguna terautentikasi dapat membuat pertandingan lewat rute ini.
+ * Kepemilikan komunitas tetap divalidasi di `resolveMatchCommunityId` sehingga
+ * hanya host komunitas tersebut yang dapat memasang komunitas pada pertandingan.
  */
 export async function POST(request: Request) {
-  const guard = await requireApiRole("host");
-  if (guard instanceof NextResponse) return guard;
-  const hostId = guard.session.user.id;
+  const session = await getSupabaseSession();
+  if (!session.user?.id) {
+    return NextResponse.json(
+      { success: false, message: "Masuk untuk membuat pertandingan." },
+      { status: 401 }
+    );
+  }
+  const hostId = session.user.id;
+
+  let isAdmin = false;
+  try {
+    isAdmin = hasRole(await getUserRoles(hostId), "admin");
+  } catch (error) {
+    logError("host.match.create.roles", error, { hostId });
+  }
 
   let payload: Record<string, unknown>;
   try {
@@ -112,6 +125,7 @@ export async function POST(request: Request) {
       minRating: payload.minRating,
       maxRating: payload.maxRating,
       openSlots: payload.openSlots,
+      format: payload.format === "mexicano" ? "mexicano" : "standard",
       isPrivate: payload.isPrivate === true,
       matchFinder: payload.matchFinder === true,
       repeat: payload.repeat,
@@ -141,14 +155,23 @@ export async function POST(request: Request) {
     );
   }
 
+  const cleanIds = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      : [];
+
+  const explicitTeam1 = isAdmin ? cleanIds(payload.team1UserIds) : [];
+  const explicitTeam2 = isAdmin ? cleanIds(payload.team2UserIds) : [];
+  const usesExplicitTeams = explicitTeam1.length > 0 || explicitTeam2.length > 0;
+  const inviteOpponent = !usesExplicitTeams && payload.inviteOpponent === true;
+
   // Kategori tersimpan diturunkan dari jenis + gender agar kapasitas dan label
-  // daftar pertandingan tetap konsisten dengan pilihan host.
+  // daftar pertandingan tetap konsisten dengan pilihan pembuat.
   const category = categoryForHostMatch(options.matchKind, options.gender);
   const kindLabel = MATCH_KIND_LABELS[options.matchKind] ?? "Pertandingan";
-  // Pertandingan host selalu membuka slot: pemain mengisi lewat permohonan atau
-  // undangan. Privasi disimpan terpisah (`isPrivate`) agar pertandingan privat
-  // tidak tampil di daftar terbuka tanpa kehilangan slot.
-  const isPrivateMatch = payload.matchType === "private";
+  const isPrivateMatch =
+    payload.matchType === "private" || payload.isPrivate === true || inviteOpponent || usesExplicitTeams;
+  const matchTypeForCreate = inviteOpponent || usesExplicitTeams ? "private" : "open";
 
   try {
     const matchId = await createOpenMatch(hostId, {
@@ -161,26 +184,33 @@ export async function POST(request: Request) {
       startTime,
       endTime,
       category,
-      // Selalu `open` agar slot dapat diajukan/diisi pemain; privasi diatur
-      // lewat `isPrivate` di bawah.
-      matchType: "open",
+      matchType: matchTypeForCreate,
       isPrivate: isPrivateMatch,
       umpireOption: payload.umpireOption === "dengan_wasit" ? "dengan_wasit" : "tanpa_wasit",
       minRating: options.minRating ?? undefined,
       maxRating: options.maxRating ?? undefined,
       level: text(payload.level) || "all",
-      openSlots: options.openSlots,
-      communityId: text(payload.communityId) || undefined,
+      openSlots: matchTypeForCreate === "open" ? options.openSlots : undefined,
+      communityId: isAdmin ? undefined : text(payload.communityId) || undefined,
       matchKind: options.matchKind,
       gender: options.gender,
       hostRole: options.hostRole,
-      matchFinder: options.matchFinder,
+      format: options.format,
+      matchFinder: matchTypeForCreate === "open" ? options.matchFinder : false,
       repeat,
+      inviteOpponent,
+      partnerUserId: inviteOpponent ? text(payload.partnerUserId) || undefined : undefined,
+      opponentUserId: inviteOpponent ? text(payload.opponentUserId) || undefined : undefined,
+      opponentPartnerUserId: inviteOpponent
+        ? text(payload.opponentPartnerUserId) || undefined
+        : undefined,
+      team1UserIds: usesExplicitTeams ? explicitTeam1 : undefined,
+      team2UserIds: usesExplicitTeams ? explicitTeam2 : undefined,
     });
 
     // "Carikan Lawan": undang otomatis pemain yang MPR-nya di dalam rentang.
     let invited = 0;
-    if (options.matchFinder) {
+    if (matchTypeForCreate === "open" && options.matchFinder) {
       try {
         const result = await sendMatchFinderInvitations({
           matchId,

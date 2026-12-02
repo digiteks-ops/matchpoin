@@ -65,7 +65,7 @@ const adminResultPage = await read("src/app/admin/matches/[id]/result/page.tsx")
 
 test("admin result path skips photos and confirms immediately", () => {
   assert.match(ratingService, /options: \{ asAdmin\?: boolean \}/);
-  assert.match(ratingService, /if \(!asAdmin\) \{/);
+  assert.match(ratingService, /const photoRequired = !asAdmin && match\.organizer_id !== userId/);
   assert.match(ratingService, /status: asAdmin \? "confirmed" : "pending"/);
   assert.match(adminResultRoute, /requireApiRole\("admin"\)/);
   assert.match(adminResultPage, /requirePageRole\("admin"/);

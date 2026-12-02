@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertCircle, CalendarPlus, Check, Loader2, MapPin, Trophy, UserPlus } from "lucide-react";
 import { MATCH_CATEGORY_LABELS, type MatchCategory, type UmpirePreference } from "@/lib/matches/constants";
+import { MatchRulesCard } from "@/components/matches/match-rules-card";
 import { ERROR_CREATE_MATCH, ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import {
@@ -96,7 +97,7 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
   const [notice, setNotice] = useState<string | null>(null);
 
   const RACE_TO_SCORE = 6;
-  const COURT_SWITCH_AT = 4;
+  const COURT_SWITCH_AT = 3;
 
   const isDoubles = format === "double";
   const isOpenMatch = createMode === "open";
@@ -1327,22 +1328,7 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-matchpoin-navy">
-                <Trophy className="h-4 w-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-slate-900">Aturan pertandingan</p>
-                <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
-                  <p><span className="font-semibold text-slate-800">Game scoring:</span> 15–30–40–Game.</p>
-                  <p><span className="font-semibold text-slate-800">No deuce:</span> poin berikutnya menentukan game.</p>
-                  <p><span className="font-semibold text-slate-800">Saran format:</span> Race to {RACE_TO_SCORE} poin (tidak wajib).</p>
-                  <p><span className="font-semibold text-slate-800">Saran court change:</span> saat {COURT_SWITCH_AT} poin (tidak wajib).</p>
-                </div>
-              </div>
-            </div>
-          </div>
+          <MatchRulesCard raceToScore={RACE_TO_SCORE} courtSwitchAt={COURT_SWITCH_AT} variant="compact" />
 
           <LoadingOverlay isBusy={isSubmitting} message="Menyimpan pertandingan..." />
 

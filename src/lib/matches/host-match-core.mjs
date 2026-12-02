@@ -9,10 +9,25 @@
 export const MATCH_KINDS = ["single", "double", "coaching"];
 export const MATCH_GENDERS = ["male", "female", "mixed", "any"];
 export const HOST_ROLES = ["host_and_play", "host_only"];
+// Format pertandingan: `mexicano` membuka rotasi pemain, sehingga host boleh
+// membuka slot sebanyak apa pun di atas jumlah pemain inti.
+export const MATCH_FORMATS = ["standard", "mexicano"];
+
+// Nilai lama dari kebijakan kapasitas. Tidak lagi dipakai untuk membatasi slot;
+// disimpan bersama `maxOpenSlotsForKind` agar pemanggil lama tetap kompatibel.
+export const MAX_MATCH_PLAYERS = 16;
 
 /** Jumlah pemain inti per jenis pertandingan (coaching: 1 pemain). */
 export function logicalPlayersForKind(kind) {
   return kind === "double" ? 4 : kind === "coaching" ? 1 : 2;
+}
+
+/**
+ * Jumlah pemain minimum yang harus terisi agar pertandingan bisa dimainkan.
+ * Tidak ada batas maksimum: sisa pemain ikut rotasi (mexicano).
+ */
+export function minimumPlayersForKind(kind) {
+  return logicalPlayersForKind(kind);
 }
 
 /** Slot lawan bawaan untuk jenis dan peran host ini. */
@@ -20,6 +35,27 @@ export function defaultOpenSlotsForKind(kind, hostRole) {
   if (kind === "coaching") return 1;
   const players = logicalPlayersForKind(kind);
   return hostRole === "host_only" ? players : players - 1;
+}
+
+/** Slot minimum yang harus dibuka host agar pemain inti terpenuhi. */
+export function minOpenSlotsForKind(kind, hostRole) {
+  if (kind === "coaching") return 1;
+  const hostRows = hostRole === "host_only" ? 0 : 1;
+  return Math.max(1, minimumPlayersForKind(kind) - hostRows);
+}
+
+/**
+ * Nilai bantu lama untuk batas slot berbasis kapasitas 16 pemain. Validasi
+ * pembuatan pertandingan tidak lagi memakai angka ini karena host bebas membuka
+ * slot; fungsi dipertahankan untuk kompatibilitas pemanggil/tests lama.
+ */
+export function maxOpenSlotsForKind(kind, hostRole) {
+  const hostRows = kind === "coaching" || hostRole === "host_only" ? 0 : 1;
+  return Math.max(1, MAX_MATCH_PLAYERS - hostRows);
+}
+
+export function normalizeMatchFormat(value) {
+  return MATCH_FORMATS.includes(value) ? value : "standard";
 }
 
 function toInt(value) {
@@ -90,11 +126,22 @@ export function validateHostMatchOptions(input) {
   }
 
   const openSlotsRaw = toInt(options.openSlots);
-  const maxSlots = logicalPlayersForKind(kind);
+  // Tidak ada batas maksimum slot: host bebas membuka slot sebanyak yang
+  // dibutuhkan (format mexicano merotasi pemain). Yang dijaga hanya minimum
+  // pemain inti agar pertandingan bisa dimainkan.
+  const minSlots = minOpenSlotsForKind(kind, hostRole);
   const openSlots =
     openSlotsRaw && openSlotsRaw >= 1
-      ? Math.min(openSlotsRaw, maxSlots)
-      : defaultOpenSlotsForKind(kind, hostRole);
+      ? Math.max(openSlotsRaw, minSlots)
+      : Math.max(defaultOpenSlotsForKind(kind, hostRole), minSlots);
+
+  // Lebih dari 4 pemain tidak lagi cocok untuk format standar: rotasi
+  // Mexicano dipakai otomatis supaya semua pemain kebagian bermain. Aturan ini
+  // diulang di server agar klien lama / permintaan langsung tetap konsisten.
+  const hostRows = kind === "coaching" || hostRole === "host_only" ? 0 : 1;
+  const totalPlayers = hostRows + openSlots;
+  const format =
+    totalPlayers > 4 ? "mexicano" : normalizeMatchFormat(cleanText(options.format));
 
   const repeat = normalizeRepeatOptions(options);
 
@@ -102,6 +149,7 @@ export function validateHostMatchOptions(input) {
     matchKind: kind,
     gender,
     hostRole,
+    format,
     minRating,
     maxRating,
     openSlots,

@@ -33,7 +33,10 @@ import {
   type CommunityHostEntry,
   type HostRequestRow,
 } from "@/lib/supabase/community-host-service";
-import { getCommunityReferralSummary } from "@/lib/supabase/referral-service";
+import {
+  getCommunityReferralSummary,
+  type CommunityReferralSummary,
+} from "@/lib/supabase/referral-service";
 import { getPublicPlayers } from "@/lib/supabase/public-player-service";
 import { ClipboardList, ExternalLink, MapPin, MessageCircle, ShieldPlus, Users } from "lucide-react";
 
@@ -63,7 +66,7 @@ export default async function HostDashboardPage({
     communities.find((entry) => entry.id === selectedId) ?? communities[0] ?? null;
   const isMainHost = Boolean(community && community.admin_id === hostId);
 
-  let referral = { code: null as string | null, count: 0 };
+  let referral: CommunityReferralSummary = { code: null, count: 0, registrations: [] };
   let members: CommunityMember[] = [];
   let pendingRequests: CommunityJoinRequest[] = [];
   let pendingInvites: CommunityJoinRequest[] = [];
@@ -104,7 +107,7 @@ export default async function HostDashboardPage({
       }),
       getCommunityReferralSummary(community.id).catch((error) => {
         logError("host.dashboard.referral", error, { communityId: community?.id });
-        return { code: null, count: 0 };
+        return { code: null, count: 0, registrations: [] } satisfies CommunityReferralSummary;
       }),
       listCommunityHosts(community.id).catch((error) => {
         logError("host.dashboard.hosts", error, { communityId: community?.id });
@@ -133,7 +136,7 @@ export default async function HostDashboardPage({
 
   return (
     <div className="flex-1 bg-slate-50 py-8">
-      <div className="container mx-auto max-w-6xl space-y-5 px-4 sm:px-6">
+      <div className="page-shell space-y-5">
         <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-matchpoin-tennis">
@@ -295,6 +298,7 @@ export default async function HostDashboardPage({
                   code={referral.code}
                   count={referral.count}
                   communityName={community.name}
+                  registrations={referral.registrations}
                 />
 
                 <div className="border-t border-slate-100 pt-4">

@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   CHALLENGE_STATUS_LABELS,
   MAX_ACTIVE_CHALLENGES,
+  SAME_PAIR_MAX_MATCHES,
   canRespondToChallenge,
   exceedsPairLimit,
   isChallengeExpired,
@@ -70,17 +71,27 @@ test("rentang MPR dinormalisasi dan dievaluasi di server", () => {
   assert.equal(ratingRangeLabel(null, null), "Semua level MPR");
 });
 
-test("anti-farming pasangan yang sama dibatasi dalam 7 hari", () => {
+test("dua pertandingan dengan lawan sama dalam 7 hari masih diperbolehkan", () => {
   const now = new Date("2026-11-29T00:00:00Z");
-  const recent = [
+  const twice = [
     { opponentId: "a", playedAt: "2026-11-28T00:00:00Z" },
     { opponentId: "a", playedAt: "2026-11-27T00:00:00Z" },
   ];
-  assert.equal(exceedsPairLimit(recent, now), true);
+  // Dua kali dalam sepekan tidak lagi dianggap masalah.
+  assert.equal(exceedsPairLimit(twice, now), false);
   assert.equal(
     exceedsPairLimit([{ opponentId: "a", playedAt: "2026-10-01T00:00:00Z" }], now),
     false
   );
+  // Baru pertandingan ketiga yang ditandai.
+  assert.equal(
+    exceedsPairLimit(
+      [...twice, { opponentId: "a", playedAt: "2026-11-26T00:00:00Z" }],
+      now
+    ),
+    true
+  );
+  assert.equal(SAME_PAIR_MAX_MATCHES, 3);
 });
 
 test("label status tantangan tersedia dalam Bahasa Indonesia", () => {

@@ -8,9 +8,13 @@
 /** Maksimum tantangan aktif (belum dijawab) per pemain. */
 export const MAX_ACTIVE_CHALLENGES = 5;
 
-/** Anti rating-farming: batas pertandingan ranked antara dua pemain yang sama. */
+/**
+ * Anti rating-farming: batas pertandingan ranked antara dua pemain yang sama.
+ * Dua pertandingan dalam 7 hari masih wajar (mis. lanjutan atau sparring),
+ * jadi blokir baru berlaku pada pertandingan ketiga.
+ */
 export const SAME_PAIR_WINDOW_DAYS = 7;
-export const SAME_PAIR_MAX_MATCHES = 2;
+export const SAME_PAIR_MAX_MATCHES = 3;
 
 /** Ambang lonjakan MPR yang ditandai untuk ditinjau admin. */
 export const RATING_JUMP_ALERT = 60;
@@ -104,7 +108,8 @@ export function ratingRangeLabel(minRating, maxRating) {
 }
 
 /**
- * Batas anti-farming: pasangan yang sama maksimal 2 pertandingan dalam 7 hari.
+ * Batas anti-farming: pasangan yang sama maksimal 2 pertandingan dalam 7 hari
+ * dianggap wajar; pemeriksaan ini baru menandai pertandingan ketiga.
  * `recentPairs` adalah daftar `{ opponentId, playedAt }` (ISO string/Date).
  */
 export function exceedsPairLimit(recentMatches, now = new Date()) {

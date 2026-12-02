@@ -17,7 +17,7 @@ export function LegalPage({ kind, title, updatedAt, children }: LegalPageProps) 
 
   return (
     <div className="bg-slate-50">
-      <div className="container mx-auto max-w-3xl px-4 py-10 sm:px-6 md:py-14">
+      <div className="page-shell max-w-3xl px-4 py-10 sm:px-6 md:py-14">
         <Link
           href="/"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-matchpoin-navy"

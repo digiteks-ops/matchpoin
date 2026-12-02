@@ -82,7 +82,7 @@ export default async function HostMexicanoPage() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto max-w-4xl space-y-6 px-4 sm:px-6">
+      <div className="page-shell space-y-6">
         <div className="flex items-center justify-between gap-3">
           <Link
             href="/host/matches/new"

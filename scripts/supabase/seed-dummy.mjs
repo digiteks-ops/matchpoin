@@ -107,6 +107,14 @@ async function detectDummyColumn() {
   return hasDummyColumn;
 }
 
+/** Kolom engine_config baru ada setelah migrasi 00069; seed tetap jalan tanpa itu. */
+let hasEngineConfigColumn = false;
+async function detectEngineConfigColumn() {
+  const { error } = await supabase.from("rating_history").select("engine_config").limit(1);
+  hasEngineConfigColumn = !error;
+  return hasEngineConfigColumn;
+}
+
 async function cityIdByName(name) {
   const { data } = await supabase.from("cities").select("id, name").eq("name", name).maybeSingle();
   if (data?.id) return data.id;
@@ -244,13 +252,14 @@ async function createCompletedMatch(a, b, stateA, stateB, daysAgo, options = {})
   const change = calculateMprSingles({ rating: stateA.rating }, { rating: stateB.rating }, winner);
   const aNew = change.playerA.newRating;
   const bNew = change.playerB.newRating;
-  const category = "mens_singles";
+  const category = options.category ?? "mens_singles";
 
   const { error: matchError } = await supabase.from("matches").insert({
     id: matchId,
     title: `[Uji] ${label}${a.fullName} vs ${b.fullName}`,
     description: "Pertandingan data uji (dummy).",
     organizer_id: a.id,
+    community_id: options.communityId ?? null,
     match_date: dateOnly(daysAgo),
     start_time: "09:00:00",
     duration_minutes: 90,
@@ -258,14 +267,15 @@ async function createCompletedMatch(a, b, stateA, stateB, daysAgo, options = {})
     // Biarkan trigger match_participants yang menghitung; nilai awal 2 membuat
     // current_players melebihi max_players sehingga insert peserta gagal.
     current_players: 0,
-    status: "completed",
+    // Insert sebagai "open" dulu: trigger guard_finished_match_participants
+    // menolak peserta baru pada match yang sudah completed. Status diubah ke
+    // completed setelah peserta dan hasil masuk.
+    status: "open",
     // Data uji harus publik agar feed "Aktivitas Pertandingan Terbaru" di
     // /matches bisa dilihat semua pemain (RLS menyembunyikan match private).
     is_private: false,
     is_league_challenge: false,
     level: "all",
-    result_submitted_at: isoDaysAgo(daysAgo),
-    result_confirmed_at: isoDaysAgo(daysAgo),
     metadata: { category, match_type: "private", seed: SEED_TAG, umpire_option: "tanpa_wasit" },
   });
   if (matchError) throw new Error(`match: ${matchError.message}`);
@@ -293,7 +303,8 @@ async function createCompletedMatch(a, b, stateA, stateB, daysAgo, options = {})
       match_result: winner === "A" ? "win" : "loss",
       opponent_id: b.id, opponent_rating: stateB.rating,
       change_reason: "Pertandingan uji", metadata: { seed: SEED_TAG },
-      algorithm_version: MPR_ALGORITHM_VERSION, engine_config: MPR_ENGINE_CONFIG,
+      algorithm_version: MPR_ALGORITHM_VERSION,
+      ...(hasEngineConfigColumn ? { engine_config: MPR_ENGINE_CONFIG } : {}),
       match_type: category, match_date: isoDaysAgo(daysAgo), counted: true,
       created_at: isoDaysAgo(daysAgo),
     },
@@ -302,12 +313,25 @@ async function createCompletedMatch(a, b, stateA, stateB, daysAgo, options = {})
       match_result: winner === "B" ? "win" : "loss",
       opponent_id: a.id, opponent_rating: stateA.rating,
       change_reason: "Pertandingan uji", metadata: { seed: SEED_TAG },
-      algorithm_version: MPR_ALGORITHM_VERSION, engine_config: MPR_ENGINE_CONFIG,
+      algorithm_version: MPR_ALGORITHM_VERSION,
+      ...(hasEngineConfigColumn ? { engine_config: MPR_ENGINE_CONFIG } : {}),
       match_type: category, match_date: isoDaysAgo(daysAgo), counted: true,
       created_at: isoDaysAgo(daysAgo),
     },
   ]);
   if (historyError) throw new Error(`rating_history: ${historyError.message}`);
+
+  // Baru setelah roster dan hasil lengkap, tandai laga selesai. Guard peserta
+  // hanya memeriksa status match, jadi urutan ini wajib.
+  const { error: finalizeError } = await supabase
+    .from("matches")
+    .update({
+      status: "completed",
+      result_submitted_at: isoDaysAgo(daysAgo),
+      result_confirmed_at: isoDaysAgo(daysAgo),
+    })
+    .eq("id", matchId);
+  if (finalizeError) throw new Error(`match finalize: ${finalizeError.message}`);
 
   stateA.rating = aNew;
   stateB.rating = bNew;
@@ -476,6 +500,95 @@ async function seedLeagueRegistrations(players) {
   console.log(`  ${created} entri liga dummy dibuat.`);
 }
 
+/**
+ * Sebar pemain dummy ke seluruh komunitas yang sudah ada sebagai anggota
+ * `approved`. Idempoten: baris lama (termasuk yang masih pending) di-approve
+ * ulang, sehingga Liga Komunitas tiap komunitas langsung punya nama dan MPR.
+ */
+async function seedCommunityMemberships(players) {
+  const { data: communities, error } = await supabase
+    .from("communities")
+    .select("id, name, admin_id, created_at")
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(`communities: ${error.message}`);
+  if (!communities?.length) {
+    console.log("  Tidak ada komunitas; keanggotaan dummy dilewati.");
+    return [];
+  }
+
+  const perCommunity = Math.max(3, Math.ceil(players.length / communities.length));
+  const groups = [];
+  let cursor = 0;
+  for (const community of communities) {
+    const members = [];
+    for (let index = 0; index < perCommunity; index += 1) {
+      const player = players[cursor % players.length];
+      cursor += 1;
+      if (!members.some((member) => member.id === player.id)) members.push(player);
+    }
+    groups.push({ community, members });
+  }
+
+  const rows = groups.flatMap(({ community, members }) =>
+    members.map((member) => ({
+      community_id: community.id,
+      user_id: member.id,
+      role: "player",
+      status: "approved",
+      requested_at: isoDaysAgo(30),
+      joined_at: isoDaysAgo(30),
+      decided_at: isoDaysAgo(29),
+    }))
+  );
+
+  for (let index = 0; index < rows.length; index += 100) {
+    const chunk = rows.slice(index, index + 100);
+    const { error: upsertError } = await supabase
+      .from("community_members")
+      .upsert(chunk, { onConflict: "community_id,user_id" });
+    if (upsertError) throw new Error(`community_members: ${upsertError.message}`);
+  }
+
+  console.log(
+    `  ${rows.length} keanggotaan dummy tersebar di ${groups.length} komunitas.`
+  );
+  return groups;
+}
+
+/**
+ * Satu laga liga terkonfirmasi per komunitas (bila ada pasangan sejenis) agar
+ * kolom Main dan M–K tidak selalu nol saat fitur Liga Komunitas diuji.
+ */
+async function seedCommunityLeagueMatches(groups, state) {
+  let created = 0;
+  for (const { community, members } of groups) {
+    const byGender = new Map();
+    for (const member of members) {
+      const list = byGender.get(member.gender) ?? [];
+      list.push(member);
+      byGender.set(member.gender, list);
+    }
+    const pair = [...byGender.values()].find((list) => list.length >= 2);
+    if (!pair) continue;
+
+    const [a, b] = pair;
+    await createCompletedMatch(
+      a,
+      b,
+      state.get(a.id),
+      state.get(b.id),
+      3 + (created % 4),
+      {
+        communityId: community.id,
+        category: a.gender === "female" ? "womens_singles" : "mens_singles",
+        label: `${community.name} · `,
+      }
+    );
+    created += 1;
+  }
+  return created;
+}
+
 /** Pasangan ganda sejenis (campuran: lawan jenis). */
 function buildDoublesEntries(players, definition) {
   const entries = [];
@@ -507,11 +620,17 @@ async function main() {
         ? "  Kolom is_dummy tersedia; pemain dummy ditandai di kolom."
         : "  Kolom is_dummy belum ada (migrasi 00039 belum dijalankan); penanda memakai email @matchpoin.test dan metadata."
     );
+    const hasEngineConfig = await detectEngineConfigColumn();
+    if (!hasEngineConfig) {
+      console.log("  Kolom rating_history.engine_config belum ada; riwayat tetap ditulis tanpa kolom itu.");
+    }
   }
 
   if (DRY_RUN) {
     console.log(`  Akan membuat ${PLAYERS.length} pemain dummy.`);
     console.log(`  Setiap pemain 4-8 pertandingan selesai + riwayat rating.`);
+    console.log(`  Pemain disebar sebagai anggota approved di seluruh komunitas.`);
+    console.log(`  Satu laga Liga Komunitas terkonfirmasi per komunitas (bila memungkinkan).`);
     console.log(`  Pendaftaran liga untuk 3 kategori + 1 match open dengan pending.`);
     return;
   }
@@ -539,6 +658,13 @@ async function main() {
   const goals = new Map(players.map((player) => [player.id, randomMatchCount()]));
   const queue = players.map((player) => player.id);
   const byId = new Map(players.map((player) => [player.id, player]));
+
+  // 2a) Komunitas: sebar anggota lalu buat laga liga yang sudah dikonfirmasi.
+  const communityGroups = await seedCommunityMemberships(players);
+  const communityMatches = await seedCommunityLeagueMatches(communityGroups, state);
+  if (communityMatches > 0) {
+    console.log(`  ${communityMatches} laga Liga Komunitas dummy dibuat.`);
+  }
 
   let matches = 0;
   let guard = 0;

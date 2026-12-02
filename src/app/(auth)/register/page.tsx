@@ -40,15 +40,27 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [accountRole, setAccountRole] = useState<"player" | "host">("player");
   const [referralCode, setReferralCode] = useState("");
+  const [redirectTo, setRedirectTo] = useState("/player");
   const [level, setLevel] = useState<SkillLevel>("novice");
 
   useEffect(() => {
-    const ref = new URLSearchParams(window.location.search).get("ref");
-    const normalized = normalizeReferralCode(ref);
+    const params = new URLSearchParams(window.location.search);
+    const normalized = normalizeReferralCode(params.get("ref"));
     // Kode yang tidak masuk akal diabaikan supaya tautan rusak tidak membuat
     // pendaftaran tercatat ke host yang salah.
     setReferralCode(isReferralCode(normalized) ? normalized : "");
+
+    // Pertahankan tujuan awal (mis. detail pertandingan dari tautan share)
+    // setelah pendaftaran/verifikasi email selesai.
+    const next = params.get("redirectTo") || "/player";
+    setRedirectTo(next.startsWith("/") && !next.startsWith("//") ? next : "/player");
   }, []);
+
+  const loginParams = new URLSearchParams();
+  if (redirectTo !== "/player") loginParams.set("redirectTo", redirectTo);
+  if (referralCode) loginParams.set("ref", referralCode);
+  const loginQuery = loginParams.toString();
+  const loginHref = loginQuery ? `/login?${loginQuery}` : "/login";
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -94,7 +106,7 @@ export default function RegisterPage() {
           // Konfirmasi email wajib di proyek live. Arahkan tautan verifikasi ke
           // callback aplikasi (bukan Site URL bawaan) supaya sesi, nomor
           // WhatsApp, dan referral diproses di server.
-          emailRedirectTo: buildAuthCallbackUrl(window.location.origin, "/player"),
+          emailRedirectTo: buildAuthCallbackUrl(window.location.origin, redirectTo),
           data: {
             full_name: fullName.trim(),
             role: accountRole,
@@ -158,7 +170,7 @@ export default function RegisterPage() {
         // Sesi langsung aktif (konfirmasi email nonaktif): catat sebagai login.
         if (data.user) await recordLastSeen(data.user.id, { force: true });
         setTimeout(() => {
-          router.push("/player");
+          router.push(redirectTo);
           router.refresh();
         }, 1500);
       }
@@ -205,7 +217,7 @@ export default function RegisterPage() {
                 : "Akun Anda telah berhasil dibuat. Anda akan diarahkan ke dasbor."}
             </p>
             <div className="pt-2">
-              <Link href="/login">
+              <Link href={loginHref}>
                 <Button className="w-full bg-matchpoin-navy text-white">
                   Lanjut ke Halaman Masuk
                 </Button>
@@ -434,7 +446,7 @@ export default function RegisterPage() {
               <div className="text-center text-xs text-slate-500">
                 Sudah memiliki akun MATCHPOIN?{" "}
                 <Link
-                  href="/login"
+                  href={loginHref}
                   className="font-bold text-matchpoin-navy hover:underline"
                 >
                   Masuk di Sini

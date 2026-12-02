@@ -678,6 +678,61 @@ export function generateSchedule(input) {
 }
 
 /**
+ * Tambah match ke jadwal yang sudah ada tanpa menyentuh match yang tersimpan.
+ *
+ * Dipakai tombol "+1 Match" setelah sebagian skor dikirim ke server: match
+ * tersimpan tidak boleh berubah, jadi jadwal baru disambung di belakang memakai
+ * sisa perhitungan jumlah main dan pasangan dari ronde sebelumnya. Pemain yang
+ * paling sedikit bermain otomatis didahulukan, sehingga match tambahan tetap
+ * adil dan tidak ada nama yang muncul dua kali dalam satu match.
+ *
+ * @param {{
+ *   rounds: MexicanoRound[],
+ *   players: MexicanoPlayer[],
+ *   mode: MexicanoMode,
+ *   seedOrder?: string[] | null,
+ *   count?: number,
+ * }} input
+ * @returns {MexicanoRound[]} ronde lama ditambah ronde baru
+ */
+export function appendRounds(input) {
+  const {
+    rounds,
+    players,
+    mode,
+    seedOrder = null,
+    count = 1,
+  } = input;
+
+  const existing = Array.isArray(rounds) ? rounds : [];
+  const roster = (Array.isArray(players) ? players : []).filter(
+    (player) => player && player.id
+  );
+  const perMatch = playersPerMatch(mode);
+  const wanted = Math.floor(Number(count));
+  if (roster.length < perMatch || !Number.isFinite(wanted) || wanted <= 0) {
+    return existing;
+  }
+
+  const nextIndex =
+    existing.reduce((max, round) => Math.max(max, Number(round.index) + 1), 0) || 0;
+  const order = normalizeSeedOrder(roster, seedOrder);
+
+  const appended = generateSchedule({
+    players: roster,
+    mode,
+    seedOrder: order,
+    matchCount: wanted,
+    startIndex: nextIndex,
+    previousRounds: existing,
+  });
+
+  // generateSchedule berhenti sendiri bila roster tidak bisa mengisi satu match
+  // penuh; ronde lama tetap dikembalikan apa adanya.
+  return appended.length > 0 ? [...existing, ...appended] : existing;
+}
+
+/**
  * Replace one player in a generated round. The incoming player keeps the slot
  * when they were resting, otherwise the two players exchange places so nobody
  * appears twice in the same round.
@@ -727,6 +782,86 @@ export function swapPlayerInRound(round, fromId, toId) {
   }
 
   return { ...round, matches, resting };
+}
+
+/**
+ * Replace one player in a specific match while leaving saved matches in the
+ * same round untouched. This lets the host substitute a player after some
+ * matches are frozen: the frozen match keeps its recorded roster even when the
+ * substitute also appears there.
+ *
+ * When the incoming player is active in another unsaved match of the round, the
+ * two players are exchanged so no one appears twice. When the incoming player
+ * is resting, the outgoing player takes the rest slot.
+ *
+ * @param {MexicanoRound} round
+ * @param {string} matchId match being edited
+ * @param {string} fromId player currently in the edited slot
+ * @param {string} toId player selected by the host
+ * @param {Iterable<string>} savedMatchIds matches that must not change
+ * @returns {MexicanoRound}
+ */
+export function assignPlayerInRound(round, matchId, fromId, toId, savedMatchIds = []) {
+  if (!round || fromId === toId) return round;
+
+  const matches = round.matches.map((match) => ({
+    ...match,
+    teamA: [...match.teamA],
+    teamB: [...match.teamB],
+  }));
+  const edited = matches.find((match) => match.id === matchId);
+  if (!edited) return round;
+
+  let fromSlot = null;
+  for (const team of [edited.teamA, edited.teamB]) {
+    const index = team.indexOf(fromId);
+    if (index >= 0) {
+      fromSlot = { team, index };
+      break;
+    }
+  }
+  if (!fromSlot) return round;
+
+  // Tukar dengan pemain lain di match yang sama (mis. menukar pasangan atau
+  // menukar sisi) agar tidak ada nama yang muncul dua kali.
+  for (const team of [edited.teamA, edited.teamB]) {
+    const index = team.indexOf(toId);
+    if (index >= 0) {
+      team[index] = fromId;
+      fromSlot.team[fromSlot.index] = toId;
+      return { ...round, matches };
+    }
+  }
+
+  const saved = savedMatchIds instanceof Set ? savedMatchIds : new Set(savedMatchIds ?? []);
+
+  // Tukar dengan pemain dari match lain yang belum tersimpan agar tidak ada
+  // pemain ganda dalam satu ronde.
+  for (const match of matches) {
+    if (match.id === matchId || saved.has(match.id)) continue;
+    for (const team of [match.teamA, match.teamB]) {
+      const index = team.indexOf(toId);
+      if (index >= 0) {
+        team[index] = fromId;
+        fromSlot.team[fromSlot.index] = toId;
+        return { ...round, matches };
+      }
+    }
+  }
+
+  // Pemain yang sedang istirahat masuk, pemain lama pindah ke daftar istirahat.
+  const resting = [...round.resting];
+  const restIndex = resting.indexOf(toId);
+  if (restIndex >= 0) {
+    resting[restIndex] = fromId;
+    fromSlot.team[fromSlot.index] = toId;
+    return { ...round, matches, resting };
+  }
+
+  // Pemain berasal dari match tersimpan (atau di luar ronde ini): cukup isi
+  // slot yang diedit. Match tersimpan tidak diubah sama sekali.
+  fromSlot.team[fromSlot.index] = toId;
+  return { ...round, matches };
 }
 
 /**

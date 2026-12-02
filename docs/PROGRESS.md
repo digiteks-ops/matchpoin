@@ -14,6 +14,59 @@ Base tag: `pre-refactor`
 | 6 — Vercel | PARTIAL | Production deploy requires merge/Production Branch switch + env vars (`SUPABASE_SERVICE_ROLE_KEY`, Supabase URL/anon key, `NEXT_PUBLIC_SITE_URL`) |
 | 7 — Final report | NOT STARTED | After production deploy verification |
 
+## Phase 5J — Form buat pertandingan: slot di langkah Mode, hapus pemain, aturan pasangan (2026-12-02)
+
+- **Slot masuk ke langkah Mode**: langkah ``Slot & Pemain`` dihapus dari `STEPS` (kini 9 langkah); jumlah slot pemain diketik manual lewat input `openSlots` di langkah ``Mode`` dengan teks bantuan minimal slot dan total pemain. Ringkasan wizard memakai `effectiveFormat` sehingga badge format ikut format yang benar-benar dikirim.
+- **Mexicano otomatis**: `autoMexicano` menyalakan format Mexicano begitu total pemain (host + slot dibuka) lebih dari 4, dan pemilih format manual diganti kartu penjelasan agar tidak bisa menimpa hasil otomatis. Payload kirim tetap `format: effectiveFormat`.
+- **Mode Tantang tanpa isian slot**: cabang Tantang hanya menampilkan `PlayerPicker` (partner host, lawan, partner lawan) plus keterangan ``Slot otomatis: 1 vs 1 / 2 vs 2``; `openSlots` tidak dikirim pada mode ini.
+- **Cari pemain dengan mengetik**: seluruh slot pemain di `/matches/new` memakai `PlayerPicker` (combobox pencarian) — bukan `<select>` — termasuk tim admin.
+- **Hapus pemain terdaftar**: fungsi baru `removeMatchParticipant` (khusus host, menolak baris host sendiri, hanya saat status `open`/`full`) mengubah metadata peserta menjadi `cancelled` (atau `rejected` untuk permohonan pending), mencatat `removed_by`/`removed_at`, menyinkronkan `current_players`, membuka kembali status `full` → `open`, dan memperbarui anggota chat. Baris peserta tidak dihapus dan `left_at` sengaja tidak diisi supaya pemain yang sama masih bisa mendaftar lagi lewat `join_match` (tabel punya indeks unik `match_id, user_id`). Rute baru `POST /api/matches/[id]/remove-player`; tombol hapus (`UserMinus`) muncul di baris pemain pada susunan tim dan daftar pemain rotasi/Mexicano. `MATCH_SELECT` kini ikut membaca `left_at` agar peserta yang keluar tidak lagi tampil di susunan (pembacaan `left_at` pada susunan tim juga membuat baris `leave_match` konsisten disembunyikan).
+- **Bermain 2 kali dalam 7 hari tidak lagi diblokir**: `SAME_PAIR_MAX_MATCHES` naik dari 2 ke 3, sehingga `assertChallengePairLimit` dan `exceedsPairLimit` baru menandai pertandingan ketiga; ambang `loadRepeatedPairs` di admin juga memakai konstanta yang sama.
+- **Host tampil di `/matches/mine`**: kartu Pertandingan Saya memuat `CommunityLogo`/avatar host dan ``Host: <PlayerName>`` persis seperti kartu `/matches`, ditambah hitungan pemain terkonfirmasi.
+- **Verifikasi**: `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run test:unit` **475/475** lulus (`scripts/unit/match-remove-player.test.mjs` baru, `scripts/unit/phase2-host-match.test.mjs` mengikuti wizard 9 langkah, `scripts/unit/phase4-player-matches.test.mjs` mengikuti batas pasangan 3, `scripts/supabase/match-card-host.test.mjs` mengunci kartu `/matches/mine`).
+
+## Phase 5I — Referral dari share laga, nama Liga Komunitas, seed komunitas (2026-12-02)
+
+- **Share laga + referral**: tautan berbagi pertandingan sekarang memakai `matchShareUrl()` dan membawa `?ref=<kode komunitas/host>`. Kode diambil dari komunitas yang terpasang pada laga, lalu fallback ke komunitas milik penyelenggara. Halaman login meneruskan `ref` ke pendaftaran dan OAuth, dan `redirectTo` dipertahankan sampai pendaftaran selesai sehingga pemain baru kembali ke detail laga. Verifikasi Playwright: kartu share host menampilkan `https://matchpoin.web.id/matches/<id>?ref=8DADD4224C`; tautan WhatsApp juga memuat kode yang sama.
+- **Nama pemain Liga Komunitas**: query `users` tidak terbaca oleh pengunjung anonim di produksi sehingga semua nama jatuh ke “Pemain”. Identitas anggota dan admin komunitas kini dibaca dari view `public_players` (`display_name`), dengan fallback profil privat lewat service role. Nama admin komunitas juga ikut benar (mis. IKA17 → “Admin IKA17”, Tennis Karbos → “Bumi Tennis”).
+- **Peringkat MPR**: `buildCommunityLeague` memakai `display_name` lebih dulu dan tetap mengurutkan berdasarkan MPR menurun, lalu kemenangan, selisih game, jumlah main, dan nama. Tabel liga dibuat lebih ramping di mobile (`min-w-[300px]`) dan nama panjang dipotong dengan tooltip.
+- **Seed dummy komunitas**: `scripts/supabase/seed-dummy.mjs` kini menyebar 25 pemain dummy sebagai anggota `approved` ke seluruh komunitas (30 keanggotaan di 6 komunitas) dan membuat satu laga liga terkonfirmasi per komunitas bila ada pasangan sejenis. Seed juga diperbaiki agar membuat laga sebagai `open` dulu sebelum menambah peserta (guard match selesai) dan tetap jalan bila kolom `rating_history.engine_config` belum ada. Hasil: setiap komunitas punya nama, MPR, serta kolom Main/M–K yang terisi.
+- **Verifikasi**: `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run test:unit` **470/470** lulus. (Statistik ini dari Phase 5I; suite bertambah pada Phase 5J.)
+
+## Phase 5H — Rapikan layout /profile (2026-12-02)
+
+- **Kolom kanan kosong di desktop**: kartu **Statistik & Riwayat** dipindah dari bawah grid ke dalam kolom kanan (setelah **Preferensi Matchmaking**), sehingga tinggi kolom kiri dan kanan seimbang dan tidak ada ruang kosong besar.
+- **Nama panjang**: baris nama pada kartu profil sekarang `flex-wrap` dan `break-words` dengan `min-w-0`, jadi nama panjang atau badge tambahan tidak lagi mendorong tombol Edit keluar layar.
+- **Header statistik responsif**: judul dan tombol **Lihat Pertandingan** sekarang bertumpuk di mobile dan baru sejajar di `sm`, dengan tombol selebar kartu di mobile.
+- **Verifikasi**: `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run test:unit` **468/468** lulus. Playwright viewport 1440px dan 390px: tidak ada overflow horizontal (`scrollWidth === innerWidth`), kolom kiri/kanan sejajar dan kartu statistik mengisi kolom kanan.
+
+## Phase 5G — Satukan lebar halaman desktop & mobile (2026-12-02)
+
+- **Akar masalah**: halaman memakai `.container` (padding bawaan 1rem, `max-w` hanya aktif di layar ≥1536px) lalu ditimpa `max-w-3xl/4xl/5xl/6xl` yang berbeda-beda. Navbar/footer juga memakai `.container` tanpa `px-4 sm:px-6`, sehingga tepi konten tidak sejajar dan tiap halaman punya lebar berbeda.
+- **Solusi**: utilitas baru `.page-shell` (`mx-auto w-full max-w-6xl px-4 sm:px-6`) di `src/app/globals.css`, dipakai navbar, footer, skeleton, layout admin, dan seluruh halaman aplikasi. Semua `container mx-auto` + `max-w-*` halaman dihapus agar lebarnya seragam **1152px** di desktop dan penuh dengan padding konsisten di mobile.
+- **Halaman sempit yang sengaja dipertahankan**: kartu autentikasi, halaman legal, undangan, dan form hasil admin memakai lebar baca lebih kecil, tetapi tetap memakai padding yang sama.
+- **Verifikasi**: `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run test:unit` **468/468** lulus. Pengukuran Playwright di viewport 1440px: navbar dan konten `/matches`, `/communities`, `/leaderboard`, `/players`, `/tournament` semuanya `left=144, width=1152`; di viewport 390px keduanya penuh selebar layar.
+
+## Phase 5F — Submit skor Tantang vs Open & freeze per Match di rotasi (2026-12-02)
+
+- **Submit skor Tantang Pemain**: seluruh slot wajib terisi (tunggal 1 vs 1, ganda 2 vs 2). Validasi server (`submitMatchResult`) membaca `is_challenge` + `max_players`; validasi klien memakai `isChallengeMatch`.
+- **Submit skor Open Match**: cukup memenuhi jumlah minimum pemain yang bisa bertanding (tunggal 2, ganda 4), walaupun slot yang dibuka host belum penuh. Contoh **8 pemain / 10 slot** sekarang bisa submit dari klien maupun server.
+- **Foto bukti opsional untuk host**: host tidak wajib mengunggah foto saat submit skor; pemain non-host tetap wajib. Kartu **Hasil Pertandingan** utama disembunyikan untuk host open match berotasi karena submit sudah dilakukan per card **Match**.
+- **Rotasi Mexicano di detail laga**: setiap nama pemain menampilkan rating (`Abdi (3300)`), daftar memakai penomoran **Match 1, Match 2, Match 3** (bukan ronde), setiap match punya input skor + tombol **Simpan Skor**, dan match yang sudah disubmit langsung membekukan nama pemainnya. Skor disimpan sebagai match Mexicano lewat `/api/host/matches` dengan idempotency key, lalu dipulihkan dari cache lokal.
+- **Freeze hanya pada match tersimpan**: setelah skor disimpan, hanya match itu yang mengunci nama pemain. Match yang belum disubmit tetap bisa ditukar pemainnya. Saat ada match tersimpan di ronde yang sama/berikutnya, pertukaran hanya dilakukan dalam ronde tersebut (`swapPlayerInRound`) agar match tersimpan tidak dibangun ulang.
+- **Substitusi pemain pulang**: host tetap bisa mengganti pemain pada match yang belum disimpan walaupun jumlah main menjadi tidak rata. Pemain pengganti boleh berasal dari ronde lain, dari match tersimpan, pemain istirahat, atau pemain terdaftar yang baru ditambahkan; penambahan pemain setelah ada skor tersimpan tidak membuat ulang jadwal (`meta.signature` diperbarui agar sesi tetap pulih). Pergantian memakai `assignPlayerInRound` sehingga hanya match yang diedit yang berubah: bila pengganti sudah bermain di match tersimpan pada ronde yang sama, roster match tersimpan tetap dipertahankan, dan menukar dua pemain dalam match yang sama tidak menggandakan nama.
+- **Rotasi di detail laga menyimpan jadwal**: ronde, urutan seed, dan jumlah match ikut di-cache bersama skor (format v2). Dengan begitu menambah/mengganti pemain atau memuat ulang halaman tidak menghapus status freeze match yang sudah disubmit.
+- **Jumlah match tidak ikut beku**: setelah ada skor tersimpan, kolom **Jumlah match** dan tombol **+1 Match** / **Tambah Match** tetap aktif. Menambah match menyambung ronde baru di belakang lewat `appendRounds` sehingga match tersimpan beserta skornya tidak dibangun ulang; mengurangi match hanya memangkas match ujung yang belum tersimpan dan ditolak bila melewati match tersimpan terakhir (`savedMatchFloor`). Berlaku di panel rotasi detail laga maupun scheduler Mexicano.
+- **Nama pemain tampil lengkap**: judul tim pada kartu hasil tidak lagi dipotong `line-clamp`/`truncate`, sehingga empat nama pemain ganda selalu terbaca (baris daftar anggota dan tim hasil memakai `break-words`).
+- **Verifikasi**: `npm run test:unit` **468/468 lulus** (termasuk `phase2-rotation`, `mexicano-core`, `mexicano-rating`, `mexicano-append-rounds`, `phase2-score-rules`, dan pembaruan `security`), `npx tsc --noEmit` dan eslint bersih. Uji manual di dev server: tombol **+1 Match** menambah Match 9/10 tanpa mengubah match `r2-1` yang sudah tersimpan, dan pengurangan di bawah match tersimpan ditolak dengan pesan minimal.
+
+## Phase 5E — Tim ganda seimbang, saran aturan, & rotasi otomatis >4 pemain (2026-12-01)
+
+- **Tambah pemain komunitas**: host memilih **Tim A / Tim B** per pemain pada ganda, server memvalidasi kapasitas tiap tim dan menolak tim yang sudah penuh; penambahan tanpa pilihan tim otomatis menyeimbangkan 2 vs 2. Endpoint `POST /api/matches/[id]/community-players` menerima `players: [{ userId, team }]` (format lama `userIds` tetap didukung).
+- **Saran aturan pertandingan**: `DEFAULT_RACE_TO_SCORE = 6`, `DEFAULT_COURT_SWITCH_AT = 3`; kartu aturan kembali menampilkan label **Saran format** dan **Saran court change** (tidak wajib). Metadata laga baru memakai nilai ini.
+- **Rotasi otomatis**: Open Match ganda dengan **lebih dari 4 pemain** (atau format Mexicano) menampilkan `MatchRotationPanel` memakai generator Mexicano: saran tim seimbang berdasarkan MPR, host bisa menukar pemain per slot (jadwal ronde berikutnya dibuat ulang otomatis), input jumlah match, tombol **Acak ulang**, penanda **Seimbang/Selisih MPR**, dan rekap **Jumlah main pemain**.
+- **Verifikasi**: `npm run test:unit` 421/421 lulus (termasuk tes baru `phase2-rotation`), `npx tsc --noEmit` dan eslint bersih.
+
 ## Phase 5D — Copy kualifikasi /tournament & logo komunitas rusak (2026-12-01)
 
 - **Copy Main Event**: teks "8 besar Beginner & 8 besar Intermediate setiap kategori" di `/tournament` diganti menjadi **"Khusus 8 Top Rank Setiap Kategori"** (badge hero, langkah Road to Main Event, dan daftar ketentuan). Deskripsi tiap kategori (Single Man, Double Man, Double Woman) menjadi **"Top 8 Rank Beginner & Intermediate lolos ke Main Event."** Copy yang sama diselaraskan di `/tournament/daftar`.
@@ -374,3 +427,49 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` sukses (exit code 0).
 - Playwright: `tests/e2e/floating-chat.spec.ts` (3 tes) dan `tests/e2e/match-chat.spec.ts` (2 tes) lulus. Helper e2e diperbarui untuk redirect login ke `/player`, label tombol "Buat Pertandingan Terbuka", dan rentang MPR open match 1000-16500 agar akun uji bisa bergabung.
 - Migrasi database tidak diperlukan untuk fitur ini; RPC `mark_conversation_read` dan kolom `last_read_at` sudah ada di Supabase live.
+
+## Phase 4 - Penyatuan Alur Buat Pertandingan (/matches/new & /host/matches/new) (2026-12-01)
+
+### Alur wizard bersama
+- `src/components/matches/match-wizard.tsx` (`MatchWizard`) menyatukan pembuatan pertandingan untuk semua role (`player`, `host`, dan `admin`) dalam wizard 9 langkah: `Komunitas` -> `Jenis` -> `Mode` -> `Jadwal & Lapangan` -> `Privasi` -> `Rentang MPR` -> `Gender` -> `Pengulangan` -> `Peran Host`. Form slot & pemain tidak lagi menjadi langkah tersendiri; jumlah slot diketik manual di langkah `Mode`.
+- `src/app/host/matches/new/HostMatchWizard.tsx` kini me-re-export `MatchWizard`, sementara `src/app/host/matches/new/page.tsx` tetap menampilkan kartu format `Mexicano` dan `Catat Hasil`.
+- `src/app/matches/new/page.tsx` memakai `MatchWizard` dengan dukungan `?invite=<userId>` (otomatis mode `Tantang` dan lawan terisi), `?category=<MatchCategory>`, dan panel khusus admin (`Susunan tim (Admin)` + `Skor akhir (opsional)` yang dikirim ke `/api/admin/matches/[id]/result`).
+
+### Pembatasan komunitas & rute API
+- `src/app/matches/new/page.tsx` memuat komunitas server-side via `listHostCommunities(user.id)` hanya saat pengguna memiliki role `host`. Pemain biasa menerima daftar kosong dan dropdown komunitas dikunci pada "Tanpa komunitas (boleh dilewati)".
+- `resolveMatchCommunityId()` di `src/lib/services/match-service.ts` hanya menerima komunitas yang dikelola user sebagai `admin_id` atau `community_hosts` (menolak anggota biasa dengan pesan `"Hanya host komunitas yang dapat memasang komunitas pada pertandingan."`).
+- `src/app/api/host/matches/create/route.ts` dibuka untuk semua pengguna masuk (`getSupabaseSession()`), mendukung mode `Open Match` (termasuk `Carikan Lawan`), mode `Tantang` (`inviteOpponent`), serta susunan tim eksplisit admin (`team1UserIds`/`team2UserIds`). Rute `/api/matches/create` tetap dipertahankan untuk kompatibilitas.
+
+### Verifikasi
+- `npm run test:unit` **410/410** lulus saat Phase 4 ditutup (`scripts/unit/phase2-host-match.test.mjs` mengikuti wizard saat itu; lihat Phase 5J untuk urutan 9 langkah terbaru).
+- `npx tsc --noEmit` bersih (exit code 0).
+- `npm run lint` bersih (tanpa warning atau error).
+- `npm run build` sukses (exit code 0).
+
+## Phase 5 - Perbaikan Hasil Pertandingan, +1 Match, dan Foto Bersama (2026-12-02)
+
+### Nama pemain tidak lengkap di halaman hasil
+- Akar masalah: `isSinglesMatch` di `src/components/matches/match-detail-client.tsx` memakai kolom `match_kind`, padahal kolom itu punya default `'single'` di database dan **tidak pernah diisi** oleh jalur Mexicano (`host-record-service.ts`) maupun data lama (yang hanya punya `metadata.category`). Akibatnya match ganda terbaca sebagai tunggal dan `finalTeam2.slice(0, 1)` membuang pemain keempat.
+- Perbaikan: jenis pertandingan kini ditentukan dari `match.category.includes("singles")`, sehingga keempat nama tampil di match `8d9d725a…` dan `198a9a04…` (keduanya `metadata.category = 'mens_doubles'` dengan `match_kind = 'single'`).
+
+### Jumlah match tidak lagi dibekukan (+1 Match)
+- `appendRounds()` di `src/lib/matches/mexicano-core.mjs` menyambung ronde baru di belakang jadwal yang ada: ronde lama dikembalikan **identik byte demi byte** (`JSON.stringify` prefix sama) sehingga match yang sudah tersimpan tetap beku, indeks ronde melanjutkan `max(index) + 1`, dan `previousRounds` dipakai generator agar rotasi tetap adil (pemain yang paling sedikit bermain dipilih lebih dulu).
+- Tombol **+1 Match** dipasang di dua tempat: panel rotasi `/matches/[id]` (`match-rotation-panel.tsx`) dan scheduler Mexicano `/host/matches/mexicano` (`mexicano-scheduler.tsx`). Keduanya tidak lagi terhalang `scheduleLocked`; yang dikunci hanya mode/urutan, bukan jumlah match.
+- `changeMatchCount()` di scheduler tetap diblokir saat jadwal terkunci karena menurunkan jumlah akan menghapus ronde tersimpan.
+
+### Nama pemain tidak boleh terisi 2x dalam satu match
+- Modul baru `src/lib/matches/lineup-core.mjs` (+ `.d.mts`) berisi `filledSlotIds()`, `selectablePlayers()`, `findDuplicatePlayerId()`, dan `DUPLICATE_PLAYER_MESSAGE`.
+- Dropdown `PlayerSelect` (panel rotasi) dan `PlayerSlot` (scheduler Mexicano) memakai `selectablePlayers(players, filledSlotIds(match.teamA, match.teamB), id)` sehingga pemain yang sudah menempati slot lain tidak bisa dipilih lagi, sementara nilai yang sedang aktif tetap tampil.
+- Server tetap memvalidasi: `updateMatchLineup()` di `src/lib/services/match-service.ts` melempar `DUPLICATE_PLAYER_MESSAGE`. Generator Mexicano sendiri sudah bebas duplikat (diuji fuzz 2000 operasi untuk roster 4–12 pemain).
+
+### Foto bersama Open Match (opsional, satu foto)
+- Modul murni `src/lib/matches/group-photo-core.mjs` (+ `.d.mts`) menyimpan referensi di `matches.metadata.group_photo` (`{ path, uploaded_by, uploaded_at }`) — tidak perlu kolom/tabel baru, dan unggahan baru otomatis menggantikan yang lama sehingga selalu paling banyak satu foto.
+- Berkas disimpan di bucket **publik** `match-results` (bukan `match-proofs` yang privat), mengikuti layout RLS bucket: `matches/{matchId}/{userId}/{uuid}.{ext}`. Validasi memakai ulang `validatePhotoProof` (magic bytes, EXIF/GPS dibuang) dengan batas 5 MB.
+- Rute baru `POST`/`DELETE /api/matches/[id]/group-photo`; hak akses dijaga `assertMatchPhotoAccess()` (penyelenggara atau peserta terkonfirmasi). Peserta memakai admin client untuk menulis `matches` karena RLS hanya mengizinkan penyelenggara.
+- UI `src/components/matches/group-photo-panel.tsx` dirender di `match-detail-client.tsx` sebagai panel di bawah susunan pemain. Foto bersifat opsional: tidak ada satu pun jalur kirim hasil yang mewajibkannya.
+
+### Verifikasi
+- `npm run test:unit` **460/460** lulus, termasuk berkas baru `scripts/unit/lineup-core.test.mjs`, `scripts/unit/mexicano-append-rounds.test.mjs`, dan `scripts/unit/group-photo.test.mjs`.
+- `npx tsc --noEmit` bersih, `npm run lint` bersih.
+- Playwright manual: halaman `8d9d725a…` dan `198a9a04…` menampilkan 4 nama pemain; `+1 Match` menambah Match 9 pada jadwal 8 ronde tersimpan beserta notice "Match 9 ditambahkan. Match yang sudah tersimpan tidak berubah."; dropdown slot kedua tidak lagi memuat pemain yang sudah dipakai slot pertama; unggah → muat ulang → hapus foto bersama berhasil dan objek Storage benar-benar terhapus (0 sisa di bucket).
+- Migrasi database tidak diperlukan; bucket `match-results` beserta RLS-nya sudah ada di Supabase live.

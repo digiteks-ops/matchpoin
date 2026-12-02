@@ -6,7 +6,6 @@ import {
   logicalMaxPlayers,
   type MatchCategory,
 } from "@/lib/matches/constants";
-import { hasPlayedBefore } from "@/lib/services/match-service";
 import { syncMatchChatMembers } from "@/lib/services/chat-service";
 import { isChallengeExpired } from "@/lib/matches/challenge-core.mjs";
 import { notifyChallengeResponse } from "@/lib/notifications/notification-service";
@@ -118,10 +117,9 @@ export async function invitePlayerToMatch(
     throw new Error("Hanya penyelenggara yang dapat mengundang pemain.");
   }
 
-  const alreadyPlayed = await hasPlayedBefore(supabase, organizerId, inviteeId);
-  if (alreadyPlayed) {
-    throw new Error("Anda sudah pernah bertanding dengan pemain ini. Anti-rematch aktif.");
-  }
+  // Anti-rematch tidak lagi memblokir undangan setelah satu pertandingan.
+  // Batas rating-farming ditangani `assertChallengePairLimit` (maksimal
+  // SAME_PAIR_MAX_MATCHES dalam SAME_PAIR_WINDOW_DAYS hari).
   if (match.status !== "open") {
     throw new Error("Undangan hanya dapat dikirim untuk pertandingan yang masih dibuka.");
   }

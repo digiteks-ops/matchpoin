@@ -13,6 +13,11 @@ import { createClient } from "@/lib/supabase/client";
 import { ensurePlayerRecords, syncSignupWhatsapp } from "@/lib/services/player-service";
 import { recordLastSeen } from "@/lib/services/last-seen";
 import { mapSignInError } from "@/lib/auth/auth-errors-core.mjs";
+import {
+  isReferralCode,
+  normalizeReferralCode,
+  referralSignupPath,
+} from "@/lib/referral/referral-core.mjs";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 
@@ -28,6 +33,10 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirectTo") || "/player";
   const queryError = searchParams.get("error");
+  const normalizedRef = normalizeReferralCode(searchParams.get("ref"));
+  // Bawa referral dari tautan pertandingan ke pendaftaran/OAuth. Tanpa ini,
+  // pemain baru yang masuk lewat tautan laga kehilangan atribusi host.
+  const referralCode = isReferralCode(normalizedRef) ? normalizedRef : "";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,6 +46,15 @@ function LoginForm() {
   const [isLoading, setIsLoading] = useState(false);
 
   const safeRedirect = redirectTo.startsWith("/") ? redirectTo : "/player";
+  const registerBase = referralSignupPath(referralCode);
+  // Pertahankan tujuan awal (mis. detail laga dari tautan share) saat pemain
+  // memilih mendaftar, bukan sekadar kembali ke /player.
+  const registerHref =
+    safeRedirect !== "/player"
+      ? `${registerBase}${registerBase.includes("?") ? "&" : "?"}redirectTo=${encodeURIComponent(
+          safeRedirect
+        )}`
+      : registerBase;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,7 +120,11 @@ function LoginForm() {
             </div>
           )}
 
-          <OAuthButtons redirectTo={safeRedirect} mode="signin" />
+          <OAuthButtons
+            redirectTo={safeRedirect}
+            mode="signin"
+            referralCode={referralCode}
+          />
 
           <div className="space-y-2">
             <Label htmlFor="email">Alamat Email</Label>
@@ -159,7 +181,7 @@ function LoginForm() {
           <div className="text-center text-xs text-slate-500">
             Belum memiliki akun MATCHPOIN?{" "}
             <Link
-              href="/register"
+              href={registerHref}
               className="font-bold text-matchpoin-navy hover:underline"
             >
               Daftar Sekarang

@@ -36,7 +36,7 @@ export default async function InvitationPage({
   if (!invitation) {
     return (
       <div className="flex-1 bg-slate-50 py-12">
-        <div className="container mx-auto max-w-xl px-4 sm:px-6">
+        <div className="page-shell max-w-xl px-4 sm:px-6">
           <Card className="border-slate-200">
             <CardHeader>
               <CardTitle className="text-base">Undangan tidak ditemukan</CardTitle>
@@ -59,7 +59,7 @@ export default async function InvitationPage({
 
   return (
     <div className="flex-1 bg-slate-50 py-10">
-      <div className="container mx-auto max-w-xl space-y-4 px-4 sm:px-6">
+      <div className="page-shell max-w-xl space-y-4 px-4 sm:px-6">
         <Card className="border-slate-200">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">

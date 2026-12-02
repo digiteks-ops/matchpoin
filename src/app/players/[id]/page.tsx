@@ -209,7 +209,7 @@ export default function PublicPlayerProfilePage() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto px-4 sm:px-6 max-w-4xl space-y-6">
+      <div className="page-shell space-y-6">
         <div className="flex items-center justify-between">
           <Link
             href="/players"

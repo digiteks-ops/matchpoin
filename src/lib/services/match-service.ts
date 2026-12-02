@@ -17,6 +17,17 @@ import {
   buildMatchRoster,
   MatchRosterError,
 } from "@/lib/mysql/match-roster-core.mjs";
+import { DUPLICATE_PLAYER_MESSAGE } from "@/lib/matches/lineup-core.mjs";
+import {
+  readGroupPhoto,
+  withGroupPhoto,
+  withoutGroupPhoto,
+} from "@/lib/matches/group-photo-core.mjs";
+import {
+  publicMatchGroupPhotoUrl,
+  removeMatchGroupPhotoObject,
+  uploadMatchGroupPhoto,
+} from "@/lib/storage/supabase";
 import {
   buildMatchDates,
   matchesGender,
@@ -24,6 +35,8 @@ import {
   type HostMatchOptions,
 } from "@/lib/matches/host-match-core.mjs";
 import {
+  DEFAULT_COURT_SWITCH_AT,
+  DEFAULT_RACE_TO_SCORE,
   MATCH_CATEGORY_LABELS,
   VALID_CATEGORIES,
   categoryForHostMatch,
@@ -255,6 +268,20 @@ function logicalPlayerCap(
   return logicalMaxPlayers(category);
 }
 
+/**
+ * Kapasitas nyata sebuah pertandingan.
+ *
+ * Slot yang dibuka host tidak lagi dipotong jumlah pemain inti: host boleh
+ * membuka slot tambahan untuk rotasi mexicano. `max_players` yang tersimpan
+ * saat pembuatan sudah memuat kapasitas itu; data lama kembali ke kapasitas
+ * kategori.
+ */
+function capacityForMatch(maxPlayers: unknown, logicalPlayers: number): number {
+  const stored = Number(maxPlayers);
+  if (Number.isFinite(stored) && stored >= 1) return Math.floor(stored);
+  return Math.max(logicalPlayers, 1);
+}
+
 interface RosterParticipant {
   userId: string;
   team: 1 | 2;
@@ -375,9 +402,12 @@ async function getProfilesForUsers(userIds: string[]) {
 }
 
 /**
- * Memvalidasi komunitas yang dipasang pada pertandingan. Pemain hanya boleh
- * memasang komunitas tempat ia menjadi admin atau anggota yang sudah disetujui.
- * Mengembalikan `null` bila tidak ada komunitas yang diminta.
+ * Memvalidasi komunitas yang dipasang pada pertandingan.
+ *
+ * Hanya host komunitas yang boleh memasangnya: pemilik (`communities.admin_id`)
+ * atau host tambahan (`community_hosts`). Menjadi anggota biasa tidak cukup —
+ * pertandingan komunitas tampil di halaman komunitas, jadi hanya pengelolanya
+ * yang boleh mewakilinya. Mengembalikan `null` bila tidak ada komunitas diminta.
  */
 async function resolveMatchCommunityId(
   supabase: ReturnType<typeof createClient>,
@@ -397,15 +427,18 @@ async function resolveMatchCommunityId(
   if (!community) throw new Error("Komunitas tidak ditemukan.");
   if (community.admin_id === userId) return community.id;
 
-  const { data: membership } = await supabase
-    .from("community_members")
-    .select("status")
+  const { data: hostRow, error: hostError } = await supabase
+    .from("community_hosts")
+    .select("user_id")
     .eq("community_id", id)
     .eq("user_id", userId)
     .maybeSingle();
 
-  if (!membership || membership.status !== "approved") {
-    throw new Error("Anda hanya dapat memasang komunitas yang Anda ikuti.");
+  if (hostError) throw new Error("Data komunitas tidak dapat dibaca.");
+  if (!hostRow) {
+    throw new Error(
+      "Hanya host komunitas yang dapat memasang komunitas pada pertandingan."
+    );
   }
   return community.id;
 }
@@ -440,8 +473,9 @@ async function assertChallengeQuota(
 }
 
 /**
- * Anti rating-farming: pasangan yang sama dibatasi SAME_PAIR_MAX_MATCHES
- * pertandingan dalam SAME_PAIR_WINDOW_DAYS hari.
+ * Anti rating-farming: pasangan yang sama baru diblokir pada pertandingan
+ * ke-`SAME_PAIR_MAX_MATCHES` dalam `SAME_PAIR_WINDOW_DAYS` hari. Bermain dua
+ * kali dengan lawan yang sama dalam sepekan tetap diperbolehkan.
  */
 async function assertChallengePairLimit(
   supabase: ReturnType<typeof createClient>,
@@ -601,6 +635,7 @@ export async function createOpenMatch(
         input.matchKind ?? (input.category.includes("doubles") ? "double" : "single"),
       gender: input.gender,
       hostRole: input.hostRole,
+      format: input.format,
       minRating: input.minRating,
       maxRating: input.maxRating,
       openSlots: input.openSlots,
@@ -677,10 +712,12 @@ export async function createOpenMatch(
   const remainingSlots = Math.max(0, roster.maxPlayers - roster.currentPlayers);
   let openSlots: number | null = null;
   if (matchType === "open" && remainingSlots > 0) {
-    // Slot yang dibuka host dibatasi kapasitas pertandingan yang tersisa.
-    openSlots = Math.min(hostOptions.openSlots, remainingSlots);
-    if (openSlots < 1) openSlots = remainingSlots;
+    // Host menentukan jumlah slot yang dibuka; tidak lagi dipotong kapasitas
+    // inti supaya pemain tambahan bisa ikut rotasi (mexicano).
+    openSlots = Math.max(hostOptions.openSlots, remainingSlots);
   }
+  // Kapasitas pertandingan mengikuti slot yang benar-benar dibuka.
+  const capacity = openSlots ? roster.currentPlayers + openSlots : roster.maxPlayers;
   const playerIds = Array.from(new Set(roster.participants.map((participant) => participant.userId)));
   const referencedPlayers = playerIds.filter((id) => id !== userId);
 
@@ -775,8 +812,8 @@ export async function createOpenMatch(
     reclub_link: input.reclubLink || null,
     end_time: endTime,
     open_slots: openSlots,
-    race_to: input.raceToScore ?? 6,
-    court_switch_at: input.courtSwitchAt ?? 4,
+    race_to: input.raceToScore ?? DEFAULT_RACE_TO_SCORE,
+    court_switch_at: input.courtSwitchAt ?? DEFAULT_COURT_SWITCH_AT,
     court_swapped: false,
     manual_court: !resolvedCourtId,
     court_name: manualCourtName || null,
@@ -790,6 +827,7 @@ export async function createOpenMatch(
     match_kind: matchKind,
     gender: hostOptions.gender,
     host_role: hostRole,
+    format: hostOptions.format,
     match_finder: hostOptions.matchFinder,
     repeat: hostOptions.repeat,
   };
@@ -829,13 +867,14 @@ export async function createOpenMatch(
       title,
       description: input.description?.trim() || null,
       court_id: resolvedCourtId,
+      community_id: communityId,
       organizer_id: userId,
       match_date: input.matchDate,
       start_time: startTime,
       duration_minutes: duration,
-      max_players: roster.maxPlayers,
+      max_players: capacity,
       current_players: 0,
-      status: isChallenge ? "open" : roster.status,
+      status: isChallenge || openSlots ? "open" : roster.status,
       // Privasi terpisah dari tipe pertandingan: pertandingan host selalu
       // terbuka untuk pengajuan slot, tetapi dapat disembunyikan dari daftar
       // terbuka bila host memilih "Privat".
@@ -1231,8 +1270,10 @@ export async function acceptParticipantRequest(
   const meta = asMetadata(match.metadata);
   const category = normalizeCategory(meta.category ?? "mens_singles");
   const logicalPlayers = logicalPlayerCap(meta, category, match.match_kind);
+  // Kapasitas mengikuti `max_players` yang sudah memuat slot tambahan host.
+  const capacity = capacityForMatch(match.max_players, logicalPlayers);
   const confirmed = await countConfirmedPlayers(supabase, matchId);
-  if (confirmed >= logicalPlayers) {
+  if (confirmed >= capacity) {
     throw new Error("Slot pertandingan sudah penuh.");
   }
 
@@ -1257,17 +1298,17 @@ export async function acceptParticipantRequest(
   const confirmedRoster = (roster ?? []).filter(
     (entry) => entry.is_organizer || asParticipantMetadata(entry.metadata).status === "confirmed"
   );
-  const playersPerTeam = Math.max(1, Math.ceil(logicalPlayers / 2));
+  const playersPerTeam = Math.max(1, Math.ceil(capacity / 2));
   const team1Count = confirmedRoster.filter((entry) => teamOf(entry.team) === 1).length;
   const team2Count = confirmedRoster.filter((entry) => teamOf(entry.team) === 2).length;
   const hasHostRow = confirmedRoster.some((entry) => Boolean(entry.is_organizer));
   const preferredTeam =
     participant.team === 1 ? 1 : participant.team === 2 ? 2 : null;
   let team: 1 | 2;
-  if (logicalPlayers <= 1) {
+  if (capacity <= 1) {
     // Sesi coaching: satu pemain, tidak ada tim lawan.
     team = 1;
-  } else if (logicalPlayers <= 2) {
+  } else if (capacity <= 2) {
     // Tanpa host bermain, pemain pertama boleh mengisi Tim 1.
     team = hasHostRow ? 2 : preferredTeam ?? (team1Count < 1 ? 1 : 2);
   } else if (preferredTeam) {
@@ -1296,7 +1337,7 @@ export async function acceptParticipantRequest(
 
   const teamAfterAccept =
     confirmedRoster.filter((entry) => teamOf(entry.team) === team).length + 1;
-  const matchBecomesFull = confirmed + 1 >= logicalPlayers;
+  const matchBecomesFull = confirmed + 1 >= capacity;
 
   // Multiple players may wait for the same slot. Once the host picks one and
   // that slot (or the whole match) is full, close the remaining requests so
@@ -1322,7 +1363,7 @@ export async function acceptParticipantRequest(
     }
   }
 
-  const newStatus: MatchStatus = confirmed + 1 >= logicalPlayers ? "full" : "open";
+  const newStatus: MatchStatus = confirmed + 1 >= capacity ? "full" : "open";
 
   const { error: matchUpdateError } = await supabase
     .from("matches")
@@ -1409,12 +1450,12 @@ async function loadCommunityAddContext(
   const hostRows = activeRows.filter((row) => row.is_organizer).length;
 
   // Host dapat membuka lebih sedikit slot daripada kapasitas logis; jangan
-  // melewati jumlah slot yang dibuka.
+  // melewati jumlah slot yang dibuka. Slot tambahan (mexicano) tetap dihitung.
   const openSlotsRaw = Number(meta.open_slots);
   const capacity =
     Number.isFinite(openSlotsRaw) && openSlotsRaw >= 1
-      ? Math.min(logicalPlayers, hostRows + openSlotsRaw)
-      : logicalPlayers;
+      ? Math.max(logicalPlayers, hostRows + openSlotsRaw)
+      : capacityForMatch(match.max_players, logicalPlayers);
   const effectiveCapacity = Math.max(capacity, 1);
 
   const teamOf = (value: unknown) => (value === 2 ? 2 : 1);
@@ -1525,14 +1566,29 @@ export async function listCommunityPlayersForMatch(
  * yang dibuka host, tidak menduplikasi peserta aktif, dan tetap menghormati
  * rentang MPR serta batas gender pertandingan.
  */
+export interface CommunityPlayerSelection {
+  userId: string;
+  team?: 1 | 2;
+}
+
 export async function addCommunityPlayersToMatch(
   matchId: string,
   organizerUserId: string,
-  userIds: string[]
+  selections: Array<string | CommunityPlayerSelection>
 ): Promise<{ added: number }> {
-  const requested = Array.from(
-    new Set(userIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0))
-  );
+  const requestedTeams = new Map<string, 1 | 2 | undefined>();
+  for (const selection of selections) {
+    if (typeof selection === "string") {
+      const id = selection.trim();
+      if (id && !requestedTeams.has(id)) requestedTeams.set(id, undefined);
+      continue;
+    }
+    if (!selection || typeof selection.userId !== "string") continue;
+    const id = selection.userId.trim();
+    if (!id) continue;
+    requestedTeams.set(id, selection.team === 2 ? 2 : selection.team === 1 ? 1 : undefined);
+  }
+  const requested = Array.from(requestedTeams.keys());
   if (requested.length === 0) throw new Error("Pilih minimal satu pemain komunitas.");
 
   const context = await loadCommunityAddContext(matchId, organizerUserId);
@@ -1617,23 +1673,45 @@ export async function addCommunityPlayersToMatch(
     ])
   );
 
-  let team1Count = context.team1Count;
-  let team2Count = context.team2Count;
-  const teamOf = (value: unknown) => (value === 2 ? 2 : 1);
+  const teamCounts: Record<1 | 2, number> = {
+    1: context.team1Count,
+    2: context.team2Count,
+  };
+  const assignedTeam = new Map<string, 1 | 2>();
+  const perTeam = Math.max(1, context.playersPerTeam);
 
   for (const userId of requested) {
+    const preference = requestedTeams.get(userId);
     let team: 1 | 2;
     if (context.capacity <= 1) {
       team = 1;
     } else if (context.capacity <= 2) {
-      team = context.hasHostRow ? 2 : team1Count < 1 ? 1 : 2;
+      // Tunggal: host selalu Tim A, lawan Tim B.
+      team = context.hasHostRow ? 2 : teamCounts[1] < 1 ? 1 : 2;
+    } else if (preference) {
+      if (teamCounts[preference] >= perTeam) {
+        throw new Error(`Tim ${preference === 1 ? "A" : "B"} sudah penuh.`);
+      }
+      team = preference;
     } else {
-      team =
-        team1Count < context.playersPerTeam && team1Count <= team2Count ? 1 : 2;
+      // Tanpa pilihan host, isi tim yang masih punya slot dan lebih sedikit
+      // pemain agar ganda tetap seimbang (2 vs 2).
+      const team1Available = teamCounts[1] < perTeam;
+      const team2Available = teamCounts[2] < perTeam;
+      if (team1Available && (!team2Available || teamCounts[1] <= teamCounts[2])) {
+        team = 1;
+      } else if (team2Available) {
+        team = 2;
+      } else {
+        throw new Error("Slot pertandingan sudah penuh.");
+      }
     }
-    if (teamOf(team) === 1) team1Count += 1;
-    else team2Count += 1;
+    teamCounts[team] += 1;
+    assignedTeam.set(userId, team);
+  }
 
+  for (const userId of requested) {
+    const team = assignedTeam.get(userId) ?? 1;
     const metadata = {
       status: "confirmed",
       role: "community_member",
@@ -1675,6 +1753,271 @@ export async function addCommunityPlayersToMatch(
 }
 
 /**
+ * Menyusun ulang tim peserta terkonfirmasi (khusus penyelenggara).
+ *
+ * Dipakai setelah pertandingan dibuat, termasuk setelah komunitas dan anggota
+ * komunitas ditambahkan: host tetap dapat memindahkan pemain antara Tim A dan
+ * Tim B selama pertandingan belum selesai. Host/organizer selalu di Tim A dan
+ * kapasitas tiap tim tidak boleh terlampaui.
+ */
+export async function updateMatchLineup(
+  matchId: string,
+  organizerUserId: string,
+  assignments: Array<{ userId: string; team: 1 | 2 }>
+): Promise<{ updated: number }> {
+  if (assignments.length === 0) throw new Error("Pilih pemain yang akan dipindahkan.");
+  const supabase = await assertOrganizer(matchId, organizerUserId);
+
+  const { data: match } = await supabase
+    .from("matches")
+    .select("id, organizer_id, status, max_players, metadata, match_kind, is_challenge, is_private")
+    .eq("id", matchId)
+    .maybeSingle();
+  if (!match) throw new Error("Pertandingan tidak ditemukan.");
+  if (match.status !== "open" && match.status !== "full") {
+    throw new Error("Susunan pemain tidak dapat diubah pada status pertandingan ini.");
+  }
+  if (match.is_challenge || match.is_private) {
+    throw new Error("Susunan tim hanya dapat diubah pada Open Match.");
+  }
+
+  const meta = asMetadata(match.metadata);
+  if (meta.format === "mexicano") {
+    throw new Error("Susunan tim Mexicano diatur lewat jadwal rotasi.");
+  }
+  if (meta.match_type === "private") {
+    throw new Error("Susunan tim hanya dapat diubah pada Open Match.");
+  }
+
+  const { data: roster, error } = await supabase
+    .from("match_participants")
+    .select("id, user_id, is_organizer, team, metadata, left_at")
+    .eq("match_id", matchId);
+  if (error) throw error;
+
+  const rows = (roster ?? []) as Array<{
+    id: string;
+    user_id: string;
+    is_organizer: boolean | null;
+    team: number | null;
+    metadata: unknown;
+    left_at: string | null;
+  }>;
+  const confirmedRows = rows.filter(
+    (row) =>
+      row.left_at === null &&
+      (row.is_organizer ||
+        row.user_id === match.organizer_id ||
+        asParticipantMetadata(row.metadata).status === "confirmed")
+  );
+  const rowByUser = new Map(confirmedRows.map((row) => [row.user_id, row]));
+
+  const category = normalizeCategory(meta.category ?? "mens_singles");
+  const logicalPlayers = logicalPlayerCap(meta, category, match.match_kind);
+  const capacity = capacityForMatch(match.max_players, logicalPlayers);
+  const playersPerTeam = Math.max(1, Math.ceil(capacity / 2));
+
+  // Terapkan perubahan pada salinan susunan saat ini agar pengecekan kapasitas
+  // memperhitungkan seluruh peserta, bukan hanya pemain yang dikirim.
+  const finalTeam = new Map<string, 1 | 2>();
+  for (const row of confirmedRows) {
+    const isHost = row.is_organizer || row.user_id === match.organizer_id;
+    finalTeam.set(row.user_id, isHost ? 1 : row.team === 2 ? 2 : 1);
+  }
+
+  const seen = new Set<string>();
+  for (const assignment of assignments) {
+    if (seen.has(assignment.userId)) {
+      throw new Error(DUPLICATE_PLAYER_MESSAGE);
+    }
+    seen.add(assignment.userId);
+    const row = rowByUser.get(assignment.userId);
+    if (!row) throw new Error("Hanya pemain terkonfirmasi yang dapat disusun.");
+    const isHost = row.is_organizer || assignment.userId === match.organizer_id;
+    if (isHost && assignment.team === 2) {
+      throw new Error("Host selalu berada di Tim A.");
+    }
+    finalTeam.set(assignment.userId, isHost ? 1 : assignment.team === 2 ? 2 : 1);
+  }
+
+  let team1Count = 0;
+  let team2Count = 0;
+  for (const team of Array.from(finalTeam.values())) {
+    if (team === 1) team1Count += 1;
+    else team2Count += 1;
+  }
+  if (team1Count > playersPerTeam || team2Count > playersPerTeam) {
+    throw new Error(
+      `Maksimal ${playersPerTeam} pemain per tim (Tim A: ${team1Count}, Tim B: ${team2Count}).`
+    );
+  }
+
+  for (const assignment of assignments) {
+    const row = rowByUser.get(assignment.userId);
+    if (!row) continue;
+    const { error: updateError } = await supabase
+      .from("match_participants")
+      .update({ team: finalTeam.get(assignment.userId) ?? 1 })
+      .eq("id", row.id);
+    if (updateError) throw updateError;
+  }
+
+  return { updated: assignments.length };
+}
+
+/**
+ * Memeriksa hak akses foto bersama: penyelenggara atau peserta aktif.
+ *
+ * Dipakai bersama oleh unggah dan hapus foto bersama. Mengembalikan baris
+ * pertandingan (metadata ikut dibaca) dan writer yang tepat: peserta tidak
+ * boleh mengubah `matches` di bawah RLS, jadi mereka memakai admin client —
+ * pola yang sama dengan `cancelOpenMatch`.
+ */
+async function assertMatchPhotoAccess(matchId: string, userId: string) {
+  const supabase = createClient();
+  const { data: match } = await supabase
+    .from("matches")
+    .select("id, organizer_id, metadata")
+    .eq("id", matchId)
+    .maybeSingle();
+
+  if (!match) throw new Error("Pertandingan tidak ditemukan.");
+
+  const isOrganizer = match.organizer_id === userId;
+  if (!isOrganizer) {
+    const { data: participant } = await supabase
+      .from("match_participants")
+      .select("id, is_organizer, metadata")
+      .eq("match_id", matchId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    const status = asParticipantMetadata(participant?.metadata).status;
+    if (!participant || !(participant.is_organizer || status === "confirmed")) {
+      throw new Error("Hanya penyelenggara atau peserta pertandingan yang dapat mengubah foto bersama.");
+    }
+  }
+
+  return {
+    match,
+    writer: isOrganizer ? supabase : (createAdminClient() ?? supabase),
+  };
+}
+
+/**
+ * Menyimpan foto bersama pertandingan (OPSIONAL, satu foto).
+ *
+ * Foto lama dihapus dari Storage setelah metadata tersimpan, sehingga bila
+ * penghapusan gagal pertandingan tetap punya foto yang sah. Berkas sudah
+ * divalidasi pemanggil (`validateGroupPhoto`): format dari isi berkas,
+ * ukuran dibatasi, metadata EXIF/GPS dibuang.
+ */
+export async function setMatchGroupPhoto(
+  matchId: string,
+  userId: string,
+  input: { bytes: Uint8Array; contentType: string; extension: string }
+): Promise<{ path: string; url: string }> {
+  const { match, writer } = await assertMatchPhotoAccess(matchId, userId);
+  const meta = asMetadata(match.metadata);
+  const previous = readGroupPhoto(meta);
+
+  const path = await uploadMatchGroupPhoto({
+    matchId,
+    userId,
+    bytes: input.bytes,
+    contentType: input.contentType,
+    extension: input.extension,
+  });
+
+  const nextMetadata = withGroupPhoto(meta, {
+    path,
+    uploadedBy: userId,
+    uploadedAt: new Date().toISOString(),
+  });
+
+  const { error } = await writer
+    .from("matches")
+    .update({ metadata: nextMetadata })
+    .eq("id", matchId);
+
+  if (error) {
+    // Jangan tinggalkan berkas yatim bila metadata gagal disimpan.
+    await removeMatchGroupPhotoObject(path);
+    logError("match.group_photo.save", error, { matchId, userId });
+    throw new Error(toUserMessage(error, "Foto bersama gagal disimpan."));
+  }
+
+  if (previous?.path && previous.path !== path) {
+    await removeMatchGroupPhotoObject(previous.path);
+  }
+
+  return { path, url: publicMatchGroupPhotoUrl(path) };
+}
+
+/** Menghapus foto bersama pertandingan (penyelenggara atau peserta). */
+export async function clearMatchGroupPhoto(matchId: string, userId: string): Promise<void> {
+  const { match, writer } = await assertMatchPhotoAccess(matchId, userId);
+  const meta = asMetadata(match.metadata);
+  const current = readGroupPhoto(meta);
+  if (!current) return;
+
+  const { error } = await writer
+    .from("matches")
+    .update({ metadata: withoutGroupPhoto(meta) })
+    .eq("id", matchId);
+
+  if (error) {
+    logError("match.group_photo.clear", error, { matchId, userId });
+    throw new Error(toUserMessage(error, "Foto bersama gagal dihapus."));
+  }
+
+  await removeMatchGroupPhotoObject(current.path);
+}
+
+/**
+ * Memasang komunitas ke pertandingan yang sudah dibuat (khusus penyelenggara).
+ * Hanya Open Match yang masih membuka pendaftaran; setelah komunitas terpasang,
+ * penyelenggara dapat menambahkan anggota komunitas lewat panel pemain komunitas.
+ */
+export async function attachCommunityToMatch(
+  matchId: string,
+  organizerUserId: string,
+  communityId: string
+): Promise<{ communityId: string }> {
+  const supabase = await assertOrganizer(matchId, organizerUserId);
+
+  const { data: match } = await supabase
+    .from("matches")
+    .select("id, status, community_id, is_challenge, is_private")
+    .eq("id", matchId)
+    .maybeSingle();
+
+  if (!match) throw new Error("Pertandingan tidak ditemukan.");
+  if (match.is_challenge) {
+    throw new Error("Komunitas hanya dapat dipasang pada Open Match.");
+  }
+  if (match.is_private) {
+    throw new Error("Komunitas hanya dapat dipasang pada pertandingan publik.");
+  }
+  if (match.status !== "open") {
+    throw new Error("Komunitas hanya dapat dipasang selama pendaftaran masih dibuka.");
+  }
+  if (match.community_id) {
+    throw new Error("Pertandingan ini sudah terhubung ke komunitas.");
+  }
+
+  const resolvedId = await resolveMatchCommunityId(supabase, organizerUserId, communityId);
+  if (!resolvedId) throw new Error("Pilih komunitas terlebih dahulu.");
+
+  const { error } = await supabase
+    .from("matches")
+    .update({ community_id: resolvedId })
+    .eq("id", matchId);
+  if (error) throw error;
+
+  return { communityId: resolvedId };
+}
+
+/**
  * Rejects a participant request (organizer only).
  */
 export async function rejectParticipantRequest(
@@ -1707,6 +2050,95 @@ export async function rejectParticipantRequest(
   }
 
   await resyncPlayerCount(supabase, matchId);
+}
+
+/**
+ * Mengeluarkan pemain yang sudah terdaftar dari sebuah pertandingan
+ * (khusus penyelenggara).
+ *
+ * Berbeda dari `rejectParticipantRequest` yang hanya menolak permohonan
+ * `pending`, fungsi ini juga melepas pemain yang sudah `confirmed` sehingga
+ * slotnya terbuka kembali. Baris peserta tidak dihapus (riwayat tetap utuh):
+ * statusnya diubah menjadi `cancelled` (atau `rejected` untuk permohonan yang
+ * belum disetujui) dan `removed_by` dicatat agar pengeluaran oleh host dapat
+ * dibedakan dari pemain yang keluar sendiri.
+ *
+ * `left_at` sengaja tidak diisi: kolom itu dipakai `join_match` sebagai penanda
+ * baris yang masih aktif, sedangkan baris berstatus `cancelled` sudah dibaca
+ * ulang dan dipakai kembali saat pemain yang sama mendaftar lagi (tabel punya
+ * indeks unik `match_id, user_id`).
+ */
+export async function removeMatchParticipant(
+  matchId: string,
+  organizerUserId: string,
+  participantUserId: string
+): Promise<void> {
+  const supabase = await assertOrganizer(matchId, organizerUserId);
+
+  if (participantUserId === organizerUserId) {
+    throw new Error("Penyelenggara tidak dapat dikeluarkan dari pertandingannya sendiri.");
+  }
+
+  const { data: match } = await supabase
+    .from("matches")
+    .select("id, status")
+    .eq("id", matchId)
+    .maybeSingle();
+
+  if (!match) throw new Error("Pertandingan tidak ditemukan.");
+  if (match.status !== "open" && match.status !== "full") {
+    throw new Error("Pemain hanya dapat dihapus sebelum pertandingan selesai.");
+  }
+
+  const { data: row, error: readError } = await supabase
+    .from("match_participants")
+    .select("id, metadata")
+    .eq("match_id", matchId)
+    .eq("user_id", participantUserId)
+    .eq("is_organizer", false)
+    .maybeSingle();
+
+  if (readError) {
+    logError("match.remove_participant.read", readError, { matchId, participantUserId });
+    throw new Error(toUserMessage(readError, "Peserta tidak dapat dibaca."));
+  }
+  if (!row) throw new Error("Peserta tidak ditemukan.");
+
+  const metadata = asParticipantMetadata(row.metadata);
+  if (!isActiveParticipantStatus(metadata.status)) {
+    throw new Error("Pemain ini sudah tidak terdaftar di pertandingan.");
+  }
+
+  // Permohonan yang belum disetujui tetap dicatat sebagai penolakan supaya
+  // alur approve/reject konsisten; pemain terkonfirmasi dicatat sebagai
+  // pembatalan oleh host.
+  const nextStatus = metadata.status === "confirmed" ? "cancelled" : "rejected";
+  const { error } = await supabase
+    .from("match_participants")
+    .update({
+      metadata: {
+        ...metadata,
+        status: nextStatus,
+        removed_by: organizerUserId,
+        removed_at: new Date().toISOString(),
+      },
+    })
+    .eq("id", row.id);
+
+  if (error) {
+    logError("match.remove_participant", error, { matchId, participantUserId });
+    throw new Error(toUserMessage(error, "Gagal menghapus pemain dari pertandingan."));
+  }
+
+  await resyncPlayerCount(supabase, matchId);
+
+  // Slot yang baru kosong membuka kembali pendaftaran.
+  if (match.status === "full") {
+    await supabase.from("matches").update({ status: "open" }).eq("id", matchId);
+  }
+
+  // Pemain yang keluar tidak lagi ikut chat pertandingan. Best effort.
+  await syncMatchChatMembers(matchId);
 }
 
 /**
@@ -1866,7 +2298,7 @@ export async function cancelTournamentMatchAsAdmin(
 }
 
 const MATCH_SELECT =
-  "id, title, description, court_id, community_id, organizer_id, match_date, start_time, duration_minutes, max_players, current_players, status, metadata, is_ranked, is_challenge, created_at, tennis_courts(name, address), match_participants(id, match_id, user_id, is_organizer, team, metadata, joined_at, confirmed_at)";
+  "id, title, description, court_id, community_id, organizer_id, match_date, start_time, duration_minutes, max_players, current_players, status, metadata, is_ranked, is_challenge, created_at, tennis_courts(name, address), match_participants(id, match_id, user_id, is_organizer, team, metadata, joined_at, confirmed_at, left_at)";
 
 type MatchCommunity = {
   id: string;
@@ -1928,11 +2360,13 @@ function resolveMatchCommunity(
   match: MatchRow,
   communities: { byId: Map<string, MatchCommunity>; byAdmin: Map<string, MatchCommunity> }
 ): MatchCommunity | null {
+  // Hanya komunitas yang benar-benar terpasang (matches.community_id) yang
+  // dihitung. Fallback ke komunitas milik penyelenggara membuat pertandingan
+  // tampak terhubung padahal panel pemain komunitas membacanya dari kolom ini.
   if (match.community_id) {
-    const linked = communities.byId.get(match.community_id);
-    if (linked) return linked;
+    return communities.byId.get(match.community_id) ?? null;
   }
-  return communities.byAdmin.get(match.organizer_id) ?? null;
+  return null;
 }
 
 async function hydrateMatches(matches: MatchRow[]): Promise<OpenMatchDetail[]> {
@@ -2058,10 +2492,11 @@ export async function getOpenMatches(
     query = query.eq("match_date", date);
   }
 
+  const fetchLimit = Math.min(Math.max(limit * 2, limit), 200);
   const { data: matches, error } = await query
     .order("match_date", { ascending: true })
     .order("start_time", { ascending: true })
-    .limit(limit);
+    .limit(fetchLimit);
 
   if (error) {
     logError("match.list", error);
@@ -2069,7 +2504,20 @@ export async function getOpenMatches(
   }
 
   const hydrated = await hydrateMatches((matches ?? []) as unknown as MatchRow[]);
-  return filterByRatingRange(hydrated, filters.minRating, filters.maxRating);
+  const nowMs = Date.now();
+  const upcoming = hydrated.filter((match) => isUpcomingMatch(match, nowMs));
+  return filterByRatingRange(upcoming, filters.minRating, filters.maxRating).slice(0, limit);
+}
+
+/**
+ * Mengembalikan true bila waktu mulai pertandingan belum lewat di zona waktu
+ * platform (WITA). Pertandingan hari ini yang jam mulainya sudah lewat tidak
+ * lagi ditampilkan di daftar /matches.
+ */
+function isUpcomingMatch(match: OpenMatchDetail, nowMs: number): boolean {
+  const startIso = toPlatformIsoString(match.matchDate, match.startTime);
+  if (!startIso) return match.matchDate >= todayInPlatformTimeZone();
+  return Date.parse(startIso) > nowMs;
 }
 
 /**
@@ -2240,6 +2688,8 @@ type ParticipantRow = {
   metadata: unknown;
   joined_at: string | null;
   confirmed_at: string | null;
+  /** Terisi bila peserta sudah keluar/dihapus dari pertandingan. */
+  left_at?: string | null;
 };
 
 type ProfileMap = Map<string, { full_name: string | null; avatar_url: string | null; gender: string | null; rating: number }>;
@@ -2256,10 +2706,15 @@ function buildMatchDetail(
   // Sesi coaching hanya memuat 1 pemain, jadi kapasitasnya tidak boleh memakai
   // angka kategori (2/4). `match_kind` tersimpan di metadata untuk semua match
   // Phase 2 dan di kolom tersendiri pada match baru.
-  const maxPlayers = logicalPlayerCap(meta, category);
+  const maxPlayers = capacityForMatch(match.max_players, logicalPlayerCap(meta, category));
 
   const rawAll = participants
-    .filter((p) => p.is_organizer || isActiveParticipantStatus(asParticipantMetadata(p.metadata).status))
+    .filter(
+      (p) =>
+        // Peserta yang sudah keluar/dihapus host tidak lagi tampil di susunan.
+        !p.left_at &&
+        (p.is_organizer || isActiveParticipantStatus(asParticipantMetadata(p.metadata).status))
+    )
     .map((p) => {
       const profile = profileMap.get(p.user_id);
       const participantMeta = asParticipantMetadata(p.metadata);
@@ -2414,6 +2869,7 @@ function buildMatchDetail(
         ? meta.gender
         : "any",
     hostRole: meta.host_role === "host_only" ? "host_only" : "host_and_play",
+    format: meta.format === "mexicano" ? "mexicano" : "standard",
     umpireOption: meta.umpire_option === "dengan_wasit" ? "dengan_wasit" : "tanpa_wasit",
     umpireName: meta.umpire_name ?? null,
     minRating: Number(meta.min_rating ?? 0),
@@ -2424,12 +2880,16 @@ function buildMatchDetail(
     status,
     isRanked: Boolean(match.is_ranked),
     isChallenge: Boolean(match.is_challenge),
-    raceToScore: Number(meta.race_to ?? 6),
-    courtSwitchAt: Number(meta.court_switch_at ?? 4),
+    raceToScore: Number(meta.race_to ?? DEFAULT_RACE_TO_SCORE),
+    courtSwitchAt: Number(meta.court_switch_at ?? DEFAULT_COURT_SWITCH_AT),
     courtSwapped: Boolean(meta.court_swapped),
     participants: sideSorted,
     pendingRequests: pending,
     invitedPlayers: invited,
+    groupPhotoUrl: (() => {
+      const photo = readGroupPhoto(meta);
+      return photo ? publicMatchGroupPhotoUrl(photo.path) || null : null;
+    })(),
     createdAt: match.created_at,
   };
 }

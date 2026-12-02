@@ -11,7 +11,7 @@ export async function Footer() {
 
   return (
     <footer className="border-t border-slate-200 bg-matchpoin-navy text-white">
-      <div className="container py-12 md:py-16">
+      <div className="page-shell py-12 md:py-16">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Brand Info */}
           <div className="md:col-span-2 space-y-4">
@@ -50,16 +50,6 @@ export async function Footer() {
               <li>
                 <Link href="/leaderboard" className="hover:text-matchpoin-tennis transition-colors">
                   Leaderboard
-                </Link>
-              </li>
-              <li>
-                <Link href="/tournament" className="hover:text-matchpoin-tennis transition-colors">
-                  Turnamen
-                </Link>
-              </li>
-              <li>
-                <Link href="/communities" className="hover:text-matchpoin-tennis transition-colors">
-                  Liga Komunitas
                 </Link>
               </li>
             </ul>

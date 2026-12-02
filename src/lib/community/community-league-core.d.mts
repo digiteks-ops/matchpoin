@@ -1,6 +1,7 @@
 export interface CommunityLeagueMemberInput {
   user_id: string;
   full_name?: string | null;
+  display_name?: string | null;
   rating?: number | string | null;
 }
 

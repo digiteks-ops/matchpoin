@@ -1,10 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { WhatsappFloat } from "@/components/layout/whatsapp-float";
 import { FloatingChatLoader } from "@/components/chat/floating-chat-loader";
+import { InstallPromptLoader } from "@/components/pwa/install-prompt-loader";
+import { INSTALL_BOOTSTRAP_SCRIPT } from "@/lib/pwa/install-prompt-core.mjs";
 import { SITE_NAME, SITE_URL } from "@/lib/site-config";
 
 // Variable font: satu berkas untuk seluruh rentang berat (400–800), bukan lima
@@ -47,6 +49,32 @@ export const metadata: Metadata = {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
+  // PWA: manifest membuat Chrome/Edge/Samsung Internet di Android menawarkan
+  // "Add to Home Screen" (dan memasang sebagai aplikasi). iOS memakai
+  // apple-touch-icon + apple-mobile-web-app-* di bawah.
+  manifest: "/manifest.webmanifest",
+  applicationName: SITE_NAME,
+  appleWebApp: {
+    capable: true,
+    title: SITE_NAME,
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    shortcut: ["/icons/icon-192.png"],
+  },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0B1F44",
 };
 
 export default function RootLayout({
@@ -57,11 +85,25 @@ export default function RootLayout({
   return (
     <html lang="id" className={fontSans.variable}>
       <body className="font-sans min-h-screen flex flex-col bg-[#F4F5F7] text-slate-900 antialiased selection:bg-matchpoin-tennis selection:text-matchpoin-navy">
+        {/*
+          Ditulis inline dan sedini mungkin: `beforeinstallprompt` hanya dipicu
+          sekali oleh browser dan bisa datang sebelum komponen tombol selesai
+          diunduh, jadi event-nya ditahan dulu lalu disimpan untuk tombol.
+          Skrip ini juga mendaftarkan service worker yang disyaratkan
+          Chrome/Edge Android untuk menawarkan pemasangan; di `next dev`
+          pendaftaran itu gagal sendiri karena http non-localhost tidak
+          mengizinkannya.
+        */}
+        <script
+          id="pwa-install-bootstrap"
+          dangerouslySetInnerHTML={{ __html: INSTALL_BOOTSTRAP_SCRIPT }}
+        />
         <Navbar />
         <main className="flex-1 flex flex-col">{children}</main>
         <Footer />
         <WhatsappFloat />
         <FloatingChatLoader />
+        <InstallPromptLoader />
       </body>
     </html>
   );

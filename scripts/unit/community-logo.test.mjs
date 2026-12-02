@@ -192,7 +192,7 @@ test("community ranking keeps the logo URL", () => {
   const rankings = buildCommunityRankings(
     [{ id: "c1", name: "Alpha", logoUrl: "https://example.test/logo.webp" }],
     [{ community_id: "c1", user_id: "u1" }],
-    [{ user_id: "u1", current_rating: 1200, wins: 1 }]
+    [{ user_id: "u1", valid_match_count: 1 }]
   );
   assert.equal(rankings[0].logoUrl, "https://example.test/logo.webp");
 });

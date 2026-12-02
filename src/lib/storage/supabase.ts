@@ -252,6 +252,53 @@ export async function removeMatchProofObject(key: string): Promise<void> {
   }
 }
 
+/**
+ * Bucket publik untuk foto bersama pertandingan.
+ *
+ * Berbeda dari `match-proofs` (bukti skor, privat), foto bersama memang untuk
+ * dilihat peserta dan pengunjung halaman pertandingan, jadi boleh dibaca publik
+ * dan cukup disimpan sebagai URL tetap tanpa signed URL.
+ */
+export const MATCH_RESULT_BUCKET =
+  process.env.SUPABASE_STORAGE_MATCH_RESULTS_BUCKET ?? "match-results";
+
+/** Object key foto bersama: matches/{matchId}/{userId}/{uuid}.{ext} */
+export async function uploadMatchGroupPhoto(input: {
+  matchId: string;
+  userId: string;
+  bytes: Uint8Array;
+  contentType: string;
+  extension: string;
+}): Promise<string> {
+  const key = `matches/${input.matchId}/${input.userId}/${randomUUID()}.${input.extension}`;
+  const client = getAdminClient();
+  const { error } = await client.storage
+    .from(MATCH_RESULT_BUCKET)
+    .upload(key, Buffer.from(input.bytes), {
+      contentType: input.contentType,
+      upsert: false,
+      cacheControl: "3600",
+    });
+  if (error) throw new Error(`Gagal menyimpan foto bersama: ${error.message}`);
+  return key;
+}
+
+/** URL publik untuk object key di bucket `match-results`. */
+export function publicMatchGroupPhotoUrl(key: string): string {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
+  if (!base || !key) return "";
+  return `${base}/storage/v1/object/public/${MATCH_RESULT_BUCKET}/${key}`;
+}
+
+export async function removeMatchGroupPhotoObject(key: string): Promise<void> {
+  if (!key || !key.startsWith("matches/") || key.includes("..")) return;
+  const client = getAdminClient();
+  const { error } = await client.storage.from(MATCH_RESULT_BUCKET).remove([key]);
+  if (error) {
+    console.warn("Gagal menghapus foto bersama:", error.message);
+  }
+}
+
 export async function signAssetReadUrl(key: string): Promise<string> {
   if (!key || key.startsWith("/") || key.includes("..")) {
     throw new Error("Invalid object key.");

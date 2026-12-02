@@ -171,7 +171,9 @@ async function getMatchContext(matchId: string, client?: SupabaseClient) {
 
   const { data: match, error: matchError } = await supabase
     .from("matches")
-    .select("id, organizer_id, metadata, status, title, match_date, start_time")
+    .select(
+      "id, organizer_id, metadata, status, title, match_date, start_time, max_players, is_challenge"
+    )
     .eq("id", matchId)
     .maybeSingle();
 
@@ -183,13 +185,15 @@ async function getMatchContext(matchId: string, client?: SupabaseClient) {
 
   const { data: participants, error: participantError } = await supabase
     .from("match_participants")
-    .select("user_id, team, is_organizer, metadata")
+    .select("user_id, team, is_organizer, metadata, left_at")
     .eq("match_id", matchId);
 
   if (participantError) throw new Error(participantError.message);
 
   const confirmed = (participants ?? []).filter(
-    (p) => p.is_organizer || metadataObject(p.metadata).status === "confirmed"
+    (p) =>
+      // Peserta yang sudah keluar/dihapus host tidak ikut dihitung ratingnya.
+      !p.left_at && (p.is_organizer || metadataObject(p.metadata).status === "confirmed")
   );
   const organizerParticipant = confirmed.find((p) => p.is_organizer || p.user_id === match.organizer_id);
   const hostTeam = organizerParticipant?.team === 2 ? 2 : 1;
@@ -321,7 +325,14 @@ export async function submitMatchResult(
   const { match, category, team1, team2, meta } = await getMatchContext(input.matchId);
   const format = formatCategory(category);
   const playersPerTeam = format === "singles" ? 1 : 2;
-  const requiredPlayers = playersPerTeam * 2;
+  const minimumPlayers = playersPerTeam * 2;
+  // Tantang Pemain wajib mengisi seluruh slot. Open Match cukup memenuhi
+  // jumlah pemain minimum agar host tetap bisa mencatat hasil walaupun slot
+  // yang dibuka belum terisi semua (contoh: 8 pemain dari 10 slot).
+  const isChallenge = Boolean(match.is_challenge);
+  const challengeSlots = Math.max(minimumPlayers, Number(match.max_players) || minimumPlayers);
+  const requiredPlayers = isChallenge ? challengeSlots : minimumPlayers;
+  const requiredPerTeam = isChallenge ? Math.ceil(challengeSlots / 2) : playersPerTeam;
   const confirmedPlayers = team1.length + team2.length;
 
   // Skor tidak dibatasi format apa pun. Race to 6 dan pergantian lapangan
@@ -330,13 +341,17 @@ export async function submitMatchResult(
 
   if (confirmedPlayers < requiredPlayers) {
     throw new Error(
-      `Peserta belum lengkap: format ${format} membutuhkan ${requiredPlayers} pemain, baru ${confirmedPlayers} pemain yang terkonfirmasi.`
+      isChallenge
+        ? `Peserta Tantang Pemain belum lengkap: dibutuhkan ${requiredPlayers} pemain (slot penuh), baru ${confirmedPlayers} pemain yang terkonfirmasi.`
+        : `Peserta belum lengkap: format ${format} minimal ${requiredPlayers} pemain, baru ${confirmedPlayers} pemain yang terkonfirmasi.`
     );
   }
 
-  if (team1.length < playersPerTeam || team2.length < playersPerTeam) {
+  if (team1.length < requiredPerTeam || team2.length < requiredPerTeam) {
     throw new Error(
-      `Susunan tim belum lengkap: ${format} membutuhkan ${playersPerTeam} pemain per tim (Tim 1: ${team1.length} pemain, Tim 2: ${team2.length} pemain).`
+      isChallenge
+        ? `Susunan tim Tantang Pemain belum lengkap: dibutuhkan ${requiredPerTeam} pemain per tim (Tim 1: ${team1.length} pemain, Tim 2: ${team2.length} pemain).`
+        : `Susunan tim belum lengkap: minimal ${requiredPerTeam} pemain per tim (Tim 1: ${team1.length} pemain, Tim 2: ${team2.length} pemain).`
     );
   }
 
@@ -353,7 +368,8 @@ export async function submitMatchResult(
     .map((url) => (typeof url === "string" ? url.trim() : ""))
     .filter((url) => url.length > 0);
 
-  if (!asAdmin) {
+  const photoRequired = !asAdmin && match.organizer_id !== userId;
+  if (photoRequired) {
     if (proofs.length === 0) {
       throw new Error("Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil.");
     }

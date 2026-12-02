@@ -89,7 +89,7 @@ export default async function CommunityPage({
 
   return (
     <div className="flex-1 bg-slate-50 py-8">
-      <div className="container mx-auto max-w-4xl space-y-5 px-4 sm:px-6">
+      <div className="page-shell space-y-5">
         <Card className="overflow-hidden border-slate-200">
           <div className="h-2 bg-matchpoin-tennis" />
           <CardHeader className="gap-4">
@@ -190,7 +190,7 @@ export default async function CommunityPage({
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[420px] text-xs">
+                <table className="w-full min-w-[300px] text-xs">
                   <thead>
                     <tr className="border-b border-slate-100 text-left text-slate-500">
                       <th scope="col" className="py-2 pr-3 font-semibold">#</th>
@@ -209,7 +209,7 @@ export default async function CommunityPage({
                         <td className="py-2 pr-3 font-semibold text-slate-500">
                           {row.rank}
                         </td>
-                        <td className="py-2 pr-3 font-medium text-slate-800">
+                        <td className="max-w-[180px] truncate py-2 pr-3 font-medium text-slate-800" title={row.name}>
                           {row.name}
                         </td>
                         <td className="py-2 pr-3 text-right font-semibold text-matchpoin-navy">
@@ -254,7 +254,7 @@ export default async function CommunityPage({
                 </span>
               </li>
               {members.map((member) => {
-                const name = member.full_name || "Pemain";
+                const name = member.display_name || member.full_name || "Pemain";
                 return (
                   <li
                     key={member.id}

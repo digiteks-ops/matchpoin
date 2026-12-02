@@ -147,7 +147,7 @@ export default async function PlayerDashboardPage() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8">
-      <div className="container mx-auto px-4 sm:px-6 max-w-6xl space-y-5">
+      <div className="page-shell space-y-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between bg-white p-5 rounded-2xl border border-slate-200/90 shadow-sm">
           <div>
             <h1 className="flex items-center gap-2 text-xl sm:text-2xl font-extrabold font-heading text-slate-900">

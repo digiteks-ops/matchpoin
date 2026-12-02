@@ -114,7 +114,7 @@ export async function POST(
       cityName: tournament.cityName ?? "Makassar",
       umpireOption: "tanpa_wasit",
       raceToScore: 6,
-      courtSwitchAt: 4,
+      courtSwitchAt: 3,
     });
 
     return NextResponse.json({ success: true, matchId, message: "Pertandingan turnamen dibuat." });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,24 +25,36 @@ interface ListResponse {
 
 /**
  * Panel khusus penyelenggara Open Match: menambahkan anggota komunitas
- * pertandingan langsung sebagai pemain. Daftar hanya berisi anggota komunitas
- * yang belum terdaftar; pemain di luar rentang MPR/gender dinonaktifkan.
+ * pertandingan langsung sebagai pemain. Untuk ganda, host memilih pemain masuk
+ * Tim A atau Tim B agar formasi tetap 2 vs 2.
  */
 export function MatchCommunityAddPanel({
   matchId,
   availableSlots,
+  playersPerTeam = 1,
+  team1Count = 0,
+  team2Count = 0,
+  autoTeam = "balanced",
 }: {
   matchId: string;
   availableSlots: number;
+  playersPerTeam?: number;
+  team1Count?: number;
+  team2Count?: number;
+  /** "opponent" menempatkan pemain otomatis di Tim B (tunggal). */
+  autoTeam?: "opponent" | "balanced";
 }) {
   const router = useRouter();
   const [players, setPlayers] = useState<CommunityPlayer[]>([]);
   const [slots, setSlots] = useState(availableSlots);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Map<string, 1 | 2 | undefined>>(new Map());
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const showTeamPicker = playersPerTeam > 1;
+  const perTeam = Math.max(1, playersPerTeam);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -58,7 +70,7 @@ export function MatchCommunityAddPanel({
       }
       setPlayers(json.players ?? []);
       setSlots(json.availableSlots ?? 0);
-      setSelected(new Set());
+      setSelected(new Map());
     } catch (err) {
       logError("match.community.panel.list", err, { matchId });
       setError(isOffline() ? ERROR_NETWORK : ERROR_GENERIC);
@@ -71,11 +83,59 @@ export function MatchCommunityAddPanel({
     load();
   }, [load]);
 
+  const teamCounts = useMemo(() => {
+    const counts: Record<1 | 2, number> = { 1: team1Count, 2: team2Count };
+    selected.forEach((team) => {
+      if (team) counts[team] += 1;
+    });
+    return counts;
+  }, [selected, team1Count, team2Count]);
+
+  const nextTeam = (): 1 | 2 | null => {
+    if (!showTeamPicker) return autoTeam === "opponent" ? 2 : null;
+    const team1Available = teamCounts[1] < perTeam;
+    const team2Available = teamCounts[2] < perTeam;
+    if (team1Available && (!team2Available || teamCounts[1] <= teamCounts[2])) return 1;
+    if (team2Available) return 2;
+    return null;
+  };
+  const suggestedTeam = nextTeam();
+  const canAddMore = showTeamPicker ? Boolean(suggestedTeam) : true;
+
   const toggle = (userId: string) => {
     setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(userId)) next.delete(userId);
-      else if (next.size < slots) next.add(userId);
+      const next = new Map(current);
+      if (next.has(userId)) {
+        next.delete(userId);
+        return next;
+      }
+      if (next.size >= slots) return next;
+      if (!showTeamPicker) {
+        next.set(userId, autoTeam === "opponent" ? 2 : undefined);
+        return next;
+      }
+      const counts: Record<1 | 2, number> = { 1: team1Count, 2: team2Count };
+      next.forEach((team) => {
+        if (team) counts[team] += 1;
+      });
+      const team1Available = counts[1] < perTeam;
+      const team2Available = counts[2] < perTeam;
+      const team =
+        team1Available && (!team2Available || counts[1] <= counts[2])
+          ? 1
+          : team2Available
+          ? 2
+          : null;
+      if (!team) return next;
+      next.set(userId, team);
+      return next;
+    });
+  };
+
+  const changeTeam = (userId: string, team: 1 | 2) => {
+    setSelected((current) => {
+      const next = new Map(current);
+      if (next.has(userId)) next.set(userId, team);
       return next;
     });
   };
@@ -97,7 +157,9 @@ export function MatchCommunityAddPanel({
       const response = await fetch(`/api/matches/${matchId}/community-players`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userIds: Array.from(selected) }),
+        body: JSON.stringify({
+          players: Array.from(selected.entries()).map(([userId, team]) => ({ userId, team })),
+        }),
       });
       const json = (await response.json().catch(() => ({}))) as {
         success?: boolean;
@@ -142,7 +204,11 @@ export function MatchCommunityAddPanel({
         </CardTitle>
         <CardDescription className="text-xs">
           Hanya anggota komunitas pertandingan ini yang dapat ditambahkan. Tersisa{" "}
-          {slots} slot.
+          {slots} slot
+          {showTeamPicker
+            ? ` · Tim A ${teamCounts[1]}/${perTeam} · Tim B ${teamCounts[2]}/${perTeam}`
+            : "."}
+          {showTeamPicker && " — pilih Tim A atau Tim B agar formasi seimbang."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -165,8 +231,11 @@ export function MatchCommunityAddPanel({
           <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-slate-100 p-1">
             {players.map((player) => {
               const checked = selected.has(player.userId);
+              const currentTeam = selected.get(player.userId);
               const disabled =
-                !player.eligible || slots <= 0 || (!checked && selected.size >= slots);
+                !player.eligible ||
+                slots <= 0 ||
+                (!checked && (selected.size >= slots || !canAddMore));
               return (
                 <label
                   key={player.userId}
@@ -185,10 +254,33 @@ export function MatchCommunityAddPanel({
                     {player.fullName}
                   </span>
                   <span className="font-mono text-[11px] text-slate-500">MPR {player.rating}</span>
-                  {player.reason && (
-                    <Badge variant="outline" className="text-[9px]">
-                      {player.reason}
-                    </Badge>
+                  {checked && showTeamPicker && currentTeam ? (
+                    <select
+                      aria-label={`Tim untuk ${player.fullName}`}
+                      value={currentTeam}
+                      onChange={(event) => changeTeam(player.userId, Number(event.target.value) === 2 ? 2 : 1)}
+                      onClick={(event) => event.stopPropagation()}
+                      className="h-7 rounded-md border border-slate-300 bg-white px-1 text-[10px] font-semibold text-slate-700"
+                    >
+                      <option
+                        value={1}
+                        disabled={teamCounts[1] - (currentTeam === 1 ? 1 : 0) >= perTeam}
+                      >
+                        Tim A
+                      </option>
+                      <option
+                        value={2}
+                        disabled={teamCounts[2] - (currentTeam === 2 ? 1 : 0) >= perTeam}
+                      >
+                        Tim B
+                      </option>
+                    </select>
+                  ) : (
+                    player.reason && (
+                      <Badge variant="outline" className="text-[9px]">
+                        {player.reason}
+                      </Badge>
+                    )
                   )}
                 </label>
               );

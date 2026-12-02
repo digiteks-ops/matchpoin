@@ -12,6 +12,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { Badge } from "@/components/ui/badge";
 import { createClient } from "@/lib/supabase/client";
 import { uploadAvatar } from "@/lib/services/player-service";
+import { normalizeAvatarUrl } from "@/lib/profile/avatar-core.mjs";
 import { normalizeWhatsappNumber } from "@/lib/notifications/whatsapp-core.mjs";
 import {
   DEFAULT_PROVINCE,
@@ -117,7 +118,7 @@ const loadProfile = useCallback(async () => {
       if (userData) {
         setFullName(userData.full_name || "");
         setPhone(userData.phone || "");
-        setAvatarUrl(userData.avatar_url || null);
+        setAvatarUrl(normalizeAvatarUrl(userData.avatar_url));
         setGender(userData.gender || "");
         setCityId(userData.city_id || "");
         // Preselect the province from the saved city (no state dependency, so
@@ -266,7 +267,7 @@ const loadProfile = useCallback(async () => {
 
   return (
     <div className="flex-1 bg-slate-50 py-8">
-      <div className="container mx-auto px-4 sm:px-6 max-w-3xl space-y-6">
+      <div className="page-shell px-4 sm:px-6 space-y-6">
         {/* Navigation & Header */}
         <div className="flex items-center justify-between">
           <Link

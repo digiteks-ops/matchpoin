@@ -50,7 +50,7 @@ export default function HomePage() {
           <div className="absolute top-1/2 -right-24 w-96 h-96 rounded-full bg-blue-500 blur-3xl" />
         </div>
 
-        <div className="container relative z-10 mx-auto px-4 sm:px-6">
+        <div className="page-shell relative z-10">
           <div className="max-w-3xl space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-xs font-semibold backdrop-blur-md border border-white/20">
               <span className="w-2 h-2 rounded-full bg-matchpoin-tennis animate-pulse" />
@@ -104,7 +104,7 @@ export default function HomePage() {
 
       {/* 3 Core Pillars */}
       <section className="py-16 md:py-24 bg-white border-b border-slate-200">
-        <div className="container mx-auto px-4 sm:px-6">
+        <div className="page-shell">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <h2 className="text-2xl sm:text-3xl font-bold font-heading text-slate-900">
               Bagaimana MATCHPOIN Bekerja?
@@ -156,7 +156,7 @@ export default function HomePage() {
 
       {/* MPR (MatchPoin Rating) System Explanation */}
       <section className="py-16 md:py-24 bg-slate-50">
-        <div className="container mx-auto px-4 sm:px-6">
+        <div className="page-shell">
           <div className="max-w-3xl mb-12">
             <Badge variant="tennis" className="mb-3">
               Transparan & Adil
@@ -193,8 +193,7 @@ export default function HomePage() {
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <p className="text-xs sm:text-sm text-slate-700">
                 Rating awal pemain baru berdasarkan penilaian diri sendiri. Setelah itu MPR
-                bergerak dari hasil pertandingan valid, dan statusnya menjadi Terpercaya
-                setelah 3 pertandingan valid.
+                bergerak dari hasil kalibrasi 3x pertandingan yang valid.
               </p>
             </div>
             <Link href="/register">
@@ -208,7 +207,7 @@ export default function HomePage() {
 
       {/* Guest Mode Callout */}
       <section className="py-12 bg-matchpoin-navy text-white text-center">
-        <div className="container mx-auto px-4 sm:px-6 max-w-2xl space-y-4">
+        <div className="page-shell max-w-2xl space-y-4">
           <h2 className="text-2xl sm:text-3xl font-bold font-heading">
             Siap bermain?
           </h2>
@@ -232,7 +231,7 @@ export default function HomePage() {
 
       {/* Social media */}
       <section className="py-10 bg-white border-b border-slate-200">
-        <div className="container mx-auto px-4 sm:px-6 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+        <div className="page-shell flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-base font-bold font-heading text-slate-900">
               Ikuti kami
@@ -247,7 +246,7 @@ export default function HomePage() {
 
       {/* DAFTAR SEKARANG GRATIS - Prominent CTA */}
       <section className="py-16 md:py-20 bg-slate-50 border-t border-slate-200 border-b border-slate-200">
-        <div className="container mx-auto px-4 sm:px-6 max-w-4xl">
+        <div className="page-shell max-w-4xl">
           <div className="bg-white rounded-2xl border border-slate-200/50 p-8 md:p-12 text-center space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full bg-matchpoin-tennis/10 px-4 py-1.5 text-sm font-semibold text-matchpoin-navy border border-matchpoin-tennis/20">
               <Flame className="w-4 h-4 text-matchpoin-tennis" />

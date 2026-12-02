@@ -17,23 +17,23 @@ const members = [
 ];
 
 const players = [
-  { user_id: "u1", current_rating: 1600, wins: 5 },
-  { user_id: "u2", current_rating: 1400, wins: 3 },
-  { user_id: "u3", current_rating: 1700, wins: 2 },
-  { user_id: "u4", current_rating: 1200, wins: 1 },
+  { user_id: "u1", valid_match_count: 5 },
+  { user_id: "u2", valid_match_count: 3 },
+  { user_id: "u3", valid_match_count: 2 },
+  { user_id: "u4", valid_match_count: 1 },
 ];
 
-test("ranks communities by total member wins", () => {
+test("ranks communities by total valid matches", () => {
   const rankings = buildCommunityRankings(communities, members, players);
   assert.deepEqual(
     rankings.map((entry) => entry.id),
     ["c1", "c2"]
   );
-  assert.equal(rankings[0].totalWins, 8);
-  assert.equal(rankings[1].totalWins, 3);
+  assert.equal(rankings[0].totalValidMatches, 8);
+  assert.equal(rankings[1].totalValidMatches, 3);
 });
 
-test("sorts by total wins before member count", () => {
+test("sorts by total valid matches before member count", () => {
   const rankings = buildCommunityRankings(
     [{ id: "a", name: "A" }, { id: "b", name: "B" }],
     [
@@ -43,10 +43,10 @@ test("sorts by total wins before member count", () => {
       { community_id: "b", user_id: "ub" },
     ],
     [
-      { user_id: "ua1", current_rating: 1200, wins: 1 },
-      { user_id: "ua2", current_rating: 1200, wins: 1 },
-      { user_id: "ua3", current_rating: 1200, wins: 1 },
-      { user_id: "ub", current_rating: 1800, wins: 4 },
+      { user_id: "ua1", valid_match_count: 1 },
+      { user_id: "ua2", valid_match_count: 1 },
+      { user_id: "ua3", valid_match_count: 1 },
+      { user_id: "ub", valid_match_count: 4 },
     ]
   );
   assert.deepEqual(rankings.map((entry) => entry.id), ["b", "a"]);
@@ -57,11 +57,11 @@ test("does not expose an average rating column", () => {
   assert.equal("averageRating" in rankings[0], false);
 });
 
-test("counts members, wins, and skips empty communities", () => {
+test("counts members, valid matches, and skips empty communities", () => {
   const rankings = buildCommunityRankings(communities, members, players);
   const alpha = rankings.find((entry) => entry.id === "c1");
   assert.equal(alpha.memberCount, 2);
-  assert.equal(alpha.totalWins, 8);
+  assert.equal(alpha.totalValidMatches, 8);
   assert.equal(rankings.some((entry) => entry.id === "c3"), false);
 });
 
@@ -72,8 +72,8 @@ test("members without a rating still count toward member total", () => {
       { community_id: "c1", user_id: "u1" },
       { community_id: "c1", user_id: "u2" },
     ],
-    [{ user_id: "u1", current_rating: 1000, wins: 1 }]
+    [{ user_id: "u1", valid_match_count: 1 }]
   );
   assert.equal(rankings[0].memberCount, 2);
-  assert.equal(rankings[0].totalWins, 1);
+  assert.equal(rankings[0].totalValidMatches, 1);
 });

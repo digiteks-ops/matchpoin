@@ -8,7 +8,6 @@ import { Logo } from "./logo";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { recordLastSeen } from "@/lib/services/last-seen";
-import { openChatWidget } from "@/components/chat/floating-chat-events";
 import {
   Menu,
   X,
@@ -19,7 +18,6 @@ import {
   ChevronDown,
   Trophy,
   Bell,
-  MessageSquare,
   Users,
 } from "lucide-react";
 
@@ -127,7 +125,7 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
-      <div className="container flex h-16 items-center justify-between">
+      <div className="page-shell flex h-16 items-center justify-between">
         {/* Brand Logo */}
         <div className="flex items-center gap-8">
           <Logo />
@@ -193,16 +191,6 @@ export function Navbar() {
                       Profil
                     </Button>
                   </Link>
-
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openChatWidget()}
-                    className="gap-2 text-slate-700"
-                  >
-                    <MessageSquare className="w-4 h-4 text-slate-600" />
-                    Chat
-                  </Button>
                 </>
               )}
 
@@ -299,19 +287,6 @@ export function Navbar() {
                     Notifikasi
                   </Button>
                 </Link>
-                {!isAdmin && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setIsOpen(false);
-                      openChatWidget();
-                    }}
-                    className="w-full justify-start gap-2 text-sm"
-                  >
-                    <MessageSquare className="w-4 h-4" />
-                    Chat
-                  </Button>
-                )}
                 <Button
                   variant="ghost"
                   onClick={() => {

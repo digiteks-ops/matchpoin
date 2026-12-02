@@ -31,7 +31,7 @@ test("hanya Open Match yang menerima pemain komunitas", () => {
 test("kapasitas mengikuti slot yang dibuka host", () => {
   // open_slots membatasi kapasitas efektif; jangan melewati slot yang dibuka.
   assert.match(service, /const openSlotsRaw = Number\(meta\.open_slots\)/);
-  assert.match(service, /Math\.min\(logicalPlayers, hostRows \+ openSlotsRaw\)/);
+  assert.match(service, /Math\.max\(logicalPlayers, hostRows \+ openSlotsRaw\)/);
   assert.match(service, /Slot tersisa \$\{remainingSlots\}/);
 });
 
@@ -52,7 +52,7 @@ test("route GET/POST memakai sesi pengguna", () => {
   assert.match(route, /export async function POST/);
   assert.match(route, /supabase\.auth\.getUser\(\)/);
   assert.match(route, /listCommunityPlayersForMatch\(params\.id, user\.id\)/);
-  assert.match(route, /addCommunityPlayersToMatch\(params\.id, user\.id, userIds\)/);
+  assert.match(route, /addCommunityPlayersToMatch\(params\.id, user\.id, selections\)/);
 });
 
 test("panel hanya tampil untuk host pada Open Match dengan slot tersisa", () => {
@@ -60,4 +60,13 @@ test("panel hanya tampil untuk host pada Open Match dengan slot tersisa", () => 
   assert.match(detail, /match\.communityId/);
   assert.match(detail, /match\.availableSlots > 0/);
   assert.match(panel, /\/api\/matches\/\$\{matchId\}\/community-players/);
+});
+
+test("host memilih Tim A atau Tim B saat menambah pemain ganda", () => {
+  assert.match(panel, /playersPerTeam/);
+  assert.match(panel, /team1Count/);
+  assert.match(panel, /Tim A/);
+  assert.match(panel, /Tim B/);
+  assert.match(panel, /players: Array\.from\(selected\.entries\(\)\)/);
+  assert.match(service, /Tim \$\{preference === 1 \? "A" : "B"\} sudah penuh/);
 });

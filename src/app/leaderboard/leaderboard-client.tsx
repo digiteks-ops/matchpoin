@@ -56,7 +56,7 @@ interface CommunityRanking {
   city: string | null;
   logoUrl: string | null;
   memberCount: number;
-  totalWins: number;
+  totalValidMatches: number;
 }
 
 interface LeaderboardResponse {
@@ -313,7 +313,7 @@ export default function LeaderboardClient() {
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto px-4 sm:px-6 space-y-8">
+      <div className="page-shell space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-matchpoin-navy bg-white border border-slate-200 px-3 py-1 rounded-full">
@@ -615,9 +615,10 @@ export default function LeaderboardClient() {
               <table className="w-full min-w-[640px] table-fixed text-sm">
                 <colgroup>
                   <col className="w-[10%]" />
-                  <col className="w-[52%]" />
-                  <col className="w-[20%]" />
-                  <col className="w-[18%]" />
+                  <col className="w-[44%]" />
+                  <col className="w-[16%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[15%]" />
                 </colgroup>
                 <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
                   <tr>
@@ -625,6 +626,7 @@ export default function LeaderboardClient() {
                     <th scope="col" className="px-5 py-3 text-left">Komunitas</th>
                     <th scope="col" className="px-5 py-3 text-left">Kota</th>
                     <th scope="col" className="px-5 py-3 text-left">Anggota</th>
+                    <th scope="col" className="px-5 py-3 text-left">Match Valid</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -634,18 +636,16 @@ export default function LeaderboardClient() {
                       <td className="px-5 py-2 align-middle">
                         <div className="flex items-center gap-2">
                           <CommunityLogo src={c.logoUrl} name={c.name} size="xs" />
-                          <div className="min-w-0">
-                            <Link href={`/communities/${c.id}`} className="block truncate font-semibold text-slate-900 hover:text-matchpoin-navy">
-                              {c.name}
-                            </Link>
-                            <span className="block truncate text-[10px] text-slate-400">{c.totalWins} kemenangan anggota</span>
-                          </div>
+                          <Link href={`/communities/${c.id}`} className="block truncate font-semibold text-slate-900 hover:text-matchpoin-navy">
+                            {c.name}
+                          </Link>
                         </div>
                       </td>
                       <td className="px-5 py-2 align-middle text-xs text-slate-600">
                         <span className="block truncate">{c.city || "-"}</span>
                       </td>
                       <td className="px-5 py-2 align-middle text-xs text-slate-600">{c.memberCount}</td>
+                      <td className="px-5 py-2 align-middle text-xs font-semibold text-slate-700">{c.totalValidMatches}</td>
                     </tr>
                   ))}
                 </tbody>

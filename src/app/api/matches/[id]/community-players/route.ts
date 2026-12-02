@@ -55,7 +55,7 @@ export async function POST(
     );
   }
 
-  let body: { userIds?: unknown };
+  let body: { userIds?: unknown; players?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -65,10 +65,27 @@ export async function POST(
     );
   }
 
-  const userIds = Array.isArray(body.userIds)
-    ? body.userIds.filter((id): id is string => typeof id === "string")
-    : [];
-  if (userIds.length === 0) {
+  const selections: Array<{ userId: string; team?: 1 | 2 }> = [];
+  if (Array.isArray(body.players)) {
+    for (const item of body.players) {
+      const row = (item ?? {}) as { userId?: unknown; team?: unknown };
+      const userId = typeof row.userId === "string" ? row.userId.trim() : "";
+      if (!userId) continue;
+      const team = Number(row.team);
+      selections.push({
+        userId,
+        team: team === 1 ? 1 : team === 2 ? 2 : undefined,
+      });
+    }
+  } else if (Array.isArray(body.userIds)) {
+    for (const item of body.userIds) {
+      if (typeof item !== "string") continue;
+      const userId = item.trim();
+      if (userId) selections.push({ userId });
+    }
+  }
+
+  if (selections.length === 0) {
     return NextResponse.json(
       { success: false, message: "Pilih minimal satu pemain komunitas." },
       { status: 400 }
@@ -76,7 +93,7 @@ export async function POST(
   }
 
   try {
-    const result = await addCommunityPlayersToMatch(params.id, user.id, userIds);
+    const result = await addCommunityPlayersToMatch(params.id, user.id, selections);
     return NextResponse.json({
       success: true,
       message: `${result.added} pemain komunitas ditambahkan.`,

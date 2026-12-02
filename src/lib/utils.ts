@@ -78,6 +78,27 @@ export function formatRupiah(amount: number): string {
   }).format(amount);
 }
 
+const TIME_ONLY_PATTERN = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
+
+/**
+ * Normalize a value into a valid Date.
+ * Time-only strings (e.g. "18:00" or "18:00:00") are anchored to a fixed date
+ * so Intl formatting never receives an invalid Date.
+ */
+function toValidDate(value: string | Date): Date | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+
+  const timeOnly = TIME_ONLY_PATTERN.exec(value.trim());
+  const normalized = timeOnly
+    ? `1970-01-01T${timeOnly[1].padStart(2, "0")}:${timeOnly[2]}:${timeOnly[3] ?? "00"}+08:00`
+    : value;
+
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 /**
  * Format date in Indonesian locale (Makassar timezone friendly)
  */
@@ -85,7 +106,8 @@ export function formatIndonesianDate(
   date: string | Date,
   options?: Intl.DateTimeFormatOptions
 ): string {
-  const d = typeof date === "string" ? new Date(date) : date;
+  const d = toValidDate(date);
+  if (!d) return "-";
 
   // Intl forbids mixing dateStyle with component options such as weekday/day/month.
   const hasComponents = Boolean(
@@ -111,7 +133,8 @@ export function formatIndonesianTime(
   date: string | Date,
   options?: Intl.DateTimeFormatOptions
 ): string {
-  const d = typeof date === "string" ? new Date(date) : date;
+  const d = toValidDate(date);
+  if (!d) return "-";
   return new Intl.DateTimeFormat("id-ID", {
     timeZone: PLATFORM_TIME_ZONE,
     hour: "2-digit",

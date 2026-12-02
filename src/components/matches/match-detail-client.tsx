@@ -11,15 +11,28 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PhotoUpload } from "@/components/matches/photo-upload";
+import { GroupPhotoPanel } from "@/components/matches/group-photo-panel";
 import { MatchInvitePanel } from "@/components/matches/match-invite-panel";
 import { MatchCommunityAddPanel } from "@/components/matches/match-community-add-panel";
+import { MatchRotationPanel } from "@/components/matches/match-rotation-panel";
+import {
+  MatchCommunityAttachPanel,
+  type CommunityOption,
+} from "@/components/matches/match-community-attach-panel";
+import { MatchRulesCard } from "@/components/matches/match-rules-card";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import { PlayerName } from "@/components/players/player-name";
 import { openChatWidget } from "@/components/chat/floating-chat-events";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
+import {
+  matchShareUrl,
+  normalizeReferralCode,
+  resolveReferralOrigin,
+} from "@/lib/referral/referral-core.mjs";
+import { SITE_URL } from "@/lib/site-config";
 import type { OpenMatchDetail } from "@/lib/services/match-service";
-import { HOST_ROLE_LABELS, MATCH_GENDER_LABELS } from "@/lib/matches/constants";
+import { DEFAULT_COURT_SWITCH_AT, DEFAULT_RACE_TO_SCORE, HOST_ROLE_LABELS, MATCH_GENDER_LABELS } from "@/lib/matches/constants";
 import type { MatchRatingChangeRow, MatchResultView } from "@/lib/services/rating-service";
 import { addMinutesToTime, formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { normalizeImageUrl } from "@/lib/utils/image";
@@ -42,6 +55,10 @@ import {
   Swords,
   MessageSquare,
   TrendingUp,
+  Copy,
+  Link2,
+  MessageCircle,
+  UserMinus,
 } from "lucide-react";
 
 export interface ViewerInfo {
@@ -66,6 +83,11 @@ interface MatchDetailClientProps {
   result: MatchResultView | null;
   viewer: ViewerInfo;
   ratingChanges?: MatchRatingChangeRow[];
+  justCreated?: boolean;
+  /** Komunitas yang dikelola penyelenggara, untuk memasang komunitas setelah dibuat. */
+  hostCommunities?: CommunityOption[];
+  /** Kode referral host/komunitas yang ikut di tautan berbagi pertandingan. */
+  shareReferralCode?: string | null;
 }
 
 const RESULT_STATUS_LABEL: Record<MatchResultView["status"], string> = {
@@ -91,6 +113,9 @@ export function MatchDetailClient({
   result: initialResult,
   viewer,
   ratingChanges = [],
+  justCreated = false,
+  hostCommunities = [],
+  shareReferralCode = null,
 }: MatchDetailClientProps) {
   const router = useRouter();
   const busyRef = useRef(false);
@@ -106,6 +131,28 @@ export function MatchDetailClient({
   const [team2Score, setTeam2Score] = useState("");
   const [photoProofPaths, setPhotoProofPaths] = useState<string[]>([]);
   const [photoConfirmed, setPhotoConfirmed] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
+  const [lineupBusyUserId, setLineupBusyUserId] = useState<string | null>(null);
+
+  const shareOrigin = resolveReferralOrigin(SITE_URL, "");
+  const shareRef = normalizeReferralCode(shareReferralCode);
+  const shareUrl = matchShareUrl(shareOrigin, match.id, shareRef);
+  const loginHref = `/login?redirectTo=${encodeURIComponent(`/matches/${match.id}`)}${
+    shareRef ? `&ref=${encodeURIComponent(shareRef)}` : ""
+  }`;
+  const shareWhatsappText = `Ayo gabung pertandingan "${match.title}" (${formatIndonesianDate(match.matchDate)}, ${formatIndonesianTime(match.startTime)}) di ${match.courtName}. Daftar lewat tautan ini${
+    shareRef ? " (otomatis terhubung ke komunitas host)" : ""
+  }: ${shareUrl}`;
+
+  const copyShareLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedShareLink(true);
+      window.setTimeout(() => setCopiedShareLink(false), 2000);
+    } catch {
+      setCopiedShareLink(false);
+    }
+  };
 
   useEffect(() => {
     setResult(initialResult);
@@ -134,9 +181,39 @@ export function MatchDetailClient({
   }, [match.id, result?.status, router]);
 
   const isFull = match.currentPlayers >= match.maxPlayers;
-  const requiredPlayers = match.maxPlayers;
-  const playersPerTeam = Math.ceil(requiredPlayers / 2);
-  const isSinglesMatch = requiredPlayers === 2;
+  const rosterPlayersPerTeam = Math.ceil(match.maxPlayers / 2);
+  const playersPerTeam = rosterPlayersPerTeam;
+  // Jenis pertandingan ditentukan oleh kategori, bukan kolom `match_kind`.
+  // `match_kind` punya default 'single' di database dan tidak pernah diisi oleh
+  // jalur Mexicano/Catatan Host, jadi mempercayainya membuat match ganda
+  // tampil sebagai tunggal dan pemain keempat dibuang dari daftar tim.
+  const isSinglesMatch = match.category.includes("singles");
+  const isChallengeMatch = Boolean(match.isChallenge);
+  const minimumPlayersPerTeam = isSinglesMatch ? 1 : 2;
+  // Tantang Pemain: semua slot wajib terisi. Open Match: cukup minimum
+  // pemain yang bisa bertanding (tunggal 2, ganda 4), walaupun slot yang
+  // dibuka host belum penuh.
+  const requiredPlayers = isChallengeMatch
+    ? Math.max(minimumPlayersPerTeam * 2, match.maxPlayers)
+    : minimumPlayersPerTeam * 2;
+  const requiredPlayersPerTeam = isChallengeMatch
+    ? Math.ceil(requiredPlayers / 2)
+    : minimumPlayersPerTeam;
+  const isMexicano = match.format === "mexicano";
+  const isRotation =
+    isMexicano || (!isSinglesMatch && match.participants.length > 4);
+  const canManageLineup =
+    viewer.isOrganizer &&
+    !isRotation &&
+    !match.isChallenge &&
+    (match.status === "open" || match.status === "full");
+  const canManageRotation =
+    viewer.isOrganizer &&
+    !match.isChallenge &&
+    (match.status === "open" || match.status === "full");
+  // Host dapat menghapus pemain yang sudah terdaftar (bukan hanya permohonan
+  // pending) selama pertandingan belum berjalan.
+  const canRemovePlayers = canManageRotation;
   const hostId = match.organizerId;
   const hostStoredTeam: 1 | 2 = 1;
   const side2Team: 1 | 2 = 2;
@@ -181,8 +258,8 @@ export function MatchDetailClient({
   const hostSideWon = result ? result.winnerTeam === hostStoredTeam : false;
   const oppSideWon = result ? !hostSideWon : false;
   const winnerLabel = result ? (hostSideWon ? team1Label : team2Label) : "";
-  const raceTo = match.raceToScore || 6;
-  const switchAt = match.courtSwitchAt || 4;
+  const raceTo = match.raceToScore || DEFAULT_RACE_TO_SCORE;
+  const switchAt = DEFAULT_COURT_SWITCH_AT;
   const computedEnd = addMinutesToTime(match.startTime, match.durationMinutes);
   const endTime = match.endTime || (computedEnd ? `${computedEnd}:00` : match.startTime);
   const liveHostScore = showResultForm && team1Score !== "" ? Math.max(0, Number(team1Score) || 0) : hostSideScore;
@@ -219,6 +296,9 @@ export function MatchDetailClient({
     result?.status === "pending" &&
     (viewer.isParticipant || viewer.isOrganizer) &&
     result?.submittedBy !== viewer.id;
+  // Host tidak wajib mengunggah foto bukti saat mengirim skor. Pemain lain
+  // tetap wajib menyertakan foto agar hasil mudah diverifikasi.
+  const photoRequired = !viewer.isOrganizer;
   const canResolveDispute =
     Boolean(result) &&
     result?.status === "under_review" &&
@@ -259,6 +339,71 @@ export function MatchDetailClient({
     } finally {
       busyRef.current = false;
       setIsBusy(false);
+    }
+  };
+
+  const handleMovePlayer = async (participantUserId: string, team: 1 | 2) => {
+    if (lineupBusyUserId) return;
+    setError(null);
+    setNotice(null);
+    setLineupBusyUserId(participantUserId);
+    try {
+      const res = await fetch(`/api/matches/${match.id}/lineup`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assignments: [{ userId: participantUserId, team }] }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+      };
+      if (!res.ok || json.success === false) {
+        setError(json.message || ERROR_GENERIC);
+        return;
+      }
+      setNotice(json.message ?? "Susunan pemain diperbarui.");
+      router.refresh();
+    } catch (err) {
+      logError("match.lineup.ui", err, { matchId: match.id, participantUserId, team });
+      setError(isOffline() ? ERROR_NETWORK : ERROR_GENERIC);
+    } finally {
+      setLineupBusyUserId(null);
+    }
+  };
+
+  const handleRemovePlayer = async (participantUserId: string, fullName: string) => {
+    if (lineupBusyUserId) return;
+    if (
+      !window.confirm(
+        `Hapus ${fullName} dari pertandingan ini? Slotnya akan terbuka kembali untuk pemain lain.`
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setLineupBusyUserId(participantUserId);
+    try {
+      const res = await fetch(`/api/matches/${match.id}/remove-player`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ participantUserId }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+      };
+      if (!res.ok || json.success === false) {
+        setError(json.message || ERROR_GENERIC);
+        return;
+      }
+      setNotice(json.message ?? "Pemain dihapus dari pertandingan.");
+      router.refresh();
+    } catch (err) {
+      logError("match.remove_player.ui", err, { matchId: match.id, participantUserId });
+      setError(isOffline() ? ERROR_NETWORK : ERROR_GENERIC);
+    } finally {
+      setLineupBusyUserId(null);
     }
   };
 
@@ -351,25 +496,27 @@ export function MatchDetailClient({
       return;
     }
     // Format skor bebas. Race to 6 hanya saran; MPR tidak memakai besar skor.
-    if (photoProofPaths.length === 0) {
+    if (photoRequired && photoProofPaths.length === 0) {
       setError("Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil.");
       return;
     }
-    if (!photoConfirmed) {
+    if (photoRequired && !photoConfirmed) {
       setError("Centang konfirmasi foto sesuai ketentuan sebelum mengirim hasil.");
       return;
     }
     if (match.participants.length < requiredPlayers) {
       setError(
-        `Peserta belum lengkap: ${match.categoryLabel} membutuhkan ${requiredPlayers} pemain, baru ${match.participants.length} pemain terkonfirmasi.`
+        isChallengeMatch
+          ? `Peserta Tantang Pemain belum lengkap: dibutuhkan ${requiredPlayers} pemain (slot penuh), baru ${match.participants.length} pemain terkonfirmasi.`
+          : `Peserta belum lengkap: ${match.categoryLabel} minimal ${requiredPlayers} pemain, baru ${match.participants.length} pemain terkonfirmasi.`
       );
       return;
     }
-    if (team1Players < playersPerTeam || team2Players < playersPerTeam) {
+    if (team1Players < requiredPlayersPerTeam || team2Players < requiredPlayersPerTeam) {
       setError(
         isSinglesMatch
-          ? `Susunan pertandingan belum lengkap: Host dan Lawan masing-masing harus 1 pemain (Host: ${team1Players}/1, Lawan: ${team2Players}/1).`
-          : `Susunan tim belum lengkap: dibutuhkan ${playersPerTeam} pemain per tim (Host: ${team1Players}/${playersPerTeam}, Lawan: ${team2Players}/${playersPerTeam}).`
+          ? `Susunan pertandingan belum lengkap: Host dan Lawan masing-masing harus ${requiredPlayersPerTeam} pemain (Host: ${team1Players}/${requiredPlayersPerTeam}, Lawan: ${team2Players}/${requiredPlayersPerTeam}).`
+          : `Susunan tim belum lengkap: dibutuhkan minimal ${requiredPlayersPerTeam} pemain per tim (Host: ${team1Players}/${requiredPlayersPerTeam}, Lawan: ${team2Players}/${requiredPlayersPerTeam}).`
       );
       return;
     }
@@ -439,7 +586,7 @@ export function MatchDetailClient({
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="container mx-auto px-4 sm:px-6 max-w-5xl space-y-6">
+      <div className="page-shell space-y-6">
         <LoadingOverlay isBusy={isBusy} message="Memproses aksi pertandingan..." />
         <div className="flex items-center justify-between">
           <Link
@@ -596,12 +743,29 @@ export function MatchDetailClient({
               <CardHeader className="gap-1 p-5 pb-3 sm:p-6 sm:pb-3">
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <CardTitle className="text-lg">Susunan pemain</CardTitle>
+                    <div className="flex items-center gap-2">
+                      <CardTitle className="text-lg">Susunan pemain</CardTitle>
+                      {isRotation && (
+                        <Badge variant="tennis" className="text-[10px] text-matchpoin-navy">
+                          {isMexicano ? "Mexicano" : "Rotasi Otomatis"}
+                        </Badge>
+                      )}
+                    </div>
                     <CardDescription className="mt-1 text-xs">
-                      {match.participants.length} dari {requiredPlayers} pemain terkonfirmasi
+                      {match.participants.length} dari {match.maxPlayers} pemain terkonfirmasi
                     </CardDescription>
+                    {canManageLineup && (
+                      <p className="mt-1 text-[11px] font-medium text-matchpoin-navy">
+                        Host dapat memindahkan pemain antar tim.
+                      </p>
+                    )}
+                    {canManageRotation && isRotation && (
+                      <p className="mt-1 text-[11px] font-medium text-matchpoin-navy">
+                        Host dapat mengatur komposisi tiap match. Match yang sudah disimpan tetap beku; match lain masih bisa diubah.
+                      </p>
+                    )}
                   </div>
-                  {!isSinglesMatch && (
+                  {!isSinglesMatch && !isRotation && (
                     <span className="w-fit rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-600">
                       {team1Players} vs {team2Players}
                     </span>
@@ -609,7 +773,71 @@ export function MatchDetailClient({
                 </div>
               </CardHeader>
               <CardContent className="grid gap-3 p-5 pt-0 sm:p-6 sm:pt-0">
-                {[1, 2].map((teamNumber) => {
+                {isRotation ? (
+                  <>
+                    <MatchRotationPanel
+                      parentMatchId={match.id}
+                      hostId={match.organizerId}
+                      category={match.category}
+                      participants={match.participants}
+                      mode={isSinglesMatch ? "singles" : "doubles"}
+                      canManage={canManageRotation}
+                    />
+                    {canRemovePlayers && (
+                      <div className="rounded-xl border border-slate-200 bg-white p-3">
+                        <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Pemain terdaftar
+                        </p>
+                        <div className="grid gap-1.5 sm:grid-cols-2">
+                          {match.participants.map((participant) => {
+                            const isHostRow =
+                              participant.userId === hostId || participant.isOrganizer;
+                            return (
+                              <div
+                                key={participant.id}
+                                className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600"
+                              >
+                                <span className="min-w-0 flex-1 truncate">
+                                  <PlayerName
+                                    name={participant.fullName}
+                                    rating={participant.rating}
+                                    ratingClassName="font-medium text-[10px] text-slate-500"
+                                  />
+                                  {isHostRow && (
+                                    <span className="ml-1 text-[10px] text-slate-400">(Host)</span>
+                                  )}
+                                </span>
+                                {!isHostRow && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleRemovePlayer(participant.userId, participant.fullName)
+                                    }
+                                    disabled={lineupBusyUserId !== null}
+                                    aria-label={`Hapus ${participant.fullName} dari pertandingan`}
+                                    title="Hapus pemain dari pertandingan"
+                                    className="shrink-0 rounded-md border border-slate-200 bg-white p-1 text-slate-400 transition-colors hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                                  >
+                                    {lineupBusyUserId === participant.userId ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : (
+                                      <UserMinus className="h-3 w-3" />
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <p className="mt-2 text-[10px] text-slate-500">
+                          Pemain yang dihapus kehilangan slotnya; slot tersebut terbuka lagi untuk
+                          pemain lain.
+                        </p>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  [1, 2].map((teamNumber) => {
                   const team = teamNumber as 1 | 2;
                   const members = team === 1 ? finalTeam1 : finalTeam2;
                   const isEmpty = members.length === 0;
@@ -639,22 +867,82 @@ export function MatchDetailClient({
                                 {participant.fullName.charAt(0).toUpperCase()}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <p className="truncate text-xs font-semibold text-slate-800">
+                                <p className="break-words text-xs font-semibold text-slate-800">
                                   <PlayerName name={participant.fullName} rating={participant.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
                                 </p>
                                 <p className="mt-0.5 text-[10px] text-slate-400">
                                   {participant.userId === hostId || participant.isOrganizer ? "Host / Organizer" : team === 1 ? "Host's Partner" : isSinglesMatch ? "Lawan" : "Opponent Side"}
                                 </p>
                               </div>
+                              {canManageLineup && !(participant.userId === hostId || participant.isOrganizer) && (
+                                <div
+                                  className="flex shrink-0 items-center gap-1"
+                                  role="group"
+                                  aria-label={`Pindahkan ${participant.fullName}`}
+                                >
+                                  {([1, 2] as const).map((targetTeam) => {
+                                    const isCurrent = targetTeam === team;
+                                    const otherCount = team === 1 ? team2Players : team1Players;
+                                    const targetFull = !isCurrent && otherCount >= playersPerTeam;
+                                    return (
+                                      <button
+                                        key={targetTeam}
+                                        type="button"
+                                        onClick={() => handleMovePlayer(participant.userId, targetTeam)}
+                                        disabled={isCurrent || targetFull || lineupBusyUserId !== null}
+                                        aria-pressed={isCurrent}
+                                        aria-label={`Pindahkan ${participant.fullName} ke Tim ${targetTeam === 1 ? "A" : "B"}`}
+                                        className={`rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide transition-colors disabled:cursor-not-allowed ${
+                                          isCurrent
+                                            ? "border-slate-300 bg-slate-100 text-slate-600"
+                                            : "border-slate-200 bg-white text-slate-500 hover:border-matchpoin-navy/40 hover:text-matchpoin-navy disabled:opacity-40"
+                                        }`}
+                                      >
+                                        {lineupBusyUserId === participant.userId ? (
+                                          <Loader2 className="h-3 w-3 animate-spin" />
+                                        ) : targetTeam === 1 ? (
+                                          "A"
+                                        ) : (
+                                          "B"
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                              {canRemovePlayers && !(participant.userId === hostId || participant.isOrganizer) && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePlayer(participant.userId, participant.fullName)}
+                                  disabled={lineupBusyUserId !== null}
+                                  aria-label={`Hapus ${participant.fullName} dari pertandingan`}
+                                  title="Hapus pemain dari pertandingan"
+                                  className="shrink-0 rounded-md border border-slate-200 bg-white p-1 text-slate-400 transition-colors hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  {lineupBusyUserId === participant.userId ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <UserMinus className="h-3 w-3" />
+                                  )}
+                                </button>
+                              )}
                             </div>
                           ))}
                         </div>
                       )}
                     </div>
                   );
-                })}
+                })
+                )}
               </CardContent>
             </Card>
+
+            {/* Foto bersama: opsional, satu foto, dapat diisi host atau peserta. */}
+            <GroupPhotoPanel
+              matchId={match.id}
+              photoUrl={match.groupPhotoUrl ?? null}
+              canManage={Boolean(viewer.id && (viewer.isOrganizer || viewer.isParticipant))}
+            />
 
             {viewer.isOrganizer && match.pendingRequests.length > 0 && match.status === "open" && (
               <Card className="border-slate-200">
@@ -743,11 +1031,27 @@ export function MatchDetailClient({
 
             {viewer.isOrganizer &&
               match.status === "open" &&
+              !match.communityId &&
+              !match.isChallenge &&
+              !match.isPrivate &&
+              hostCommunities.length > 0 && (
+                <MatchCommunityAttachPanel
+                  matchId={match.id}
+                  communities={hostCommunities}
+                />
+              )}
+
+            {viewer.isOrganizer &&
+              match.status === "open" &&
               match.communityId &&
               match.availableSlots > 0 && (
                 <MatchCommunityAddPanel
                   matchId={match.id}
                   availableSlots={match.availableSlots}
+                  playersPerTeam={isSinglesMatch || isRotation ? 1 : 2}
+                  team1Count={team1Players}
+                  team2Count={team2Players}
+                  autoTeam={isSinglesMatch ? "opponent" : "balanced"}
                 />
               )}
 
@@ -755,25 +1059,13 @@ export function MatchDetailClient({
               <MatchInvitePanel matchId={match.id} communityId={match.communityId ?? null} />
             )}
 
-            <Card className="border-slate-200">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base">Aturan Pertandingan</CardTitle>
-                <CardDescription className="text-xs">Saran format di bawah ini tidak mengikat. Host bebas memakai format lain; skor tidak memengaruhi MPR.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <ul className="list-disc list-inside space-y-1.5 text-xs text-slate-700">
-                  <li><span className="font-semibold">Game Scoring:</span> 15 – 30 – 40 – Game.</li>
-                  <li><span className="font-semibold">No Deuce:</span> Tidak ada advantage/deuce. Jika skor 40–40, poin berikutnya menentukan pemenang game.</li>
-                  <li><span className="font-semibold">Saran Match Format:</span> Race to {raceTo} poin. Boleh memakai format lain.</li>
-                  <li><span className="font-semibold">Saran Court Change:</span> bertukar sisi lapangan saat salah satu pihak mencapai {switchAt} poin.</li>
-                </ul>
-              </CardContent>
-            </Card>
+            <MatchRulesCard raceToScore={raceTo} courtSwitchAt={switchAt} />
 
-            <Card className="border-slate-200">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-base">Hasil Pertandingan</CardTitle>
+            {!(viewer.isOrganizer && isRotation) && (
+              <Card className="border-slate-200">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base">Hasil Pertandingan</CardTitle>
                   {result && (
                     <Badge
                       variant={
@@ -817,7 +1109,7 @@ export function MatchDetailClient({
                     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 sm:gap-3">
                       <div className={`flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center sm:p-4 ${hostSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-100 bg-slate-50"}`}>
                         <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Host</span>
-                        <p className="line-clamp-2 min-h-[2rem] text-xs font-semibold leading-snug text-slate-800" title={team1Label}>{team1Label}</p>
+                        <p className="min-h-[2rem] break-words text-xs font-semibold leading-snug text-slate-800" title={team1Label}>{team1Label}</p>
                         <p className={`font-heading text-4xl font-extrabold leading-none tabular-nums ${hostSideWon ? "text-emerald-700" : "text-matchpoin-navy"}`}>{hostSideScore}</p>
                         <span className={`text-[10px] font-bold uppercase tracking-wide ${hostSideWon ? "text-emerald-700" : "invisible"}`}>Pemenang</span>
                       </div>
@@ -826,7 +1118,7 @@ export function MatchDetailClient({
                       </div>
                       <div className={`flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center sm:p-4 ${oppSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-100 bg-slate-50"}`}>
                         <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Lawan</span>
-                        <p className="line-clamp-2 min-h-[2rem] text-xs font-semibold leading-snug text-slate-800" title={team2Label}>{team2Label}</p>
+                        <p className="min-h-[2rem] break-words text-xs font-semibold leading-snug text-slate-800" title={team2Label}>{team2Label}</p>
                         <p className={`font-heading text-4xl font-extrabold leading-none tabular-nums ${oppSideWon ? "text-emerald-700" : "text-matchpoin-navy"}`}>{oppSideScore}</p>
                         <span className={`text-[10px] font-bold uppercase tracking-wide ${oppSideWon ? "text-emerald-700" : "invisible"}`}>Pemenang</span>
                       </div>
@@ -1029,10 +1321,15 @@ export function MatchDetailClient({
                     <div className="rounded-lg bg-white border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1.5">
                       <p className="font-bold text-slate-700">Persyaratan Pengiriman Hasil</p>
                       <p className={match.participants.length >= requiredPlayers ? "text-emerald-700" : "text-red-600"}>
-                        Peserta terkonfirmasi: {match.participants.length}/{requiredPlayers} pemain
+                        Peserta terkonfirmasi: {match.participants.length} pemain
+                        {isChallengeMatch
+                          ? ` / ${requiredPlayers} (slot penuh)`
+                          : ` (minimal ${requiredPlayers})`}
                       </p>
-                      <div className={team1Players >= playersPerTeam && team2Players >= playersPerTeam ? "text-emerald-700" : "text-red-600"}>
-                        <p className="font-semibold text-slate-700">Peserta Pertandingan:</p>
+                      <div className={team1Players >= requiredPlayersPerTeam && team2Players >= requiredPlayersPerTeam ? "text-emerald-700" : "text-red-600"}>
+                        <p className="font-semibold text-slate-700">
+                          {isChallengeMatch ? "Peserta Pertandingan (slot penuh):" : "Peserta Pertandingan (minimum):"}
+                        </p>
                         {isSinglesMatch ? (
                           <div className="space-y-0.5">
                             <p>Host: {team1Label || "Belum terisi"}</p>
@@ -1040,13 +1337,26 @@ export function MatchDetailClient({
                           </div>
                         ) : (
                           <div className="space-y-0.5">
-                            <p>Host: {team1Label || "Belum terisi"} ({team1Players}/{playersPerTeam})</p>
-                            <p>Lawan: {team2Players > 0 ? team2Label : "Belum terisi"} ({team2Players}/{playersPerTeam})</p>
+                            <p>Host: {team1Label || "Belum terisi"} ({team1Players} pemain)</p>
+                            <p>Lawan: {team2Players > 0 ? team2Label : "Belum terisi"} ({team2Players} pemain)</p>
                           </div>
                         )}
                       </div>
-                      <p className={photoProofPaths.length > 0 ? "text-emerald-700" : "text-red-600"}>
-                        Foto bukti hasil: {photoProofPaths.length > 0 ? `${photoProofPaths.length} foto diunggah` : "Wajib diunggah"}
+                      <p
+                        className={
+                          photoRequired
+                            ? photoProofPaths.length > 0
+                              ? "text-emerald-700"
+                              : "text-red-600"
+                            : "text-slate-500"
+                        }
+                      >
+                        Foto bukti hasil:{" "}
+                        {photoProofPaths.length > 0
+                          ? `${photoProofPaths.length} foto diunggah`
+                          : photoRequired
+                          ? "Wajib diunggah"
+                          : "Opsional untuk host"}
                       </p>
                     </div>
 
@@ -1130,7 +1440,7 @@ export function MatchDetailClient({
                         variant="tennis"
                         size="sm"
                         className="text-matchpoin-navy font-bold"
-                        disabled={isBusy || photoProofPaths.length === 0 || !photoConfirmed}
+                        disabled={isBusy || (photoRequired && (photoProofPaths.length === 0 || !photoConfirmed))}
                       >
                         {isBusy ? (
                           <>
@@ -1145,12 +1455,12 @@ export function MatchDetailClient({
                         )}
                       </Button>
                     </div>
-                    {photoProofPaths.length === 0 && (
+                    {photoRequired && photoProofPaths.length === 0 && (
                       <p className="text-[11px] text-red-600 text-right">
                         Unggah foto bukti hasil terlebih dahulu untuk mengaktifkan tombol kirim.
                       </p>
                     )}
-                    {photoProofPaths.length > 0 && !photoConfirmed && (
+                    {photoRequired && photoProofPaths.length > 0 && !photoConfirmed && (
                       <p className="text-[11px] text-amber-700 text-right">
                         Centang &quot;Saya konfirmasi foto sesuai ketentuan&quot; untuk mengaktifkan
                         tombol kirim.
@@ -1160,9 +1470,62 @@ export function MatchDetailClient({
                 )}
               </CardContent>
             </Card>
+            )}
           </div>
 
           <div className="space-y-4">
+            {viewer.isOrganizer && (
+              <Card
+                className={
+                  justCreated
+                    ? "border-emerald-300 bg-emerald-50/40"
+                    : "border-slate-200"
+                }
+              >
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Link2 className="h-4 w-4 text-matchpoin-tennis" />
+                    Bagikan Tautan Pertandingan
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    {justCreated
+                      ? "Pertandingan berhasil dibuat. Bagikan tautan ini agar pemain bisa mendaftar."
+                      : "Semua pengguna yang memiliki tautan ini dan sudah masuk dapat mendaftar, termasuk di luar komunitas."}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2.5 text-xs">
+                  <p className="select-all break-all rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] text-slate-600">
+                    {shareUrl}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={copyShareLink}
+                      className="w-full gap-1.5 text-xs"
+                    >
+                      {copiedShareLink ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copiedShareLink ? "Tersalin" : "Salin Link"}
+                    </Button>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(shareWhatsappText)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Bagikan WA
+                    </a>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             <Card className="border-slate-200">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Aksi</CardTitle>
@@ -1171,7 +1534,7 @@ export function MatchDetailClient({
                 {!viewer.id && (
                   <>
                     <p className="text-slate-500">Masuk untuk mengajukan slot atau mengirim hasil.</p>
-                    <Link href={`/login?redirectTo=/matches/${match.id}`}>
+                    <Link href={loginHref}>
                       <Button variant="tennis" className="w-full text-matchpoin-navy font-bold">
                         Masuk
                       </Button>
@@ -1180,7 +1543,7 @@ export function MatchDetailClient({
                 )}
 
                 {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && match.status === "open" && !isFull && (
-                  isSinglesMatch ? (
+                  isSinglesMatch || isMexicano ? (
                     <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled={isBusy} onClick={() => handleJoin()}>
                       {isBusy ? (
                         <>

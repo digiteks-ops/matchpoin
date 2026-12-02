@@ -57,7 +57,16 @@ export async function POST(
     ? payload.photoUrls.filter((u): u is string => typeof u === "string").slice(0, 6)
     : [];
 
-  if (photoProofPaths.length === 0 && photoUrls.length === 0) {
+  // Host tidak wajib mengunggah foto. Pemain lain tetap wajib agar hasil
+  // pertandingan mudah diverifikasi.
+  const { data: matchRow } = await supabase
+    .from("matches")
+    .select("organizer_id")
+    .eq("id", params.id)
+    .maybeSingle();
+  const isOrganizer = matchRow?.organizer_id === user.id;
+
+  if (!isOrganizer && photoProofPaths.length === 0 && photoUrls.length === 0) {
     return NextResponse.json(
       { success: false, message: "Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil." },
       { status: 400 }
@@ -66,7 +75,7 @@ export async function POST(
 
   // Checkbox "Saya konfirmasi foto sesuai ketentuan" ditegakkan di server juga,
   // bukan hanya dinonaktifkan di UI.
-  if (payload.photoConfirmed !== true) {
+  if (!isOrganizer && payload.photoConfirmed !== true) {
     return NextResponse.json(
       {
         success: false,

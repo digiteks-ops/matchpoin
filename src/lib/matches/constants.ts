@@ -103,6 +103,8 @@ export interface CreateOpenMatchInput {
   gender?: MatchGender;
   /** Phase 2: host ikut bermain atau hanya mengelola. */
   hostRole?: HostRole;
+  /** Phase 2: format pertandingan — standar atau mexicano (rotasi). */
+  format?: "standard" | "mexicano";
   /** Phase 2: aktifkan "Carikan Lawan" (undangan otomatis sesuai rentang MPR). */
   matchFinder?: boolean;
   /** Phase 2: pengulangan jadwal (hari tertentu atau mingguan). */
@@ -160,6 +162,8 @@ export interface OpenMatchDetail {
   gender?: MatchGender;
   /** Phase 2: host ikut bermain atau hanya mengelola. */
   hostRole?: HostRole;
+  /** Format pertandingan: standar (2 tim) atau mexicano (rotasi). */
+  format?: "standard" | "mexicano";
   umpireOption: UmpirePreference;
   umpireName: string | null;
   minRating: number;
@@ -176,11 +180,17 @@ export interface OpenMatchDetail {
   participants: MatchParticipantInfo[];
   pendingRequests: MatchParticipantInfo[];
   invitedPlayers: MatchParticipantInfo[];
+  /** Foto bersama pertandingan (opsional, satu foto, URL publik). */
+  groupPhotoUrl?: string | null;
   createdAt: string;
   raceToScore: number;
   courtSwitchAt: number;
   courtSwapped: boolean;
 }
+
+/** Saran format default: race to 6 poin, ganti sisi di 3 poin. Tidak divalidasi. */
+export const DEFAULT_RACE_TO_SCORE = 6;
+export const DEFAULT_COURT_SWITCH_AT = 3;
 
 export const MATCH_CATEGORY_LABELS: Record<MatchCategory, string> = {
   mens_singles: "Tunggal Putra (Men's Singles)",
@@ -200,8 +210,8 @@ export const MATCH_KIND_LABELS: Record<MatchKind, string> = {
 };
 
 export const MATCH_GENDER_LABELS: Record<MatchGender, string> = {
-  male: "Putra",
-  female: "Putri",
+  male: "Laki-laki",
+  female: "Perempuan",
   mixed: "Campuran",
   any: "Semua",
 };

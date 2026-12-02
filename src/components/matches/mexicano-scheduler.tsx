@@ -16,15 +16,23 @@ import { Label } from "@/components/ui/label";
 import { PlayerName } from "@/components/players/player-name";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { ERROR_GENERIC, ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
+import { filledSlotIds, selectablePlayers } from "@/lib/matches/lineup-core.mjs";
+import {
+  canEditScore,
+  canTypeScore,
+  isScoreLocked,
+  scoreButtonLabel,
+} from "@/lib/matches/score-edit-core.mjs";
 import {
   MATCH_CATEGORY_LABELS,
   VALID_CATEGORIES,
   type MatchCategory,
 } from "@/lib/matches/constants";
 import {
+  appendRounds,
+  assignPlayerInRound,
   flattenRounds,
   generateSchedule,
-  isSwapSafe,
   limitRoundsToMatchCount,
   matchesPerRound,
   maxMatchesForRoster,
@@ -43,6 +51,7 @@ import {
   Copy,
   Loader2,
   Minus,
+  Pencil,
   Plus,
   RefreshCw,
   Save,
@@ -50,6 +59,7 @@ import {
   Sparkles,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 
 type MexicanoMode = "doubles" | "singles";
@@ -107,7 +117,7 @@ interface MatchScoreDraft {
   teams: string;
   scoreA: string;
   scoreB: string;
-  status: "idle" | "saving" | "saved";
+  status: "idle" | "saving" | "saved" | "editing";
   savedMatchId: string | null;
   error: string | null;
 }
@@ -172,7 +182,11 @@ function restoreScoreDrafts(value: unknown): Record<string, MatchScoreDraft> {
   )) {
     if (!draft || typeof draft !== "object") continue;
     restored[matchId] =
-      draft.status === "saving" ? { ...draft, status: "idle" } : draft;
+      draft.status === "saving"
+        ? { ...draft, status: "idle" }
+        : draft.status === "editing"
+        ? { ...draft, status: "saved" }
+        : draft;
   }
   return restored;
 }
@@ -241,18 +255,37 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     const indexes = new Set<number>();
     for (const match of flatMatches) {
       const draft = scores[match.id];
-      if (draft && draft.teams === teamsKey(match) && draft.status === "saved") {
+      if (draft && draft.teams === teamsKey(match) && isScoreLocked(draft.status)) {
         indexes.add(match.roundIndex);
       }
     }
     return indexes;
   }, [flatMatches, scores]);
-  const latestSavedRoundIndex = useMemo(
-    () => (savedRoundIndexes.size > 0 ? Math.max(...Array.from(savedRoundIndexes)) : -1),
-    [savedRoundIndexes]
-  );
   const hasAnySavedScore = savedRoundIndexes.size > 0;
   const scheduleLocked = hasAnySavedScore;
+
+  // Hanya match yang sudah tersimpan yang membekukan pemainnya. Pemain pada
+  // match tersebut tidak boleh dipindah agar skor yang sudah dikirim tetap sah.
+  const savedMatchIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const match of flatMatches) {
+      const draft = scores[match.id];
+      if (draft && draft.teams === teamsKey(match) && isScoreLocked(draft.status)) {
+        ids.add(match.id);
+      }
+    }
+    return ids;
+  }, [flatMatches, scores]);
+
+  // Batas aman saat jumlah match dikurangi setelah ada hasil tersimpan:
+  // match tersimpan terakhir beserta semua match sebelumnya harus dipertahankan.
+  const savedMatchFloor = useMemo(() => {
+    let floor = 1;
+    flatMatches.forEach((match, index) => {
+      if (savedMatchIds.has(match.id)) floor = index + 1;
+    });
+    return floor;
+  }, [flatMatches, savedMatchIds]);
 
   const scoreCategoryOptions = useMemo(
     () =>
@@ -290,7 +323,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   const guardScheduleLocked = () => {
     setNotice(null);
     setError(
-      "Skor sudah tersimpan. Jadwal, mode, dan daftar pemain dikunci agar hasil tidak berubah. Gunakan Mulai Sesi Baru untuk menyusun sesi berikutnya."
+      "Skor sudah tersimpan. Jumlah match, mode, dan urutan pemain dikunci agar hasil tidak berubah. Anda tetap bisa menambah pemain pengganti dan menukar pemain pada match yang belum disimpan."
     );
   };
 
@@ -375,8 +408,8 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
             setHasSavedScore(
               typeof parsed.hasSavedScore === "boolean"
                 ? parsed.hasSavedScore
-                : Object.values(restoredScores).some(
-                    (draft) => draft.status === "saved"
+                : Object.values(restoredScores).some((draft) =>
+                    isScoreLocked(draft.status)
                   )
             );
             setCategoryTouched(parsed.categoryTouched === true);
@@ -524,10 +557,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   };
 
   const addPlayer = (candidate: MexicanoCandidate) => {
-    if (scheduleLocked) {
-      guardScheduleLocked();
-      return;
-    }
     if (selectedIds.has(candidate.userId)) return;
     const next = [
       ...players,
@@ -538,6 +567,22 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
         gender: candidate.gender ?? null,
       },
     ];
+
+    if (scheduleLocked) {
+      // Setelah ada skor tersimpan, pemain pengganti tetap boleh ditambahkan
+      // tanpa membuat ulang jadwal agar match yang sudah dikunci tidak berubah.
+      setPlayers(next);
+      setQuery("");
+      setMeta((current) =>
+        current ? { ...current, signature: rosterSignature(next) } : current
+      );
+      setError(null);
+      setNotice(
+        "Pemain pengganti ditambahkan. Pilih namanya pada match yang belum disimpan untuk menggantikan pemain yang sudah pulang."
+      );
+      return;
+    }
+
     setPlayers(next);
     setQuery("");
     syncAfterRosterChange(next);
@@ -579,19 +624,77 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   };
 
   const changeMatchCount = (value: number) => {
+    const max = Math.max(1, maxMatchesForRoster(players, mode));
+    const target = Math.min(max, Math.max(1, Math.floor(value) || 1));
+    const current = flatMatches.length;
+
+    // Setelah ada skor tersimpan, jumlah match tetap boleh diubah:
+    // menambah disambung di belakang, mengurangi hanya match ujung yang belum
+    // tersimpan. Match yang sudah dikirim tidak pernah dibangun ulang.
     if (scheduleLocked) {
-      guardScheduleLocked();
+      if (target === current) {
+        setMatchCount(current);
+        return;
+      }
+      if (target > current) {
+        const next = appendRounds({
+          rounds,
+          players,
+          mode: meta?.mode ?? mode,
+          seedOrder,
+          count: target - current,
+        });
+        if (next === rounds) {
+          setMatchCount(current);
+          setError("Tidak dapat menambah match. Periksa jumlah pemain terkonfirmasi.");
+          setNotice(null);
+          return;
+        }
+        const added = flattenRounds(next).length;
+        setRounds(next);
+        setMatchCount(added);
+        if (meta) setMeta({ ...meta, count: added });
+        setError(null);
+        setNotice(
+          `${added - current} match ditambahkan. Match yang sudah tersimpan tidak berubah.`
+        );
+        return;
+      }
+      if (target < savedMatchFloor) {
+        setMatchCount(current);
+        setError(
+          `Minimal ${savedMatchFloor} match karena ada hasil yang sudah tersimpan.`
+        );
+        setNotice(null);
+        return;
+      }
+      const keep = new Set(flatMatches.slice(0, target).map((match) => match.id));
+      const nextRounds = rounds
+        .map((round) => ({
+          ...round,
+          matches: round.matches.filter((match) => keep.has(match.id)),
+        }))
+        .filter((round) => round.matches.length > 0);
+      setRounds(nextRounds);
+      setMatchCount(target);
+      if (meta) setMeta({ ...meta, count: target });
+      setScores((currentScores) => {
+        const nextScores = { ...currentScores };
+        for (const match of flatMatches.slice(target)) delete nextScores[match.id];
+        return nextScores;
+      });
+      setError(null);
+      setNotice(`Jumlah match diubah menjadi ${target}.`);
       return;
     }
-    const max = Math.max(1, maxMatchesForRoster(players, mode));
-    const count = Math.min(max, Math.max(1, Math.floor(value) || 1));
-    setMatchCount(count);
+
+    setMatchCount(target);
     if (meta) {
       applySchedule(
         players,
         meta.mode,
-        count,
-        `Jumlah match diubah menjadi ${count}.`,
+        target,
+        `Jumlah match diubah menjadi ${target}.`,
         { seedOrder }
       );
     }
@@ -614,18 +717,43 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   };
 
   const addMatch = () => {
-    if (scheduleLocked) {
-      guardScheduleLocked();
-      return;
-    }
     if (!meta) return;
     const max = maxMatchesForRoster(players, meta.mode);
-    if (meta.count >= max) {
+    const total = flatMatches.length;
+    if (total >= max) {
       setError(`Maksimal ${max} match untuk ${players.length} pemain.`);
       setNotice(null);
       return;
     }
-    const count = meta.count + 1;
+
+    // Setelah ada skor tersimpan, jadwal tidak boleh dibangun ulang karena akan
+    // menghapus match yang sudah dikirim ke server. Match baru cukup disambung
+    // di belakang dengan rotasi pemain yang paling sedikit bermain.
+    if (scheduleLocked) {
+      const next = appendRounds({
+        rounds,
+        players,
+        mode: meta.mode,
+        seedOrder,
+        count: 1,
+      });
+      if (next === rounds) {
+        setError("Tidak dapat menambah match. Periksa jumlah pemain terkonfirmasi.");
+        setNotice(null);
+        return;
+      }
+      const added = flattenRounds(next).length;
+      setRounds(next);
+      setMatchCount(added);
+      setMeta({ ...meta, count: added });
+      setError(null);
+      setNotice(
+        `Match ${added} ditambahkan. Match yang sudah tersimpan tidak berubah.`
+      );
+      return;
+    }
+
+    const count = total + 1;
     applySchedule(players, meta.mode, count, `Match ${count} ditambahkan.`, {
       seedOrder,
     });
@@ -657,20 +785,20 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     const editedMatch = flatMatches.find((match) => match.id === matchId);
     if (!meta || !editedMatch || fromId === toId) return;
 
-    // Rebuilding later rounds would drop any saved score from the edited round
-    // onwards. Block the override instead of silently invalidating results.
-    if (!isSwapSafe(savedRoundIndexes, editedMatch.roundIndex)) {
-      setNotice(null);
-      setError(
-        "Match ini atau match setelahnya sudah memiliki skor tersimpan. Tukar pemain dibatalkan agar skor dan hasil ranking tidak berubah."
-      );
-      return;
-    }
+    // Jika ada match tersimpan pada ronde ini atau setelahnya, cukup ganti
+    // pemain di ronde yang diedit agar match tersimpan tidak dibangun ulang.
+    const hasSavedAtOrAfter = Array.from(savedRoundIndexes).some(
+      (saved) => saved >= editedMatch.roundIndex
+    );
 
     // Unsaved drafts are also discarded when the affected rounds are rebuilt.
     // Ask first so a host does not lose typed scores by accident.
     const hasPendingScores = flatMatches.some((match) => {
-      if (match.roundIndex < editedMatch.roundIndex) return false;
+      if (hasSavedAtOrAfter) {
+        if (match.roundIndex !== editedMatch.roundIndex) return false;
+      } else if (match.roundIndex < editedMatch.roundIndex) {
+        return false;
+      }
       const draft = scores[match.id];
       return Boolean(
         draft &&
@@ -685,6 +813,28 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
           "Match ini atau setelahnya punya skor yang belum disimpan. Skor tersebut akan dihapus saat pemain ditukar. Lanjutkan?"
         );
       if (!confirmed) return;
+    }
+
+    if (hasSavedAtOrAfter) {
+      const round = rounds.find((item) => item.index === editedMatch.roundIndex);
+      if (!round) return;
+      const nextRounds = rounds.map((item) =>
+        item.index === editedMatch.roundIndex
+          ? (assignPlayerInRound(
+              round,
+              editedMatch.id,
+              fromId,
+              toId,
+              savedMatchIds
+            ) as MexicanoRound)
+          : item
+      );
+      const limited = limitRoundsToMatchCount(nextRounds, flatMatches.length);
+      setRounds(limited);
+      pruneScores(limited);
+      setError(null);
+      setNotice("Pemain berhasil diganti. Match tersimpan tidak diubah.");
+      return;
     }
 
     const result = regenerateAfterSwap({
@@ -739,21 +889,17 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     value: string
   ) => {
     const clean = value.replace(/[^\d]/g, "").slice(0, 2);
-    setScores((current) => {
-      const existing =
-        current[match.id] && current[match.id].teams === teamsKey(match)
-          ? current[match.id]
-          : emptyScoreDraft(match);
-      return {
-        ...current,
-        [match.id]: {
-          ...existing,
-          [field]: clean,
-          status: existing.status === "saved" ? "saved" : "idle",
-          error: null,
-        },
-      };
-    });
+    const existing = draftFor(match);
+    if (!canTypeScore(existing.status)) return;
+    setScores((current) => ({
+      ...current,
+      [match.id]: {
+        ...existing,
+        [field]: clean,
+        status: existing.status === "editing" ? "editing" : "idle",
+        error: null,
+      },
+    }));
   };
 
   const validateScore = (draft: MatchScoreDraft): string | null => {
@@ -774,6 +920,13 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     return null;
   };
 
+  /**
+   * Menyimpan skor baru, atau memperbarui skor yang sudah pernah dikirim.
+   *
+   * Saat draft berstatus `editing`, `savedMatchId` sudah diketahui sehingga
+   * permintaan dikirim ke endpoint PATCH yang hanya mengubah skor match itu.
+   * Susunan pemain tidak diubah, jadi match tidak terduplikasi.
+   */
   const saveScore = async (
     match: FlatMatch,
     index: number,
@@ -809,42 +962,55 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
       [score1, score2] = [score2, score1];
     }
 
+    const isUpdate = draft.status === "editing" && Boolean(draft.savedMatchId);
+
     setScores((current) => ({
       ...current,
       [match.id]: { ...draft, status: "saving", error: null },
     }));
 
     try {
-      const form = new FormData();
-      form.set("matchDate", todayValue());
-      form.set("category", scoreCategory);
-      form.set("team1", JSON.stringify(team1));
-      form.set("team2", JSON.stringify(team2));
-      form.set("team1Score", String(score1));
-      form.set("team2Score", String(score2));
-      form.set("winnerTeam", String(score1 > score2 ? 1 : 2));
-      form.set("source", "mexicano");
-      form.set(
-        "sourceId",
-        `${sessionId || "local"}:${match.id}:${team1.join("-")}-${team2.join("-")}`
-      );
+      const response = isUpdate
+        ? await fetch(`/api/host/matches/${draft.savedMatchId}/score`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              team1Score: score1,
+              team2Score: score2,
+              winnerTeam: score1 > score2 ? 1 : 2,
+            }),
+          })
+        : await (async () => {
+            const form = new FormData();
+            form.set("matchDate", todayValue());
+            form.set("category", scoreCategory);
+            form.set("team1", JSON.stringify(team1));
+            form.set("team2", JSON.stringify(team2));
+            form.set("team1Score", String(score1));
+            form.set("team2Score", String(score2));
+            form.set("winnerTeam", String(score1 > score2 ? 1 : 2));
+            form.set("source", "mexicano");
+            form.set(
+              "sourceId",
+              `${sessionId || "local"}:${match.id}:${team1.join("-")}-${team2.join("-")}`
+            );
+            return fetch("/api/host/matches", { method: "POST", body: form });
+          })();
 
-      const response = await fetch("/api/host/matches", {
-        method: "POST",
-        body: form,
-      });
       const json = (await response.json().catch(() => ({}))) as {
         success?: boolean;
         message?: string;
         matchId?: string;
       };
 
-      if (!response.ok || json.success === false || !json.matchId) {
+      if (!response.ok || json.success === false || (!isUpdate && !json.matchId)) {
         setScores((current) => ({
           ...current,
           [match.id]: {
             ...draft,
-            status: "idle",
+            // Kembali ke `editing` agar perubahan yang gagal bisa dicoba lagi
+            // tanpa harus menekan Edit sekali lagi.
+            status: isUpdate ? "editing" : "idle",
             error: json.message || ERROR_GENERIC,
           },
         }));
@@ -856,7 +1022,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
         [match.id]: {
           ...draft,
           status: "saved",
-          savedMatchId: json.matchId ?? null,
+          savedMatchId: json.matchId ?? draft.savedMatchId ?? null,
           error: null,
         },
       }));
@@ -864,7 +1030,9 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
       setError(null);
       if (!options?.silent) {
         setNotice(
-          `Skor Match ${index + 1} tersimpan dan menunggu konfirmasi pemain.`
+          isUpdate
+            ? `Skor Match ${index + 1} diperbarui dan menunggu konfirmasi ulang pemain.`
+            : `Skor Match ${index + 1} tersimpan dan menunggu konfirmasi pemain.`
         );
       }
       return true;
@@ -874,7 +1042,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
         ...current,
         [match.id]: {
           ...draft,
-          status: "idle",
+          status: isUpdate ? "editing" : "idle",
           error: isOffline() ? ERROR_NETWORK : ERROR_GENERIC,
         },
       }));
@@ -882,12 +1050,38 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     }
   };
 
+  /** Membuka kembali skor yang sudah tersimpan agar bisa diperbaiki host. */
+  const startEditingScore = (match: FlatMatch) => {
+    const draft = draftFor(match);
+    if (!canEditScore(draft.status, draft.savedMatchId ?? null)) return;
+    setScores((current) => ({
+      ...current,
+      [match.id]: { ...draft, status: "editing", error: null },
+    }));
+    setNotice(null);
+    setError(null);
+  };
+
+  /** Membatalkan perubahan dan mengembalikan skor tersimpan terakhir. */
+  const cancelEditingScore = (match: FlatMatch) => {
+    const draft = draftFor(match);
+    if (draft.status !== "editing") return;
+    setScores((current) => ({
+      ...current,
+      [match.id]: { ...draft, status: "saved", error: null },
+    }));
+    setNotice(null);
+    setError(null);
+  };
+
   const submitAllScores = async () => {
     if (bulkSaving) return;
 
     const pending = flatMatches
       .map((match, index) => ({ match, index, draft: draftFor(match) }))
-      .filter(({ draft }) => draft.status !== "saved");
+      // Match yang sedang diperbaiki (status `editing`) disimpan lewat tombol
+      // "Simpan Perubahan" miliknya sendiri, bukan lewat simpan massal.
+      .filter(({ draft }) => !isScoreLocked(draft.status));
 
     if (pending.length === 0) {
       setError(null);
@@ -949,7 +1143,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   };
 
   const savedCount = flatMatches.reduce(
-    (total, match) => total + (draftFor(match).status === "saved" ? 1 : 0),
+    (total, match) => total + (isScoreLocked(draftFor(match).status) ? 1 : 0),
     0
   );
 
@@ -973,9 +1167,11 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
           {scheduleLocked && (
             <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800 sm:flex-row sm:items-center sm:justify-between">
               <p>
-                Skor sudah tersimpan, jadi jadwal, mode, dan daftar pemain dikunci
-                agar hasil ranking tidak berubah. Tukar pemain masih bisa pada match
-                setelah skor tersimpan terakhir.
+                Skor sudah tersimpan, jadi mode dan urutan pemain dikunci agar hasil
+                tidak berubah. Jumlah match tetap bisa ditambah lewat tombol +; match
+                baru diisi pemain yang paling sedikit bermain. Anda juga tetap bisa
+                menambah pemain pengganti dan menukar pemain pada match yang belum
+                disimpan, walaupun jumlah main menjadi tidak rata.
               </p>
               <Button
                 type="button"
@@ -1082,7 +1278,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Cari nama pemain MATCHPOIN..."
-                disabled={scheduleLocked}
                 className="h-9 pl-9 text-xs"
               />
             </div>
@@ -1114,7 +1309,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                       size="sm"
                       variant="outline"
                       className="gap-1 text-[11px]"
-                      disabled={scheduleLocked}
                       onClick={() => addPlayer(candidate)}
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -1135,7 +1329,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                   size="icon"
                   variant="outline"
                   className="h-9 w-9 shrink-0"
-                  disabled={!canGenerate || scheduleLocked || matchCount <= 1}
+                  disabled={!canGenerate || matchCount <= 1 || (scheduleLocked && matchCount <= savedMatchFloor)}
                   onClick={() => changeMatchCount(matchCount - 1)}
                   aria-label="Kurangi jumlah match"
                 >
@@ -1147,7 +1341,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                   min={1}
                   max={maxMatches || undefined}
                   value={matchCount}
-                  disabled={!canGenerate || scheduleLocked}
+                  disabled={!canGenerate}
                   onChange={(event) => changeMatchCount(Number(event.target.value))}
                   className="h-9 text-center text-xs font-bold"
                 />
@@ -1156,8 +1350,8 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                   size="icon"
                   variant="outline"
                   className="h-9 w-9 shrink-0"
-                  disabled={!canGenerate || scheduleLocked || matchCount >= maxMatches}
-                  onClick={() => changeMatchCount(matchCount + 1)}
+                  disabled={!canGenerate || matchCount >= maxMatches}
+                  onClick={addMatch}
                   aria-label="Tambah jumlah match"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -1294,7 +1488,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                       variant="outline"
                       size="sm"
                       className="gap-1.5 text-xs"
-                      disabled={scheduleLocked || matchCount >= maxMatches}
+                      disabled={matchCount >= maxMatches}
                       onClick={addMatch}
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -1352,8 +1546,11 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                   const draft = draftFor(match);
                   const isSaved = draft.status === "saved";
                   const isSaving = draft.status === "saving";
-                  const scoreLocked = latestSavedRoundIndex >= match.roundIndex;
-                  const slotsLocked = isSaving || bulkSaving || scoreLocked;
+                  const isEditing = draft.status === "editing";
+                  // Pemain dikunci begitu skor pernah dikirim, termasuk saat
+                  // host sedang memperbaiki skor, agar susunan tim tidak berubah.
+                  const lineupLocked = isScoreLocked(draft.status) || isSaving || bulkSaving;
+                  const scoreLocked = !canTypeScore(draft.status) || bulkSaving;
                   const comparison = ratingComparison(match);
                   return (
                     <div
@@ -1380,21 +1577,50 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                             </Badge>
                           )}
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="gap-1.5 text-xs"
-                          disabled={isSaved || isSaving || bulkSaving}
-                          onClick={() => void saveScore(match, index)}
-                        >
-                          {isSaving ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Save className="h-3.5 w-3.5" />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {isEditing && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 gap-1 text-[11px]"
+                              disabled={isSaving}
+                              onClick={() => cancelEditingScore(match)}
+                            >
+                              <X className="h-3.5 w-3.5" /> Batal
+                            </Button>
                           )}
-                          {isSaving ? "Menyimpan..." : isSaved ? "Tersimpan" : "Simpan Skor"}
-                        </Button>
+                          {isSaved && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-8 gap-1 text-[11px]"
+                              disabled={bulkSaving || !draft.savedMatchId}
+                              onClick={() => startEditingScore(match)}
+                            >
+                              <Pencil className="h-3.5 w-3.5" /> Edit Skor
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant={isEditing ? "tennis" : "outline"}
+                            size="sm"
+                            className={cn(
+                              "gap-1.5 text-xs",
+                              isEditing && "font-bold text-matchpoin-navy"
+                            )}
+                            disabled={isSaved || isSaving || bulkSaving}
+                            onClick={() => void saveScore(match, index)}
+                          >
+                            {isSaving ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Save className="h-3.5 w-3.5" />
+                            )}
+                            {scoreButtonLabel(draft.status)}
+                          </Button>
+                        </div>
                       </div>
 
                       <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
@@ -1406,9 +1632,13 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                             <PlayerSlot
                               key={`${match.id}-a-${slot}`}
                               value={playerId}
-                              options={players}
+                              options={selectablePlayers(
+                                players,
+                                filledSlotIds(match.teamA, match.teamB),
+                                playerId
+                              )}
                               nameById={nameById}
-                              disabled={slotsLocked}
+                              disabled={lineupLocked}
                               onChange={(nextId) => handleSwap(match.id, playerId, nextId)}
                               label={`Match ${index + 1} tim A pemain ${slot + 1}`}
                             />
@@ -1425,9 +1655,13 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                             <PlayerSlot
                               key={`${match.id}-b-${slot}`}
                               value={playerId}
-                              options={players}
+                              options={selectablePlayers(
+                                players,
+                                filledSlotIds(match.teamA, match.teamB),
+                                playerId
+                              )}
                               nameById={nameById}
-                              disabled={slotsLocked}
+                              disabled={lineupLocked}
                               onChange={(nextId) => handleSwap(match.id, playerId, nextId)}
                               label={`Match ${index + 1} tim B pemain ${slot + 1}`}
                             />
@@ -1459,10 +1693,9 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                           </span>
                         </p>
                       )}
-                      {scoreLocked && (
+                      {lineupLocked && (
                         <p className="mt-1 text-[10px] text-amber-600">
-                          Pemain dikunci karena match ini atau match setelahnya sudah
-                          memiliki skor tersimpan.
+                          Pemain match ini dikunci karena skornya sudah tersimpan.
                         </p>
                       )}
 
@@ -1480,7 +1713,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                             min={0}
                             inputMode="numeric"
                             value={draft.scoreA}
-                            disabled={isSaved || isSaving || bulkSaving}
+                            disabled={scoreLocked}
                             onChange={(event) =>
                               updateScore(match, "scoreA", event.target.value)
                             }
@@ -1501,7 +1734,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                             min={0}
                             inputMode="numeric"
                             value={draft.scoreB}
-                            disabled={isSaved || isSaving || bulkSaving}
+                            disabled={scoreLocked}
                             onChange={(event) =>
                               updateScore(match, "scoreB", event.target.value)
                             }
@@ -1520,6 +1753,12 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                                 Lihat
                               </Link>
                             )}
+                          </span>
+                        )}
+                        {isEditing && (
+                          <span className="flex flex-wrap items-center gap-1.5 pb-1.5 text-[10px] text-amber-700">
+                            <Pencil className="h-3 w-3" />
+                            Mode perbaikan skor — simpan ulang untuk menerapkan.
                           </span>
                         )}
                         {draft.error && (

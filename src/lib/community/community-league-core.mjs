@@ -23,7 +23,7 @@ function toNumber(value) {
 
 /**
  * @param {{
- *   members: Array<{ user_id: string, full_name?: string | null, rating?: number | string | null }>,
+ *   members: Array<{ user_id: string, full_name?: string | null, display_name?: string | null, rating?: number | string | null }>,
  *   matches: Array<Record<string, unknown>>,
  * }} input
  * @returns {{
@@ -48,7 +48,7 @@ export function buildCommunityLeague({ members, matches }) {
     if (!userId) continue;
     stats.set(userId, {
       userId,
-      name: member.full_name || "Pemain",
+      name: member.display_name || member.full_name || "Pemain",
       rating: toNumber(member.rating),
       played: 0,
       wins: 0,

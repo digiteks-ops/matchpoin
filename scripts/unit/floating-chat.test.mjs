@@ -30,12 +30,13 @@ test("widget chat mengambang terpasang di root layout untuk semua halaman", () =
   assert.match(widget, /fixed bottom-\[5\.5rem\] right-4/);
 });
 
-test("navbar membuka widget chat, bukan pindah ke halaman /chat", () => {
-  assert.match(navbar, /import \{ openChatWidget \} from "@\/components\/chat\/floating-chat-events"/);
+test("navbar tidak lagi menampilkan menu chat; chat hanya lewat widget mengambang", () => {
+  // Menu Chat di header (desktop & drawer mobile) dihapus agar tidak duplikat
+  // dengan tombol mengambang. Widget tetap satu-satunya pintu masuk chat.
+  assert.doesNotMatch(navbar, /openChatWidget/);
+  assert.doesNotMatch(navbar, /MessageSquare/);
   assert.doesNotMatch(navbar, /const chatHref = "\/chat"/);
-  assert.match(navbar, /onClick=\{\(\) => openChatWidget\(\)\}/);
-  // Drawer mobile juga menutup menu lalu membuka widget.
-  assert.match(navbar, /setIsOpen\(false\);\s*\n\s*openChatWidget\(\);/);
+  assert.match(layout, /<FloatingChatLoader \/>/);
 });
 
 test("detail pertandingan membuka percakapan di widget mengambang", () => {
