@@ -121,9 +121,11 @@ test("Chat Admin works with and without an admin phone", async () => {
 test("leaderboard tables align on desktop and mobile", async () => {
   const page = await read("src/app/leaderboard/leaderboard-client.tsx");
   assert.match(page, /className="overflow-x-auto"/);
-  assert.match(page, /min-w-\[640px\] table-fixed/);
+  // Di mobile tabel dipadatkan (kolom provinsi/kota disembunyikan) dan baru
+  // memakai lebar minimum 640px pada layar >= sm.
+  assert.match(page, /table-fixed text-sm sm:min-w-\[640px\]/);
   // Tabel pemain 5 kolom + tabel komunitas 5 kolom (tanpa "Rata-rata MPR").
-  assert.equal((page.match(/<col className="w-\[/g) ?? []).length, 10);
+  assert.equal((page.match(/<col className="w-\[|hidden w-\[/g) ?? []).length, 10);
   const headers = (page.match(/<th scope="col"/g) ?? []).length;
   assert.equal(headers, 10);
   assert.doesNotMatch(page, /Rata-rata MPR/);

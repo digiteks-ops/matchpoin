@@ -203,12 +203,12 @@ export function LeagueQualificationLeaderboard() {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-slate-200 bg-slate-50 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          <th className="px-3 py-2">#</th>
-                          <th className="px-3 py-2">Pemain / Tim</th>
-                          <th className="px-3 py-2 text-center">Main</th>
-                          <th className="px-3 py-2 text-center">M-K</th>
-                          <th className="px-3 py-2 text-right">MPR</th>
-                          <th className="px-3 py-2 text-right">Status</th>
+                          <th className="px-2 py-2 sm:px-3">#</th>
+                          <th className="px-2 py-2 sm:px-3">Pemain / Tim</th>
+                          <th className="hidden px-2 py-2 text-center sm:table-cell sm:px-3">Main</th>
+                          <th className="px-2 py-2 text-center sm:px-3">M-K</th>
+                          <th className="px-2 py-2 text-right sm:px-3">MPR</th>
+                          <th className="px-2 py-2 text-right sm:px-3">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -216,8 +216,8 @@ export function LeagueQualificationLeaderboard() {
                           const inSlots = qualified.has(row.entryId);
                           return (
                             <tr key={`${row.category}:${row.entryId}`} className="hover:bg-slate-50">
-                              <td className="px-3 py-2.5 font-bold text-slate-500">{index + 1}</td>
-                              <td className="px-3 py-2.5">
+                              <td className="px-2 py-2.5 font-bold text-slate-500 sm:px-3">{index + 1}</td>
+                              <td className="px-2 py-2.5 sm:px-3">
                                 <div className="flex items-center gap-1.5">
                                   {inSlots ? (
                                     <Crown className="h-4 w-4 shrink-0 text-matchpoin-tennis" />
@@ -234,16 +234,16 @@ export function LeagueQualificationLeaderboard() {
                                   </div>
                                 )}
                               </td>
-                              <td className="px-3 py-2.5 text-center text-xs text-slate-600">
+                              <td className="hidden px-2 py-2.5 text-center text-xs text-slate-600 sm:table-cell sm:px-3">
                                 {row.matchesPlayed}
                               </td>
-                              <td className="px-3 py-2.5 text-center text-xs text-slate-600">
+                              <td className="px-2 py-2.5 text-center text-xs text-slate-600 sm:px-3">
                                 {row.wins}-{row.losses}
                               </td>
-                              <td className="px-3 py-2.5 text-right font-bold text-slate-800">
+                              <td className="px-2 py-2.5 text-right font-bold text-slate-800 sm:px-3">
                                 {row.rating === null ? "-" : Math.round(row.rating)}
                               </td>
-                              <td className="px-3 py-2.5 text-right">
+                              <td className="px-2 py-2.5 text-right sm:px-3">
                                 {inSlots ? (
                                   <Badge variant="success" className="text-[10px]">
                                     Lolos

@@ -533,27 +533,27 @@ export default function LeaderboardClient() {
 
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] table-fixed text-sm">
+                <table className="w-full table-fixed text-sm sm:min-w-[640px]">
                   <colgroup>
-                    <col className="w-[34%]" />
-                    <col className="w-[18%]" />
-                    <col className="w-[18%]" />
-                    <col className="w-[16%]" />
-                    <col className="w-[14%]" />
+                    <col className="w-[46%] sm:w-[34%]" />
+                    <col className="hidden w-[18%] sm:table-column" />
+                    <col className="hidden w-[18%] sm:table-column" />
+                    <col className="w-[28%] sm:w-[16%]" />
+                    <col className="w-[26%] sm:w-[14%]" />
                   </colgroup>
                   <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
                     <tr>
-                      <th scope="col" className="px-5 py-3 text-left">Pemain</th>
-                      <th scope="col" className="px-5 py-3 text-left">Provinsi</th>
-                      <th scope="col" className="px-5 py-3 text-left">Kota/Kab</th>
-                      <th scope="col" className="px-5 py-3 text-left">Level</th>
-                      <th scope="col" className="px-5 py-3 text-left">Aksi</th>
+                      <th scope="col" className="px-3 py-3 text-left sm:px-5">Pemain</th>
+                      <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Provinsi</th>
+                      <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota/Kab</th>
+                      <th scope="col" className="px-3 py-3 text-left sm:px-5">Level</th>
+                      <th scope="col" className="px-3 py-3 text-left sm:px-5">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {rankedRows.map((p) => (
                       <tr key={p.userId} className="h-14">
-                        <td className="px-5 py-2 align-middle">
+                        <td className="px-3 py-2 align-middle sm:px-5">
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="w-6 shrink-0 text-center text-xs font-bold text-slate-500">{p.rank}</span>
                             <div className="min-w-0">
@@ -569,21 +569,21 @@ export default function LeaderboardClient() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-5 py-2 align-middle text-xs text-slate-600">
+                        <td className="hidden px-3 py-2 align-middle sm:table-cell sm:px-5 text-xs text-slate-600 sm:table-cell">
                           <span className="block truncate">{p.province || "-"}</span>
                         </td>
-                        <td className="px-5 py-2 align-middle text-xs text-slate-600">
+                        <td className="hidden px-3 py-2 align-middle sm:table-cell sm:px-5 text-xs text-slate-600 sm:table-cell">
                           <span className="block truncate">{p.cityName || "-"}</span>
                         </td>
-                        <td className="px-5 py-2 align-middle">
-                          <Badge variant="outline" className="text-[10px] font-semibold text-slate-600">
+                        <td className="px-3 py-2 align-middle sm:px-5">
+                          <Badge variant="outline" className="px-1.5 text-[9px] font-semibold leading-tight text-slate-600 sm:px-2.5 sm:text-[10px]">
                             {p.level}
                           </Badge>
                         </td>
-                        <td className="px-5 py-2 align-middle">
+                        <td className="px-3 py-2 align-middle sm:px-5">
                           <Link
                             href={`/matches/new?invite=${p.userId}`}
-                            className="inline-flex items-center rounded-lg border border-matchpoin-navy/20 bg-matchpoin-navy/[0.06] px-2.5 py-1 text-[11px] font-bold text-matchpoin-navy hover:bg-matchpoin-navy/[0.12]"
+                            className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-matchpoin-navy/20 bg-matchpoin-navy/[0.06] px-1.5 py-1 text-[10px] font-bold text-matchpoin-navy hover:bg-matchpoin-navy/[0.12] sm:px-2.5 sm:text-[11px]"
                           >
                             Tantang
                           </Link>
@@ -612,28 +612,28 @@ export default function LeaderboardClient() {
               </Link>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] table-fixed text-sm">
+              <table className="w-full table-fixed text-sm sm:min-w-[640px]">
                 <colgroup>
-                  <col className="w-[10%]" />
-                  <col className="w-[44%]" />
-                  <col className="w-[16%]" />
-                  <col className="w-[15%]" />
-                  <col className="w-[15%]" />
+                  <col className="w-[12%] sm:w-[10%]" />
+                  <col className="w-[52%] sm:w-[44%]" />
+                  <col className="hidden w-[16%] sm:table-column" />
+                  <col className="w-[18%] sm:w-[15%]" />
+                  <col className="w-[18%] sm:w-[15%]" />
                 </colgroup>
                 <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
                   <tr>
-                    <th scope="col" className="px-5 py-3 text-left">#</th>
-                    <th scope="col" className="px-5 py-3 text-left">Komunitas</th>
-                    <th scope="col" className="px-5 py-3 text-left">Kota</th>
-                    <th scope="col" className="px-5 py-3 text-left">Anggota</th>
-                    <th scope="col" className="px-5 py-3 text-left">Match Valid</th>
+                    <th scope="col" className="px-3 py-3 text-left sm:px-5">#</th>
+                    <th scope="col" className="px-3 py-3 text-left sm:px-5">Komunitas</th>
+                    <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota</th>
+                    <th scope="col" className="px-3 py-3 text-left sm:px-5">Anggota</th>
+                    <th scope="col" className="px-3 py-3 text-left sm:px-5">Match Valid</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {communityRankings.map((c, index) => (
                     <tr key={c.id} className="h-14">
-                      <td className="px-5 py-2 align-middle text-xs font-bold text-slate-500">{index + 1}</td>
-                      <td className="px-5 py-2 align-middle">
+                      <td className="px-3 py-2 align-middle sm:px-5 text-xs font-bold text-slate-500">{index + 1}</td>
+                      <td className="px-3 py-2 align-middle sm:px-5">
                         <div className="flex items-center gap-2">
                           <CommunityLogo src={c.logoUrl} name={c.name} size="xs" />
                           <Link href={`/communities/${c.id}`} className="block truncate font-semibold text-slate-900 hover:text-matchpoin-navy">
@@ -641,11 +641,11 @@ export default function LeaderboardClient() {
                           </Link>
                         </div>
                       </td>
-                      <td className="px-5 py-2 align-middle text-xs text-slate-600">
+                      <td className="hidden px-3 py-2 align-middle sm:table-cell sm:px-5 text-xs text-slate-600 sm:table-cell">
                         <span className="block truncate">{c.city || "-"}</span>
                       </td>
-                      <td className="px-5 py-2 align-middle text-xs text-slate-600">{c.memberCount}</td>
-                      <td className="px-5 py-2 align-middle text-xs font-semibold text-slate-700">{c.totalValidMatches}</td>
+                      <td className="px-3 py-2 align-middle sm:px-5 text-xs text-slate-600">{c.memberCount}</td>
+                      <td className="px-3 py-2 align-middle sm:px-5 text-xs font-semibold text-slate-700">{c.totalValidMatches}</td>
                     </tr>
                   ))}
                 </tbody>
