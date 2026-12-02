@@ -10,7 +10,7 @@ export async function Footer() {
   const { data: { user } } = await supabase.auth.getUser();
 
   return (
-    <footer className="border-t border-slate-200 bg-matchpoin-navy text-white">
+    <footer className="border-t border-line bg-[#040914] text-white">
       <div className="page-shell py-12 md:py-16">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Brand Info */}

@@ -8,14 +8,14 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-ink text-white hover:bg-ink-2",
-        tennis: "bg-ball text-ink hover:bg-matchpoin-tennis-hover font-bold",
+        default: "bg-[#13213B] text-white border border-white/15 hover:bg-[#1a2d50]",
+        tennis: "bg-ball text-[#060D1A] hover:bg-[#a6eb00] font-bold shadow-[0_0_20px_rgba(184,255,0,0.2)]",
         outline:
-          "border border-line bg-paper text-ink hover:bg-court",
-        secondary: "bg-court text-ink hover:bg-slate-200/70",
-        ghost: "text-slate-600 hover:bg-court hover:text-ink",
-        link: "text-ink underline-offset-4 hover:underline",
-        destructive: "bg-danger text-white hover:bg-red-700",
+          "border border-line bg-paper text-ink hover:bg-[#13213B]",
+        secondary: "bg-[#13213B] text-ink hover:bg-[#1a2d50]",
+        ghost: "text-slate-300 hover:bg-white/10 hover:text-white",
+        link: "text-ink-2 underline-offset-4 hover:underline",
+        destructive: "bg-danger text-white hover:bg-rose-600",
       },
       size: {
         default: "h-10 px-4 py-2",

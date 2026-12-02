@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MATCHPOIN — Perbandingan 3 Pilihan Layout UI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0F172A;
+      color: #F8FAFC;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .toolbar {
+      background: #1E293B;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 10px; }
+    .badge { background: #A6FF00; color: #0B1F44; font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 800; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: #334155;
+      color: #E2E8F0;
+      border: 1px solid rgba(255,255,255,0.1);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.active {
+      background: #A6FF00;
+      color: #0B1F44;
+      border-color: #A6FF00;
+    }
+    .stage {
+      flex: 1;
+      padding: 16px;
+      display: grid;
+      gap: 16px;
+      overflow: hidden;
+    }
+    .stage.grid-3 { grid-template-columns: repeat(3, 1fr); }
+    .stage.single { grid-template-columns: 1fr; place-items: center; }
+    .frame-wrap {
+      background: #020617;
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      height: 100%;
+      width: 100%;
+    }
+    .stage.single.mobile .frame-wrap { max-width: 400px; border-radius: 28px; border: 6px solid #334155; }
+    .frame-head {
+      background: #1E293B;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #CBD5E1;
+    }
+    iframe {
+      flex: 1;
+      width: 100%;
+      border: none;
+      background: #fff;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="title">
+      <span class="badge">MATCHPOIN UI</span>
+      <span>Bandingkan 3 Konsep Layout Frontend</span>
+    </div>
+    <div class="controls">
+      <button id="btn-all" class="active" onclick="setMode('all')">Bandingkan 3 Sekaligus</button>
+      <button id="btn-1" onclick="setMode('1')">1. Grand Slam Scoreboard</button>
+      <button id="btn-2" onclick="setMode('2')">2. Social Clubhouse</button>
+      <button id="btn-3" onclick="setMode('3')">3. Night Session Arena</button>
+      <span style="width:1px; background:rgba(255,255,255,0.15); margin:0 4px;"></span>
+      <button id="btn-desk" class="active" onclick="setViewport('desktop')">Desktop</button>
+      <button id="btn-mob" onclick="setViewport('mobile')">Mobile (390px)</button>
+    </div>
+  </div>
+
+  <div id="stage" class="stage grid-3">
+    <div id="wrap-1" class="frame-wrap">
+      <div class="frame-head">
+        <span>Opsi 1 — Grand Slam Scoreboard (Editorial & Data)</span>
+        <a href="layout-1-scoreboard.html" target="_blank" style="color:#A6FF00; text-decoration:none;">Buka Tab ↗</a>
+      </div>
+      <iframe src="layout-1-scoreboard.html"></iframe>
+    </div>
+    <div id="wrap-2" class="frame-wrap">
+      <div class="frame-head">
+        <span>Opsi 2 — Social Clubhouse (App & Komunitas)</span>
+        <a href="layout-2-clubhouse.html" target="_blank" style="color:#A6FF00; text-decoration:none;">Buka Tab ↗</a>
+      </div>
+      <iframe src="layout-2-clubhouse.html"></iframe>
+    </div>
+    <div id="wrap-3" class="frame-wrap">
+      <div class="frame-head">
+        <span>Opsi 3 — Night Session Arena (Dark Bento Pro)</span>
+        <a href="layout-3-arena-dark.html" target="_blank" style="color:#A6FF00; text-decoration:none;">Buka Tab ↗</a>
+      </div>
+      <iframe src="layout-3-arena-dark.html"></iframe>
+    </div>
+  </div>
+
+  <script>
+    let currentMode = 'all';
+    let currentViewport = 'desktop';
+
+    function setMode(mode) {
+      currentMode = mode;
+      ['all', '1', '2', '3'].forEach(m => {
+        document.getElementById('btn-' + m).classList.toggle('active', m === mode);
+      });
+      const stage = document.getElementById('stage');
+      if (mode === 'all') {
+        stage.classList.remove('single', 'mobile');
+        stage.classList.add('grid-3');
+        ['1', '2', '3'].forEach(i => document.getElementById('wrap-' + i).classList.remove('hidden'));
+      } else {
+        stage.classList.remove('grid-3');
+        stage.classList.add('single');
+        if (currentViewport === 'mobile') stage.classList.add('mobile');
+        ['1', '2', '3'].forEach(i => {
+          document.getElementById('wrap-' + i).classList.toggle('hidden', i !== mode);
+        });
+      }
+    }
+
+    function setViewport(vp) {
+      currentViewport = vp;
+      document.getElementById('btn-desk').classList.toggle('active', vp === 'desktop');
+      document.getElementById('btn-mob').classList.toggle('active', vp === 'mobile');
+      const stage = document.getElementById('stage');
+      if (vp === 'mobile') {
+        if (currentMode === 'all') setMode('1');
+        stage.classList.add('mobile');
+      } else {
+        stage.classList.remove('mobile');
+      }
+    }
+  </script>
+</body>
+</html>

@@ -65,7 +65,7 @@ export function MobileTabBar() {
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "relative flex h-full min-w-0 flex-col items-center justify-center gap-0.5 px-1 transition-colors",
-                  isActive ? "text-ink" : "text-slate-500 hover:text-ink"
+                  isActive ? "text-ball" : "text-slate-400 hover:text-white"
                 )}
               >
                 <Icon className="h-[22px] w-[22px]" strokeWidth={isActive ? 2.4 : 1.9} />

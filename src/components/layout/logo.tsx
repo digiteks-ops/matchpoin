@@ -13,7 +13,7 @@ export interface LogoProps {
 export function Logo({
   className,
   showText = true,
-  variant = "light",
+  variant = "dark",
   layout = "horizontal",
   size = "md",
 }: LogoProps) {
@@ -94,7 +94,7 @@ export function Logo({
             </span>
             <span
               className={cn(
-                "font-extrabold font-heading text-[#84CC00] ml-0.5",
+                "font-extrabold font-heading text-[#B8FF00] ml-0.5",
                 textSizeClasses[size]
               )}
             >

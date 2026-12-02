@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MATCHPOIN — Opsi 2: Social Clubhouse</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #F6F7F4;
+      --card: #FFFFFF;
+      --ink: #0F172A;
+      --muted: #64748B;
+      --emerald: #0E7C4A;
+      --emerald-soft: #E8F5EE;
+      --lime: #A6FF00;
+      --navy: #0B1F44;
+      --border: #E2E8F0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Left App Sidebar */
+    .sidebar {
+      width: 248px;
+      background: var(--card);
+      border-right: 1px solid var(--border);
+      padding: 22px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .logo {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 800; font-size: 19px; color: var(--navy);
+      padding: 0 10px 20px;
+    }
+    .logo-ball {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: var(--lime); color: var(--navy);
+      display: grid; place-items: center; font-weight: 800;
+      border: 2px solid var(--navy);
+    }
+    .menu { display: flex; flex-direction: column; gap: 4px; }
+    .menu a {
+      text-decoration: none;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 14px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: background 0.15s;
+    }
+    .menu a.active {
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      font-weight: 700;
+    }
+    .pill-count {
+      background: var(--navy); color: #fff;
+      font-size: 11px; padding: 2px 7px; border-radius: 999px;
+    }
+    .profile-mini {
+      background: var(--bg);
+      padding: 12px;
+      border-radius: 14px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .avatar {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: var(--navy); color: var(--lime);
+      display: grid; place-items: center; font-weight: 800; font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    /* Main Content */
+    .main {
+      flex: 1;
+      padding: 26px 32px 80px;
+      max-width: 1120px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .search-box {
+      flex: 1;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 14px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cta-btn {
+      background: var(--navy);
+      color: #fff;
+      border: none;
+      padding: 11px 20px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    /* Filter Chips */
+    .chips {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 18px;
+    }
+    .chip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--navy);
+      color: var(--lime);
+      border-color: var(--navy);
+    }
+
+    /* Quick Invite / Story Strip */
+    .section-label {
+      font-size: 16px; font-weight: 800; margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .players-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .player-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      text-align: center;
+    }
+    .player-card .avatar { margin: 0 auto 10px; width: 48px; height: 48px; font-size: 15px; }
+    .player-card h4 { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+    .player-card p { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+    .btn-soft {
+      width: 100%;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      border: none;
+      padding: 8px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    /* Feed Cards */
+    .feed-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+    .match-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .mc-top {
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .tag {
+      font-size: 11px; font-weight: 700; padding: 4px 10px;
+      border-radius: 999px; background: var(--emerald-soft); color: var(--emerald);
+    }
+    .mc-title { font-size: 17px; font-weight: 800; }
+    .mc-sub { font-size: 13px; color: var(--muted); }
+    .mc-footer {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .avatar-group { display: flex; }
+    .avatar-group .avatar {
+      width: 30px; height: 30px; font-size: 11px;
+      border: 2px solid #fff; margin-left: -8px;
+    }
+    .avatar-group .avatar:first-child { margin-left: 0; }
+    .join-btn {
+      background: var(--lime);
+      color: var(--navy);
+      border: none;
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* Mobile Bottom Nav */
+    .bottom-nav { display: none; }
+
+    @media (max-width: 900px) {
+      .sidebar { display: none; }
+      .main { padding: 18px 16px 90px; }
+      .players-strip { grid-template-columns: repeat(2, 1fr); }
+      .feed-grid { grid-template-columns: 1fr; }
+      .bottom-nav {
+        display: flex;
+        position: fixed; bottom: 0; left: 0; right: 0;
+        background: var(--card); border-top: 1px solid var(--border);
+        justify-content: space-around; padding: 10px 8px;
+        font-size: 11px; font-weight: 700; color: var(--muted);
+      }
+      .bottom-nav span.active { color: var(--emerald); }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="logo">
+        <div class="logo-ball">M</div>
+        <span>Matchpoin</span>
+      </div>
+      <nav class="menu">
+        <a href="#" class="active">Beranda & Match</a>
+        <a href="#">Cari Pemain</a>
+        <a href="#">Undangan <span class="pill-count">2</span></a>
+        <a href="#">Komunitas</a>
+        <a href="#">Leaderboard</a>
+        <a href="#">Chat</a>
+      </nav>
+    </div>
+    <div class="profile-mini">
+      <div class="avatar">AP</div>
+      <div>
+        <div style="font-size:13px; font-weight:700;">Andi Pratama</div>
+        <div style="font-size:12px; color:var(--emerald); font-weight:700;">MPR 1,342 • #14</div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="search-box">🔍 Cari pemain, lapangan, atau komunitas di Makassar...</div>
+      <button class="cta-btn">+ Ajak Main</button>
+    </div>
+
+    <div class="chips">
+      <button class="chip active">Semua Match</button>
+      <button class="chip">Singles</button>
+      <button class="chip">Doubles Fun</button>
+      <button class="chip">MPR 1200 – 1400</button>
+      <button class="chip">Malam Ini</button>
+      <button class="chip">Lap. Karebosi</button>
+    </div>
+
+    <div class="section-label">
+      <span>Pemain Siap Tanding Minggu Ini</span>
+      <a href="#" style="font-size:13px; color:var(--emerald); text-decoration:none;">Lihat Direktori →</a>
+    </div>
+    <div class="players-strip">
+      <div class="player-card">
+        <div class="avatar">RW</div>
+        <h4>Rizky Wijaya</h4>
+        <p>MPR 1,310 • Forehand Kuat</p>
+        <button class="btn-soft">Undang Main</button>
+      </div>
+      <div class="player-card">
+        <div class="avatar" style="background:#0E7C4A; color:#fff;">NP</div>
+        <h4>Nadia Putri</h4>
+        <p>MPR 1,495 • All-Courter</p>
+        <button class="btn-soft">Undang Main</button>
+      </div>
+      <div class="player-card">
+        <div class="avatar" style="background:#1E293B; color:#fff;">FA</div>
+        <h4>Fajar Alamsyah</h4>
+        <p>MPR 1,265 • Baseline</p>
+        <button class="btn-soft">Undang Main</button>
+      </div>
+      <div class="player-card">
+        <div class="avatar" style="background:#334155; color:#fff;">DH</div>
+        <h4>Dodi Hakim</h4>
+        <p>MPR 1,380 • Serve & Volley</p>
+        <button class="btn-soft">Undang Main</button>
+      </div>
+    </div>
+
+    <div class="section-label">
+      <span>Open Matches di Sekitarmu</span>
+    </div>
+    <div class="feed-grid">
+      <article class="match-card">
+        <div class="mc-top">
+          <span class="tag">Singles • Ranked MPR</span>
+          <span style="font-size:12px; color:var(--muted); font-weight:600;">Hari Ini • 19:00 WITA</span>
+        </div>
+        <div>
+          <div class="mc-title">Sparring Malam Lapangan Karebosi A</div>
+          <div class="mc-sub">Host: Andi Pratama • Target MPR 1200–1450 • Biaya lapangan patungan</div>
+        </div>
+        <div class="mc-footer">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <div class="avatar-group">
+              <div class="avatar">AP</div>
+            </div>
+            <span style="font-size:12px; color:var(--muted);">1 dari 2 terisi</span>
+          </div>
+          <button class="join-btn">Join Match</button>
+        </div>
+      </article>
+
+      <article class="match-card">
+        <div class="mc-top">
+          <span class="tag" style="background:#EEF2FF; color:#3730A3;">Doubles • Komunitas IKA17</span>
+          <span style="font-size:12px; color:var(--muted); font-weight:600;">Besok • 07:00 WITA</span>
+        </div>
+        <div>
+          <div class="mc-title">Morning Doubles Session @ CPI Court</div>
+          <div class="mc-sub">Host: Rizky Wijaya • Santai tapi skor tetap dicatat MPR</div>
+        </div>
+        <div class="mc-footer">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <div class="avatar-group">
+              <div class="avatar">RW</div>
+              <div class="avatar" style="background:#0E7C4A; color:#fff;">BP</div>
+            </div>
+            <span style="font-size:12px; color:var(--muted);">2 dari 4 terisi</span>
+          </div>
+          <button class="join-btn">Join Match</button>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <nav class="bottom-nav">
+    <span class="active">Beranda</span>
+    <span>Pemain</span>
+    <span>+ Match</span>
+    <span>Ranking</span>
+    <span>Profil</span>
+  </nav>
+</body>
+</html>

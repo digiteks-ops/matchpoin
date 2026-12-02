@@ -28,7 +28,7 @@ const NotificationBell = dynamic(
   () => import("@/components/notifications/notification-bell").then((mod) => mod.NotificationBell),
   {
     ssr: false,
-    loading: () => <div className="h-9 w-9 animate-pulse rounded-full bg-slate-100" />,
+    loading: () => <div className="h-9 w-9 animate-pulse rounded-full bg-white/10" />,
   }
 );
 
@@ -137,12 +137,15 @@ export function Navbar() {
   const registerHref = "/register";
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-line bg-paper/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-paper/90">
+    <header className="sticky top-0 z-50 w-full border-b border-line bg-court/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="page-shell flex h-14 items-center justify-between gap-3 md:h-16">
-        <div className="flex min-w-0 items-center gap-8">
+        <div className="flex min-w-0 items-center gap-6">
           <Logo className="shrink-0" />
 
-          <nav className="hidden items-center gap-6 md:flex" aria-label="Navigasi utama">
+          <nav
+            className="hidden items-center gap-1 rounded-xl border border-line bg-paper/90 p-1 md:flex"
+            aria-label="Navigasi utama"
+          >
             {NAV_LINKS.map((link) => {
               const active = isActivePath(pathname, link.href);
               return (
@@ -150,14 +153,13 @@ export function Navbar() {
                   key={link.href}
                   href={link.href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative py-1.5 text-sm font-semibold transition-colors hover:text-ink ${
-                    active ? "font-bold text-ink" : "text-slate-600"
+                  className={`relative rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                    active
+                      ? "bg-[#13213B] font-bold text-ball"
+                      : "text-slate-300 hover:bg-white/5 hover:text-white"
                   }`}
                 >
                   {link.label}
-                  {active && (
-                    <span className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-ball" />
-                  )}
                 </Link>
               );
             })}
@@ -166,7 +168,7 @@ export function Navbar() {
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {loading ? (
-            <div className="h-9 w-24 animate-pulse rounded-full bg-slate-100" />
+            <div className="h-9 w-24 animate-pulse rounded-full bg-white/10" />
           ) : user ? (
             <>
               <NotificationBell />
@@ -178,25 +180,25 @@ export function Navbar() {
                   aria-haspopup="menu"
                   aria-expanded={userDropdown}
                   aria-label="Menu akun"
-                  className="flex h-9 items-center gap-1.5 rounded-full pl-0.5 pr-1 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ball focus-visible:ring-offset-2"
+                  className="flex h-9 items-center gap-1.5 rounded-full pl-0.5 pr-1 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ball focus-visible:ring-offset-2"
                 >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-white">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ball text-[#060D1A]">
                     <UserIcon className="h-4 w-4" />
                   </span>
-                  <ChevronDown className="hidden h-3.5 w-3.5 text-slate-500 md:block" />
+                  <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 md:block" />
                 </button>
 
                 {userDropdown && (
                   <div
                     role="menu"
-                    className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-xl border border-line bg-paper py-1 shadow-lg shadow-ink/10"
+                    className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-xl border border-line bg-paper py-1 shadow-xl shadow-black/40"
                   >
                     {isAdmin ? (
                       <Link
                         role="menuitem"
                         href="/admin"
                         onClick={() => setUserDropdown(false)}
-                        className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-court"
+                        className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10"
                       >
                         <Settings className="h-4 w-4" />
                         Dasbor Admin
@@ -206,7 +208,7 @@ export function Navbar() {
                         role="menuitem"
                         href={dashboardHref}
                         onClick={() => setUserDropdown(false)}
-                        className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-court"
+                        className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10"
                       >
                         <LayoutDashboard className="h-4 w-4" />
                         Dasbor
@@ -216,7 +218,7 @@ export function Navbar() {
                       role="menuitem"
                       href={profileHref}
                       onClick={() => setUserDropdown(false)}
-                      className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-court"
+                      className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10"
                     >
                       <UserIcon className="h-4 w-4" />
                       Profil
@@ -225,7 +227,7 @@ export function Navbar() {
                       role="menuitem"
                       type="button"
                       onClick={handleLogout}
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-danger hover:bg-red-50"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-danger hover:bg-rose-500/15"
                     >
                       <LogOut className="h-4 w-4" />
                       Keluar
@@ -238,7 +240,7 @@ export function Navbar() {
             <div className="flex items-center gap-1 sm:gap-2">
               <Link
                 href={loginHref}
-                className="rounded-md px-2.5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-court"
+                className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
               >
                 Masuk
               </Link>
