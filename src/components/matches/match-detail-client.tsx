@@ -284,7 +284,8 @@ export function MatchDetailClient({
   const hostSideWon = result ? result.winnerTeam === hostStoredTeam : false;
   const oppSideWon = result ? !hostSideWon : false;
   const winnerLabel = result ? (hostSideWon ? team1Label : team2Label) : "";
-  const raceTo = match.raceToScore || DEFAULT_RACE_TO_SCORE;
+  // Saran format diseragamkan ke race to 6 poin untuk semua laga.
+  const raceTo = DEFAULT_RACE_TO_SCORE;
   const switchAt = DEFAULT_COURT_SWITCH_AT;
   const computedEnd = addMinutesToTime(match.startTime, match.durationMinutes);
   const endTime = match.endTime || (computedEnd ? `${computedEnd}:00` : match.startTime);
@@ -1095,8 +1096,6 @@ export function MatchDetailClient({
               <MatchInvitePanel matchId={match.id} communityId={match.communityId ?? null} />
             )}
 
-            <MatchRulesCard raceToScore={raceTo} courtSwitchAt={switchAt} />
-
             {!(viewer.isOrganizer && isRotation) && (
               <Card ref={resultCardRef} className="border-slate-200">
                 <CardHeader className="pb-3">
@@ -1729,13 +1728,6 @@ export function MatchDetailClient({
                   </div>
                 )}
 
-                {viewer.id && viewer.isParticipant && !result && (
-                  <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" onClick={() => setShowResultForm(true)}>
-                    <Send className="w-4 h-4 mr-2" />
-                    Kirim Hasil
-                  </Button>
-                )}
-
                 {/* Chat: satu grup untuk semua peserta pertandingan ini. */}
                 {viewer.id && viewer.isParticipant && (
                   <Button
@@ -1812,6 +1804,8 @@ export function MatchDetailClient({
                 )}
               </CardContent>
             </Card>
+
+            <MatchRulesCard raceToScore={raceTo} courtSwitchAt={switchAt} />
 
             <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2 text-xs text-slate-500">
               <p className="font-bold text-slate-700 flex items-center gap-1.5">

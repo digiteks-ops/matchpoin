@@ -491,3 +491,10 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - `npm run test:unit` **493/493** lulus, termasuk berkas baru `scripts/unit/result-freeze.test.mjs`.
 - `npx tsc --noEmit` bersih, `npm run lint` bersih.
 - Tidak ada perubahan skema; snapshot disimpan di kolom JSONB `match_results.metadata` yang sudah ada, sehingga tidak perlu migrasi.
+
+## Phase 5L - Penataan Kartu Aturan & Aksi di Detail Laga (2026-12-02)
+
+- `MatchRulesCard` dipindahkan dari kolom utama ke sidebar, tepat di atas blok **Alur Verifikasi**.
+- Tombol **Kirim Hasil** di kartu **Aksi** (sidebar) dihapus; tombol tetap tersedia di kartu **Hasil Pertandingan** di bagian bawah halaman.
+- Saran format pada detail laga diseragamkan ke **Race to 6 poin** (`raceTo` memakai `DEFAULT_RACE_TO_SCORE`), termasuk badge ringkas di header.
+- Verifikasi: `npm run test:unit` **496/496** lulus (termasuk `scripts/unit/match-detail-layout.test.mjs`), `npx tsc --noEmit` bersih, `npm run lint` bersih.
