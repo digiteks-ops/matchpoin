@@ -473,3 +473,21 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - `npx tsc --noEmit` bersih, `npm run lint` bersih.
 - Playwright manual: halaman `8d9d725a…` dan `198a9a04…` menampilkan 4 nama pemain; `+1 Match` menambah Match 9 pada jadwal 8 ronde tersimpan beserta notice "Match 9 ditambahkan. Match yang sudah tersimpan tidak berubah."; dropdown slot kedua tidak lagi memuat pemain yang sudah dipakai slot pertama; unggah → muat ulang → hapus foto bersama berhasil dan objek Storage benar-benar terhapus (0 sisa di bucket).
 - Migrasi database tidak diperlukan; bucket `match-results` beserta RLS-nya sudah ada di Supabase live.
+
+## Phase 5K - Hasil Pertandingan Beku & Indikator "Hasil tersimpan" (2026-12-02)
+
+### Nama pemain pada hasil tidak berubah setelah roster diedit
+- Akar masalah: kartu aktivitas `/matches` dan kartu hasil di detail laga menyusun nama dari `match_participants` + `public_players` saat ini. Saat host menghapus pemain, nama pada hasil yang sudah dikirim ikut hilang/berubah.
+- Perbaikan: saat hasil dikirim, `buildResultTeamSnapshot()` di `src/lib/services/rating-service.ts` membekukan `{ userId, name, rating, isOrganizer }` per tim ke `match_results.metadata.team_snapshot` beserta `snapshot_at`.
+- Edit skor sebelum konfirmasi mempertahankan snapshot pertama (`existingMeta.team_snapshot ?? teamSnapshot`), sehingga nama yang sudah tampil tidak berubah hanya karena skor diperbaiki.
+- Jalur `host-record-service.ts` (Catat Hasil/Mexicano) juga menulis snapshot yang sama.
+- `getRecentMatchActivity()` membaca snapshot lebih dulu; pemain yang sudah dihapus tetap ikut diambil dari snapshot agar nama dan avatar tidak hilang. Detail laga (`match-detail-client.tsx`) memakai `result.teamSnapshot` untuk label tim dan pemenang.
+
+### Form hasil menutup otomatis setelah dikirim
+- Setelah `Kirim Hasil` sukses, form skor langsung ditutup, state skor/foto direset, dan halaman menggulir ke kartu hasil.
+- Kartu hasil menampilkan badge **Hasil tersimpan** permanen serta notice hijau `role="status"` yang menjelaskan skor dan nama sudah dikunci dan lawan punya 24 jam untuk konfirmasi/sanggahan.
+
+### Verifikasi
+- `npm run test:unit` **493/493** lulus, termasuk berkas baru `scripts/unit/result-freeze.test.mjs`.
+- `npx tsc --noEmit` bersih, `npm run lint` bersih.
+- Tidak ada perubahan skema; snapshot disimpan di kolom JSONB `match_results.metadata` yang sudah ada, sehingga tidak perlu migrasi.

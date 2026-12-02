@@ -450,6 +450,22 @@ export async function recordHostMatch(
   const confirmDeadline = addHours(now, CONFIRM_WINDOW_HOURS).toISOString();
   const matchId = randomUUID();
   const uploadedPaths: string[] = [];
+  // Bekukan susunan pemain saat hasil dicatat agar kartu aktivitas di
+  // `/matches` tidak berubah bila roster diedit setelahnya.
+  const teamSnapshot = {
+    team1: team1.map((playerId) => ({
+      userId: playerId,
+      name: nameOf(playerId),
+      rating: null,
+      isOrganizer: playerId === hostId,
+    })),
+    team2: team2.map((playerId) => ({
+      userId: playerId,
+      name: nameOf(playerId),
+      rating: null,
+      isOrganizer: false,
+    })),
+  };
 
   try {
     const { error: matchError } = await admin.from("matches").insert({
@@ -571,6 +587,8 @@ export async function recordHostMatch(
         dispute_deadline: confirmDeadline,
         submitted_via: isMexicano ? "host_mexicano" : "host_record",
         status_actor: hostId,
+        team_snapshot: teamSnapshot,
+        snapshot_at: now.toISOString(),
       },
     });
 

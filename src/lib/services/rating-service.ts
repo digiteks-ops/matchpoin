@@ -57,6 +57,23 @@ export interface MatchResultRow {
   updated_at?: string;
 }
 
+export interface MatchResultTeamPlayer {
+  userId: string;
+  name: string;
+  rating: number | null;
+  isOrganizer: boolean;
+}
+
+/**
+ * Susunan pemain yang dibekukan saat hasil pertama kali dikirim. Dipakai agar
+ * nama pada hasil yang sudah tersimpan tidak berubah walaupun host kemudian
+ * menghapus atau mengganti pemain dari roster pertandingan.
+ */
+export interface MatchResultTeamSnapshot {
+  team1: MatchResultTeamPlayer[];
+  team2: MatchResultTeamPlayer[];
+}
+
 export interface MatchResultView {
   id: string;
   matchId: string;
@@ -74,6 +91,10 @@ export interface MatchResultView {
   photoUrls: string[];
   /** Object key foto bukti di bucket privat; ditandatangani saat dibaca. */
   photoProofPaths: string[];
+  /** Nama dan tim yang dibekukan saat hasil dikirim. Null untuk data lama. */
+  teamSnapshot: MatchResultTeamSnapshot | null;
+  /** Waktu snapshot susunan pemain diambil. */
+  snapshotAt: string | null;
   /**
    * URL siap tampil untuk peserta/admin. Diisi oleh `hydrateMatchResultPhotos`
    * setelah server memverifikasi bahwa penonton berhak melihat foto.
@@ -132,6 +153,35 @@ function resolveMatchTimestamp(match: {
   return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : new Date(date).toISOString();
 }
 
+function parseTeamSnapshot(value: unknown): MatchResultTeamSnapshot | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+
+  const parseTeam = (raw: unknown): MatchResultTeamPlayer[] => {
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((entry) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+      const player = entry as Record<string, unknown>;
+      if (typeof player.userId !== "string" || typeof player.name !== "string") return [];
+      return [
+        {
+          userId: player.userId,
+          name: player.name,
+          rating:
+            typeof player.rating === "number" && Number.isFinite(player.rating)
+              ? player.rating
+              : null,
+          isOrganizer: player.isOrganizer === true,
+        },
+      ];
+    });
+  };
+
+  const team1 = parseTeam(record.team1);
+  const team2 = parseTeam(record.team2);
+  return team1.length > 0 || team2.length > 0 ? { team1, team2 } : null;
+}
+
 export function toMatchResultView(row: MatchResultRow): MatchResultView {
   const meta = metadataObject(row.metadata);
   const deadline =
@@ -163,6 +213,8 @@ export function toMatchResultView(row: MatchResultRow): MatchResultView {
       typeof meta.resolution_reason === "string" ? meta.resolution_reason : null,
     photoUrls,
     photoProofPaths,
+    teamSnapshot: parseTeamSnapshot(meta.team_snapshot),
+    snapshotAt: typeof meta.snapshot_at === "string" ? meta.snapshot_at : null,
   };
 }
 
@@ -213,6 +265,62 @@ async function getResult(matchId: string, client?: SupabaseClient): Promise<Matc
     .limit(1)
     .maybeSingle();
   return (data as MatchResultRow | null) ?? null;
+}
+
+type SnapshotParticipant = {
+  user_id: string;
+  is_organizer?: boolean | null;
+};
+
+/**
+ * Membekukan nama pemain pada saat hasil dikirim. Data ini disimpan di
+ * metadata `match_results` sehingga hasil di `/matches` dan detail laga tetap
+ * menampilkan susunan yang bertanding walaupun roster berubah setelahnya.
+ */
+async function buildResultTeamSnapshot(
+  supabase: SupabaseClient,
+  team1: SnapshotParticipant[],
+  team2: SnapshotParticipant[]
+): Promise<MatchResultTeamSnapshot> {
+  const ids = Array.from(new Set([...team1, ...team2].map((player) => player.user_id)));
+  const playerById = new Map<string, { name: string; rating: number | null }>();
+
+  if (ids.length > 0) {
+    try {
+      const { data } = await supabase
+        .from("public_players")
+        .select("user_id, display_name, full_name, current_rating")
+        .in("user_id", ids);
+
+      for (const player of data ?? []) {
+        playerById.set(player.user_id as string, {
+          name:
+            (player.display_name as string | null) ||
+            (player.full_name as string | null) ||
+            "Pemain MATCHPOIN",
+          rating:
+            player.current_rating === null || player.current_rating === undefined
+              ? null
+              : Number(player.current_rating),
+        });
+      }
+    } catch (error) {
+      logError("match.result.snapshot", error);
+    }
+  }
+
+  const toSnapshot = (players: SnapshotParticipant[]): MatchResultTeamPlayer[] =>
+    players.map((player) => {
+      const profile = playerById.get(player.user_id);
+      return {
+        userId: player.user_id,
+        name: profile?.name ?? "Pemain MATCHPOIN",
+        rating: profile?.rating ?? null,
+        isOrganizer: Boolean(player.is_organizer),
+      };
+    });
+
+  return { team1: toSnapshot(team1), team2: toSnapshot(team2) };
 }
 
 /**
@@ -323,6 +431,7 @@ export async function submitMatchResult(
   }
 
   const { match, category, team1, team2, meta } = await getMatchContext(input.matchId);
+  const teamSnapshot = await buildResultTeamSnapshot(supabase, team1, team2);
   const format = formatCategory(category);
   const playersPerTeam = format === "singles" ? 1 : 2;
   const minimumPlayers = playersPerTeam * 2;
@@ -396,11 +505,18 @@ export async function submitMatchResult(
 
     const now = new Date();
     const deadline = disputeDeadlineFrom(now)!;
+    const existingMeta = metadataObject(existing.metadata);
     const nextMetadata = {
-      ...metadataObject(existing.metadata),
+      ...existingMeta,
       dispute_deadline: deadline.toISOString(),
       photo_urls: photos,
       photo_proofs: proofs,
+      // Nama yang sudah pernah dikirim tidak ikut berubah saat skor diedit.
+      team_snapshot: existingMeta.team_snapshot ?? teamSnapshot,
+      snapshot_at:
+        typeof existingMeta.snapshot_at === "string"
+          ? existingMeta.snapshot_at
+          : now.toISOString(),
     };
 
     const { data, error } = await supabase
@@ -470,6 +586,8 @@ export async function submitMatchResult(
         dispute_deadline: deadline.toISOString(),
         photo_urls: photos,
         photo_proofs: proofs,
+        team_snapshot: teamSnapshot,
+        snapshot_at: now.toISOString(),
       },
     })
     .select("*")

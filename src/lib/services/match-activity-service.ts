@@ -35,6 +35,18 @@ type ResultRow = {
   team2_score: number | null;
   winner_team: number | null;
   status: string | null;
+  metadata: unknown;
+};
+
+type ResultSnapshotPlayer = {
+  userId: string;
+  name: string;
+  rating: number | null;
+};
+
+type ResultSnapshot = {
+  team1: ResultSnapshotPlayer[];
+  team2: ResultSnapshotPlayer[];
 };
 
 type ParticipantRow = {
@@ -67,6 +79,34 @@ function metadataObject(value: unknown): Record<string, unknown> {
 function firstResult(value: ResultRow | ResultRow[] | null): ResultRow | null {
   if (!value) return null;
   return Array.isArray(value) ? value[0] ?? null : value;
+}
+
+function parseResultSnapshot(value: unknown): ResultSnapshot | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+
+  const parseTeam = (raw: unknown): ResultSnapshotPlayer[] => {
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((entry) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+      const player = entry as Record<string, unknown>;
+      if (typeof player.userId !== "string" || typeof player.name !== "string") return [];
+      return [
+        {
+          userId: player.userId,
+          name: player.name,
+          rating:
+            typeof player.rating === "number" && Number.isFinite(player.rating)
+              ? player.rating
+              : null,
+        },
+      ];
+    });
+  };
+
+  const team1 = parseTeam(record.team1);
+  const team2 = parseTeam(record.team2);
+  return team1.length > 0 || team2.length > 0 ? { team1, team2 } : null;
 }
 
 function courtName(value: ActivityMatchRow["tennis_courts"]): string {
@@ -117,7 +157,8 @@ export async function getRecentMatchActivity(limit = 8): Promise<MatchActivityEn
           team1_score,
           team2_score,
           winner_team,
-          status
+          status,
+          metadata
         ),
         match_participants (
           user_id,
@@ -147,6 +188,14 @@ export async function getRecentMatchActivity(limit = 8): Promise<MatchActivityEn
           .filter((participant) => isActiveParticipant(participant.metadata))
           .map((participant) => participant.user_id)
       ),
+      // Pemain yang sudah dihapus tetap dibaca dari snapshot hasil agar nama
+      // pada kartu aktivitas tidak berubah.
+      ...rows.flatMap((row) => {
+        const snapshot = parseResultSnapshot(firstResult(row.match_results)?.metadata);
+        return snapshot
+          ? [...snapshot.team1, ...snapshot.team2].map((player) => player.userId)
+          : [];
+      }),
       // Fallback untuk data lama tanpa baris peserta: host tetap ditampilkan.
       ...rows.map((row) => row.organizer_id),
     ])
@@ -188,6 +237,26 @@ export async function getRecentMatchActivity(limit = 8): Promise<MatchActivityEn
         : null;
 
     const teamPlayers = (team: 1 | 2): MatchActivityPlayer[] => {
+      const snapshot = parseResultSnapshot(result?.metadata);
+      const snapshotPlayers = snapshot
+        ? team === 1
+          ? snapshot.team1
+          : snapshot.team2
+        : [];
+
+      if (snapshotPlayers.length > 0) {
+        return snapshotPlayers.map((player) => {
+          const live = playerById.get(player.userId);
+          return {
+            userId: player.userId,
+            // Nama dari snapshot dibekukan saat hasil dikirim.
+            name: player.name,
+            avatarUrl: live?.avatarUrl ?? null,
+            rating: live?.rating ?? player.rating,
+          };
+        });
+      }
+
       const players = (row.match_participants ?? [])
         .filter(
           (participant) =>

@@ -133,6 +133,8 @@ export function MatchDetailClient({
   const [photoConfirmed, setPhotoConfirmed] = useState(false);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [lineupBusyUserId, setLineupBusyUserId] = useState<string | null>(null);
+  const [resultSaved, setResultSaved] = useState(false);
+  const resultCardRef = useRef<HTMLDivElement | null>(null);
 
   const shareOrigin = resolveReferralOrigin(SITE_URL, "");
   const shareRef = normalizeReferralCode(shareReferralCode);
@@ -157,6 +159,12 @@ export function MatchDetailClient({
   useEffect(() => {
     setResult(initialResult);
   }, [initialResult]);
+
+  useEffect(() => {
+    if (!resultSaved) return;
+    const timer = window.setTimeout(() => setResultSaved(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [resultSaved]);
 
   useEffect(() => {
     if (result?.status !== "pending") return;
@@ -245,14 +253,32 @@ export function MatchDetailClient({
   const team2Players = finalTeam2.length;
   const hostFallback = "Host";
   const oppFallback = match.status === "open" ? "Terbuka" : "Lawan";
+  const ratingByUserId = new Map(
+    match.participants.map((participant) => [participant.userId, participant.rating])
+  );
+  const labelFromSnapshot = (players: NonNullable<MatchResultView["teamSnapshot"]>["team1"]) =>
+    players
+      .map((player) =>
+        formatPlayerName(
+          player.name,
+          ratingByUserId.get(player.userId) ?? player.rating
+        )
+      )
+      .join(" & ");
+  const snapshotTeam1 = result?.teamSnapshot?.team1 ?? [];
+  const snapshotTeam2 = result?.teamSnapshot?.team2 ?? [];
   const team1Label =
-    finalTeam1
-      .map((participant) => formatPlayerName(participant.fullName, participant.rating))
-      .join(" & ") || hostFallback;
+    snapshotTeam1.length > 0
+      ? labelFromSnapshot(snapshotTeam1)
+      : finalTeam1
+          .map((participant) => formatPlayerName(participant.fullName, participant.rating))
+          .join(" & ") || hostFallback;
   const team2Label =
-    finalTeam2
-      .map((participant) => formatPlayerName(participant.fullName, participant.rating))
-      .join(" & ") || oppFallback;
+    snapshotTeam2.length > 0
+      ? labelFromSnapshot(snapshotTeam2)
+      : finalTeam2
+          .map((participant) => formatPlayerName(participant.fullName, participant.rating))
+          .join(" & ") || oppFallback;
   const hostSideScore = result ? (hostStoredTeam === 1 ? result.team1Score : result.team2Score) : 0;
   const oppSideScore = result ? (hostStoredTeam === 1 ? result.team2Score : result.team1Score) : 0;
   const hostSideWon = result ? result.winnerTeam === hostStoredTeam : false;
@@ -538,8 +564,18 @@ export function MatchDetailClient({
       const submitted = json.result as MatchResultView | undefined;
       if (submitted) setResult(submitted);
       setShowResultForm(false);
-      setNotice("Hasil terkirim. Lawan punya 24 jam untuk konfirmasi atau sanggahan.");
+      setResultSaved(true);
+      setTeam1Score("");
+      setTeam2Score("");
+      setPhotoProofPaths([]);
+      setPhotoConfirmed(false);
+      setNotice("Hasil tersimpan. Lawan punya 24 jam untuk konfirmasi atau sanggahan.");
       router.refresh();
+      // Form skor otomatis ditutup dan hasil yang baru tersimpan langsung
+      // terlihat tanpa perlu menggulir halaman secara manual.
+      window.setTimeout(() => {
+        resultCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 80);
     }
   };
 
@@ -1062,38 +1098,56 @@ export function MatchDetailClient({
             <MatchRulesCard raceToScore={raceTo} courtSwitchAt={switchAt} />
 
             {!(viewer.isOrganizer && isRotation) && (
-              <Card className="border-slate-200">
+              <Card ref={resultCardRef} className="border-slate-200">
                 <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <CardTitle className="text-base">Hasil Pertandingan</CardTitle>
-                  {result && (
-                    <Badge
-                      variant={
-                        result.status === "confirmed"
-                          ? "success"
-                          : result.status === "under_review" || result.status === "rejected"
-                          ? "outline"
-                          : "secondary"
-                      }
-                      className={
-                        result.status === "under_review"
-                          ? "border-amber-200 text-amber-700"
-                          : result.status === "rejected"
-                          ? "border-rose-200 text-rose-700"
-                          : result.status === "pending"
-                          ? "bg-amber-50 text-amber-700"
-                          : ""
-                      }
+                    {result && (
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <Badge variant="success" className="gap-1 text-[10px]">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Hasil tersimpan
+                        </Badge>
+                        <Badge
+                          variant={
+                            result.status === "confirmed"
+                              ? "success"
+                              : result.status === "under_review" || result.status === "rejected"
+                              ? "outline"
+                              : "secondary"
+                          }
+                          className={
+                            result.status === "under_review"
+                              ? "border-amber-200 text-amber-700"
+                              : result.status === "rejected"
+                              ? "border-rose-200 text-rose-700"
+                              : result.status === "pending"
+                              ? "bg-amber-50 text-amber-700"
+                              : ""
+                          }
+                        >
+                          {RESULT_STATUS_LABEL[result.status]}
+                        </Badge>
+                      </div>
+                    )}
+                  </div>
+                  <CardDescription className="text-xs">
+                    Host: {team1Label} vs Lawan: {team2Label}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {resultSaved && (
+                    <div
+                      role="status"
+                      className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
                     >
-                      {RESULT_STATUS_LABEL[result.status]}
-                    </Badge>
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>
+                        <strong>Hasil tersimpan.</strong> Skor dan nama pemain sudah
+                        dikunci. Lawan punya 24 jam untuk konfirmasi atau sanggahan.
+                      </span>
+                    </div>
                   )}
-                </div>
-                <CardDescription className="text-xs">
-                  Host: {team1Label} vs Lawan: {team2Label}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
                 {!result ? (
                   <div className="text-center py-6 space-y-3">
                     <p className="text-xs text-slate-500">Belum ada hasil yang dikirim.</p>
