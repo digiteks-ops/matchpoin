@@ -82,18 +82,22 @@ export default async function CommunitiesPage() {
                     name={community.name}
                     size="md"
                   />
+                  {/* Nama komunitas boleh 2 baris di mobile: badge anggota
+                      diletakkan sejajar kota agar nama tidak terpotong. */}
                   <div className="min-w-0 flex-1">
-                    <CardTitle className="truncate text-base">
+                    <CardTitle className="line-clamp-2 text-base leading-snug sm:truncate">
                       {community.name}
                     </CardTitle>
-                    <CardDescription className="mt-1 flex items-center gap-1 text-[11px]">
-                      <MapPin className="h-3 w-3" />
-                      {community.city || "Kota belum diisi"}
-                    </CardDescription>
+                    <div className="mt-1 flex items-center gap-2">
+                      <CardDescription className="flex min-w-0 items-center gap-1 text-[11px]">
+                        <MapPin className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{community.city || "Kota belum diisi"}</span>
+                      </CardDescription>
+                      <Badge variant="secondary" className="shrink-0 text-[10px]">
+                        {community.member_count} anggota
+                      </Badge>
+                    </div>
                   </div>
-                  <Badge variant="secondary" className="shrink-0 text-[10px]">
-                    {community.member_count} anggota
-                  </Badge>
                 </CardHeader>
                 <CardContent className="flex flex-1 flex-col justify-between gap-4">
                   <p className="line-clamp-3 text-xs leading-relaxed text-slate-600">

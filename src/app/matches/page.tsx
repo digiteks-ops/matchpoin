@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { PlayerName } from "@/components/players/player-name";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Activity, Calendar, MapPin, Plus, Trophy, Users, AlertCircle, List } from "lucide-react";
+import { Activity, Calendar, MapPin, Plus, Trophy, Users, AlertCircle, List, Filter, ChevronDown } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { ERROR_LOAD, logError } from "@/lib/errors";
 import { ratingRangeLabel } from "@/lib/matches/challenge-core.mjs";
@@ -140,63 +140,41 @@ export default async function MatchesPage({
           </div>
         </div>
 
-        <form
-          method="GET"
-          className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-4 sm:items-end"
-        >
-          <div className="space-y-1.5">
-            <Label htmlFor="date" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-              Tanggal
-            </Label>
-            <Input
-              id="date"
-              name="date"
-              type="date"
-              defaultValue={filterDate ?? ""}
-              className="h-10"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="minRating" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-              MPR Minimal
-            </Label>
-            <Input
-              id="minRating"
-              name="minRating"
-              type="number"
-              min={0}
-              placeholder="Contoh: 1000"
-              defaultValue={Number.isFinite(filterMin) && filterMin > 0 ? String(filterMin) : ""}
-              className="h-10"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="maxRating" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-              MPR Maksimal
-            </Label>
-            <Input
-              id="maxRating"
-              name="maxRating"
-              type="number"
-              min={0}
-              placeholder="Contoh: 1400"
-              defaultValue={Number.isFinite(filterMax) && filterMax > 0 ? String(filterMax) : ""}
-              className="h-10"
-            />
-          </div>
-          <div className="flex gap-2">
-            <Button type="submit" variant="tennis" size="sm" className="w-full text-matchpoin-navy font-bold">
-              Terapkan
-            </Button>
-            {hasFilter && (
-              <Link href="/matches" className="w-full">
-                <Button type="button" variant="outline" size="sm" className="w-full">
-                  Reset
-                </Button>
-              </Link>
-            )}
-          </div>
-        </form>
+        {/* Filter dilipat di mobile supaya kartu pertandingan pertama langsung
+            terlihat, dan selalu terbuka di layar lebar. */}
+        <details className="group rounded-2xl border border-slate-200 bg-white sm:hidden" open={hasFilter}>
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-slate-700 [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex items-center gap-2">
+              <Filter className="h-3.5 w-3.5 text-matchpoin-tennis" />
+              Filter Pertandingan
+            </span>
+            <span className="flex items-center gap-1.5">
+              {hasFilter && (
+                <span className="rounded-full bg-matchpoin-tennis/20 px-2 py-0.5 text-[10px] font-bold text-matchpoin-navy">
+                  Aktif
+                </span>
+              )}
+              <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
+            </span>
+          </summary>
+          <FilterForm
+            filterDate={filterDate}
+            filterMin={filterMin}
+            filterMax={filterMax}
+            hasFilter={hasFilter}
+            className="grid gap-3 border-t border-slate-100 p-4"
+          />
+        </details>
+
+        <div className="hidden sm:block">
+          <FilterForm
+            filterDate={filterDate}
+            filterMin={filterMin}
+            filterMax={filterMax}
+            hasFilter={hasFilter}
+            className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-4 sm:items-end"
+          />
+        </div>
 
         {loadError && (
           <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-xs text-red-700">
@@ -266,15 +244,17 @@ export default async function MatchesPage({
                     </div>
                   </div>
 
-                  <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-4 text-xs">
-                    <span className="flex shrink-0 items-center gap-1.5 text-slate-500">
-                      <Users className="h-3.5 w-3.5 text-slate-400" />
+                  {/* Di mobile pemain & host ditumpuk agar nama host tidak
+                      terpotong; di layar lebar tetap satu baris. */}
+                  <div className="mt-auto flex flex-col gap-2 border-t border-slate-100 pt-3 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:pt-4">
+                    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-slate-500 sm:shrink-0">
+                      <Users className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                       <strong className="text-slate-800">{match.currentPlayers}</strong>/{match.maxPlayers} pemain
                       {match.availableSlots > 0 && (
-                        <span className="ml-1 text-[10px] text-emerald-700 font-semibold">({match.availableSlots} tersedia)</span>
+                        <span className="text-[10px] font-semibold text-emerald-700">({match.availableSlots} tersedia)</span>
                       )}
                     </span>
-                    <span className="flex min-w-0 items-center justify-end gap-1.5 text-right text-slate-600">
+                    <span className="flex min-w-0 items-center gap-1.5 text-slate-600 sm:justify-end sm:text-right">
                       {match.communityLogoUrl ? (
                         <CommunityLogo
                           src={match.communityLogoUrl}
@@ -392,5 +372,75 @@ export default async function MatchesPage({
         </section>
       </div>
     </div>
+  );
+}
+function FilterForm({
+  filterDate,
+  filterMin,
+  filterMax,
+  hasFilter,
+  className,
+}: {
+  filterDate: string | null;
+  filterMin: number;
+  filterMax: number;
+  hasFilter: boolean;
+  className?: string;
+}) {
+  return (
+    <form method="GET" className={className}>
+      <div className="space-y-1.5">
+        <Label htmlFor="date" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+          Tanggal
+        </Label>
+        <Input
+          id="date"
+          name="date"
+          type="date"
+          defaultValue={filterDate ?? ""}
+          className="h-10"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="minRating" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+          MPR Minimal
+        </Label>
+        <Input
+          id="minRating"
+          name="minRating"
+          type="number"
+          min={0}
+          placeholder="Contoh: 1000"
+          defaultValue={Number.isFinite(filterMin) && filterMin > 0 ? String(filterMin) : ""}
+          className="h-10"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="maxRating" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+          MPR Maksimal
+        </Label>
+        <Input
+          id="maxRating"
+          name="maxRating"
+          type="number"
+          min={0}
+          placeholder="Contoh: 1400"
+          defaultValue={Number.isFinite(filterMax) && filterMax > 0 ? String(filterMax) : ""}
+          className="h-10"
+        />
+      </div>
+      <div className="flex gap-2">
+        <Button type="submit" variant="tennis" size="sm" className="w-full text-matchpoin-navy font-bold">
+          Terapkan
+        </Button>
+        {hasFilter && (
+          <Link href="/matches" className="w-full">
+            <Button type="button" variant="outline" size="sm" className="w-full">
+              Reset
+            </Button>
+          </Link>
+        )}
+      </div>
+    </form>
   );
 }

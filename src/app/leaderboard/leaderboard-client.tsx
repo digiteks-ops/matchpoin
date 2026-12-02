@@ -438,7 +438,9 @@ export default function LeaderboardClient() {
 
           <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
             <span>
-              {total > 0 ? (
+              {isLoading ? (
+                <>Memuat peringkat...</>
+              ) : total > 0 ? (
                 <>
                   Menampilkan <strong>{rangeStart}–{rangeEnd}</strong> dari{" "}
                   <strong>{total}</strong> pemain.
