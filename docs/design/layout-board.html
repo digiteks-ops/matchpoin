@@ -1,0 +1,1144 @@
+<title>MATCHPOIN Court Scoreboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+  /* ============================================================
+     RENCANA DESAIN
+     Arah: "Court Scoreboard" — papan skor lapangan tenis.
+     Permukaan terang seperti kertas lapangan, panel navy hanya
+     untuk blok skor, hijau tenis sebagai sinyal status.
+     Struktur dari garis tipis, bukan bayangan.
+     ============================================================ */
+
+  :root {
+    /* Permukaan papan desain */
+    --bg: #EEF1EC;
+    --surface: #FFFFFF;
+    --surface-2: #F6F8F4;
+    --fg: #0B1F44;
+    --fg-2: #4A5A75;
+    --fg-3: #7C8AA0;
+    --line: rgba(11, 31, 68, 0.14);
+    --line-strong: rgba(11, 31, 68, 0.28);
+    --ink: #0B1F44;
+    --ink-2: #133177;
+    --ball: #A6FF00;
+    --ball-dim: rgba(166, 255, 0, 0.22);
+    --win: #0E7C4A;
+    --warn: #B45309;
+    --danger: #B42318;
+
+    /* Permukaan produk (mockup aplikasi) — sengaja selalu terang,
+       karena yang digambar adalah aplikasi bertema terang. */
+    --p-court: #EFF2ED;
+    --p-paper: #FFFFFF;
+    --p-ink: #0B1F44;
+    --p-ink-2: #4A5A75;
+    --p-ink-3: #8A95A8;
+    --p-line: rgba(11, 31, 68, 0.13);
+    --p-ball: #A6FF00;
+    --p-navy: #0B1F44;
+    --p-navy-2: #133177;
+
+    --mono: "Barlow Condensed", "Oswald", system-ui, sans-serif;
+    --sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --r-card: 12px;
+    --r-ctrl: 8px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0A1220;
+      --surface: #111C2E;
+      --surface-2: #16233A;
+      --fg: #E9EEF7;
+      --fg-2: #A9B6CC;
+      --fg-3: #7E8CA3;
+      --line: rgba(180, 205, 240, 0.16);
+      --line-strong: rgba(180, 205, 240, 0.3);
+      --ink: #E9EEF7;
+      --ink-2: #B7C8E4;
+      --ball-dim: rgba(166, 255, 0, 0.16);
+      --win: #4ADE9B;
+      --warn: #F0B23C;
+      --danger: #F87171;
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #0A1220;
+    --surface: #111C2E;
+    --surface-2: #16233A;
+    --fg: #E9EEF7;
+    --fg-2: #A9B6CC;
+    --fg-3: #7E8CA3;
+    --line: rgba(180, 205, 240, 0.16);
+    --line-strong: rgba(180, 205, 240, 0.3);
+    --ink: #E9EEF7;
+    --ink-2: #B7C8E4;
+    --ball-dim: rgba(166, 255, 0, 0.16);
+    --win: #4ADE9B;
+    --warn: #F0B23C;
+    --danger: #F87171;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+
+  .board { max-width: 1120px; margin: 0 auto; padding-block: 48px 72px; }
+
+  /* ---------- Masthead ---------- */
+  .masthead { display: grid; gap: 22px; padding-bottom: 36px; border-bottom: 2px solid var(--ink); }
+  @media (min-width: 860px) {
+    .masthead { grid-template-columns: 1.35fr 1fr; gap: 48px; align-items: end; }
+  }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--fg-2);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 26px; height: 2px;
+    background: var(--ball);
+    flex: none;
+  }
+  h1 {
+    font-size: clamp(34px, 7vw, 62px);
+    line-height: 0.95;
+    letter-spacing: -0.03em;
+    font-weight: 800;
+    margin: 14px 0 0;
+    text-wrap: balance;
+  }
+  h1 em { font-style: normal; color: var(--ink-2); }
+  .lede { margin: 16px 0 0; color: var(--fg-2); max-width: 46ch; font-size: 15px; }
+  .lede strong { color: var(--fg); font-weight: 700; }
+
+  .scorebug {
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    padding: 18px 20px;
+    display: grid;
+    gap: 14px;
+  }
+  .scorebug-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .scorebug-row span {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg-3);
+    font-weight: 600;
+  }
+  .scorebug-row b {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+
+  /* ---------- Sections ---------- */
+  section { padding-top: 56px; }
+  .sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 16px; margin-bottom: 24px; }
+  .sec-num {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--fg-3);
+    font-variant-numeric: tabular-nums;
+  }
+  h2 {
+    font-size: clamp(20px, 3.4vw, 27px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0;
+    line-height: 1.15;
+  }
+  .sec-note { color: var(--fg-2); font-size: 14px; margin: 6px 0 0; max-width: 62ch; }
+
+  /* ---------- Tokens ---------- */
+  .tokens { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
+  @media (min-width: 700px) { .tokens { grid-template-columns: repeat(3, 1fr); } }
+  .token { background: var(--surface); padding: 16px 18px; display: grid; gap: 10px; min-width: 0; }
+  .swatch { height: 40px; border-radius: 6px; border: 1px solid var(--line); }
+  .token-name { font-family: var(--mono); font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .token-use { font-size: 12px; color: var(--fg-2); line-height: 1.45; }
+  .token-hex { font-family: var(--mono); font-size: 12px; color: var(--fg-3); letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+
+  .type-spec { margin-top: 20px; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
+  .type-row { background: var(--surface); padding: 14px 18px; display: grid; gap: 4px; }
+  @media (min-width: 640px) { .type-row { grid-template-columns: 150px 1fr; align-items: baseline; gap: 20px; } }
+  .type-label { font-family: var(--mono); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--fg-3); font-weight: 600; }
+  .spec-display { font-family: var(--sans); font-weight: 800; font-size: 30px; letter-spacing: -0.03em; line-height: 1.1; }
+  .spec-num { font-family: var(--mono); font-weight: 700; font-size: 34px; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; line-height: 1; }
+  .spec-body { font-size: 15px; color: var(--fg-2); }
+
+  /* ---------- Phones ---------- */
+  .phones { display: grid; gap: 28px; }
+  @media (min-width: 760px) { .phones { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 32px; align-items: start; } }
+
+  .phone-wrap { display: grid; gap: 12px; justify-items: center; min-width: 0; }
+  .phone-cap { font-size: 12.5px; color: var(--fg-2); text-align: center; max-width: 34ch; line-height: 1.5; }
+  .phone-cap b { color: var(--fg); font-weight: 700; }
+
+  .phone {
+    width: 100%;
+    max-width: 336px;
+    height: 650px;
+    border-radius: 34px;
+    padding: 7px;
+    background: #10192B;
+    box-shadow: 0 0 0 1px rgba(11,31,68,.35), 0 22px 44px -22px rgba(11,31,68,.55);
+    display: flex;
+    flex-direction: column;
+  }
+  :root[data-theme="dark"] .phone,
+  :root:not([data-theme="light"]) .phone { box-shadow: 0 0 0 1px rgba(180,205,240,.22), 0 22px 44px -22px #000; }
+
+  .screen {
+    flex: 1;
+    min-height: 0;
+    border-radius: 28px;
+    overflow: hidden;
+    background: var(--p-court);
+    color: var(--p-ink);
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    font-family: var(--sans);
+  }
+
+  .statusbar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 18px 5px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--p-ink-2);
+    background: var(--p-paper);
+    flex: none;
+  }
+  .statusbar.on-navy { background: var(--p-navy); color: rgba(255,255,255,.72); }
+  .sb-dots { display: flex; gap: 3px; align-items: center; }
+  .sb-dots i { display: block; width: 3px; height: 7px; background: currentColor; border-radius: 1px; opacity: .85; }
+  .sb-dots i:nth-child(2) { height: 9px; }
+  .sb-dots i:nth-child(3) { height: 5px; }
+  .sb-batt { width: 17px; height: 8px; border: 1px solid currentColor; border-radius: 2px; position: relative; opacity: .85; }
+  .sb-batt::after { content: ""; position: absolute; inset: 1px; right: 4px; background: currentColor; border-radius: 1px; }
+
+  /* App bar */
+  .appbar {
+    flex: none;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px;
+    padding: 8px 14px 10px;
+    background: var(--p-paper);
+    border-bottom: 1px solid var(--p-line);
+  }
+  .appbar.on-navy { background: var(--p-navy); border-bottom-color: rgba(255,255,255,.14); }
+  .brandmark { display: flex; align-items: center; gap: 8px; }
+  .brandmark svg { width: 26px; height: 26px; flex: none; }
+  .brandtext { display: flex; flex-direction: column; line-height: 1; }
+  .brandtext b { font-size: 13px; font-weight: 800; letter-spacing: -0.02em; }
+  .brandtext b span { color: #7FB000; }
+  .on-navy .brandtext b { color: #fff; }
+  .on-navy .brandtext b span { color: var(--p-ball); }
+  .brandtext em { font-family: var(--mono); font-size: 8px; letter-spacing: .16em; text-transform: uppercase; font-style: normal; color: var(--p-ink-3); margin-top: 2px; }
+  .on-navy .brandtext em { color: rgba(255,255,255,.55); }
+
+  .appbar-actions { display: flex; align-items: center; gap: 6px; }
+  .iconbtn {
+    width: 28px; height: 28px; border-radius: 999px;
+    display: grid; place-items: center;
+    border: 1px solid var(--p-line);
+    background: var(--p-paper);
+    color: var(--p-ink-2);
+    position: relative;
+  }
+  .on-navy .iconbtn { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.18); color: #fff; }
+  .iconbtn .dot { position: absolute; top: 5px; right: 6px; width: 5px; height: 5px; border-radius: 999px; background: var(--p-ball); box-shadow: 0 0 0 1.5px var(--p-paper); }
+  .on-navy .iconbtn .dot { box-shadow: 0 0 0 1.5px var(--p-navy); }
+  .avatar { width: 28px; height: 28px; border-radius: 999px; background: linear-gradient(140deg, #245BD3, #0B1F44); color: #fff; display: grid; place-items: center; font-size: 10px; font-weight: 800; letter-spacing: .02em; }
+
+  /* Tab bar adalah flex-child tersendiri, jadi body tidak perlu padding
+     kompensasi — semua yang tergambar di dalamnya sudah berhenti di atasnya. */
+  .screen-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+
+  /* Tab bar */
+  .tabbar {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    background: var(--p-paper);
+    border-top: 1px solid var(--p-line);
+    padding: 6px 4px 8px;
+    position: relative;
+  }
+  .tab {
+    display: grid; justify-items: center; gap: 3px;
+    color: var(--p-ink-3);
+    font-size: 9px; font-weight: 600; letter-spacing: .01em;
+    padding-top: 3px;
+    position: relative;
+  }
+  .tab svg { width: 19px; height: 19px; }
+  .tab.active { color: var(--p-ink); font-weight: 800; }
+  .tab.active::before {
+    content: ""; position: absolute; top: -7px; left: 50%; transform: translateX(-50%);
+    width: 26px; height: 2px; background: var(--p-ball);
+  }
+
+  /* FAB */
+  .fab {
+    position: absolute; right: 12px; bottom: 78px;
+    width: 46px; height: 46px; border-radius: 999px;
+    background: var(--p-navy); color: #fff;
+    display: grid; place-items: center;
+    box-shadow: 0 8px 18px -6px rgba(11,31,68,.55);
+    z-index: 4;
+  }
+  .fab svg { width: 20px; height: 20px; }
+  .fab.chat { bottom: 118px; }
+  .fab.wa { bottom: 176px; background: #059669; }
+  .fab.collide { background: #059669; }
+  .fab.small { width: 38px; height: 38px; }
+  .fab.small svg { width: 16px; height: 16px; }
+
+  /* Install banner */
+  .installbar {
+    position: absolute; left: 0; right: 0; bottom: 57px;
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px 10px;
+    background: var(--p-navy); color: #fff;
+    z-index: 3;
+  }
+  .installbar .ib-icon { width: 26px; height: 26px; border-radius: 7px; background: var(--p-ball); color: var(--p-navy); display: grid; place-items: center; flex: none; }
+  .installbar .ib-icon svg { width: 15px; height: 15px; }
+  .installbar p { margin: 0; font-size: 10px; line-height: 1.3; flex: 1; min-width: 0; }
+  .installbar p b { display: block; font-size: 11px; font-weight: 800; }
+  .installbar p span { color: rgba(255,255,255,.62); }
+  .ib-btn { background: var(--p-ball); color: var(--p-navy); border: 0; border-radius: 6px; font-family: var(--sans); font-size: 10px; font-weight: 800; padding: 6px 10px; flex: none; }
+  .ib-x { background: none; border: 0; color: rgba(255,255,255,.55); padding: 2px; display: grid; place-items: center; flex: none; }
+  .ib-x svg { width: 12px; height: 12px; }
+
+  /* Hero inside phone */
+  .p-hero { background: var(--p-navy); color: #fff; padding: 2px 14px 13px; position: relative; overflow: hidden; flex: none; }
+  .p-hero::after {
+    content: ""; position: absolute; inset: auto -30% -60% auto; width: 190px; height: 190px;
+    border: 1px solid rgba(166,255,0,.25); border-radius: 999px;
+  }
+  .p-hero::before {
+    content: ""; position: absolute; inset: auto -10% -85% auto; width: 150px; height: 150px;
+    border: 1px solid rgba(255,255,255,.12); border-radius: 999px;
+  }
+  .p-kicker {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase;
+    color: var(--p-ball);
+  }
+  .p-kicker::before { content: ""; width: 12px; height: 1px; background: var(--p-ball); }
+  .p-h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.12; margin: 5px 0 0; text-wrap: balance; position: relative; z-index: 1; }
+  .p-h1 em { font-style: normal; color: var(--p-ball); }
+  .p-sub { font-size: 10px; color: rgba(255,255,255,.66); margin: 5px 0 0; line-height: 1.4; max-width: 27ch; }
+  .p-cta { display: flex; gap: 7px; margin-top: 10px; }
+  .btn-p { font-family: var(--sans); font-size: 11px; font-weight: 800; border-radius: 7px; padding: 7px 11px; border: 1px solid transparent; display: inline-flex; align-items: center; gap: 5px; }
+  .btn-p.ball { background: var(--p-ball); color: var(--p-navy); }
+  .btn-p.ghost { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.22); }
+  .btn-p.line { background: var(--p-paper); color: var(--p-ink); border-color: var(--p-line); }
+  .btn-p svg { width: 13px; height: 13px; }
+
+  /* Score block */
+  .p-score { margin: 10px 12px 0; background: var(--p-navy); border-radius: 10px; padding: 11px 13px; color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; }
+  .p-score .lbl { font-family: var(--mono); font-size: 9px; letter-spacing: .13em; text-transform: uppercase; color: rgba(255,255,255,.6); font-weight: 600; }
+  .p-score .val { font-family: var(--mono); font-size: 30px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+  .p-score .val small { font-size: 12px; color: var(--p-ball); font-weight: 600; letter-spacing: .06em; margin-left: 4px; }
+  .p-score .meta { text-align: right; font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; color: rgba(255,255,255,.55); line-height: 1.5; text-transform: uppercase; }
+
+  /* Ladder */
+  .ladder { margin: 12px 12px 0; display: grid; gap: 0; border: 1px solid var(--p-line); border-radius: 9px; overflow: hidden; background: var(--p-paper); flex: none; }
+  .ladder-head { display: flex; justify-content: space-between; align-items: center; padding: 7px 11px; border-bottom: 1px solid var(--p-line); }
+  .ladder-head b { font-size: 10.5px; font-weight: 800; letter-spacing: -0.01em; }
+  .ladder-head span { font-family: var(--mono); font-size: 8.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--p-ink-3); }
+  .rung { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 4px 11px; border-bottom: 1px solid var(--p-line); font-size: 10px; }
+  .rung:last-child { border-bottom: 0; }
+  .rung .name { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--p-ink); }
+  .rung .name i { width: 3px; height: 11px; border-radius: 2px; flex: none; }
+  .rung .rng { font-family: var(--mono); font-size: 10px; font-variant-numeric: tabular-nums; color: var(--p-ink-2); letter-spacing: .04em; }
+  .rung.now { background: var(--p-ball); }
+  .rung.now .name, .rung.now .rng { color: var(--p-navy); font-weight: 800; }
+
+  /* Page header */
+  .p-head { padding: 12px 13px 0; flex: none; }
+  .p-head h3 { font-size: 19px; font-weight: 800; letter-spacing: -0.025em; margin: 0; line-height: 1.1; }
+  .p-head p { font-size: 10.5px; color: var(--p-ink-2); margin: 4px 0 0; line-height: 1.45; }
+  .p-eyebrow { display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; color: var(--p-ink-3); margin-bottom: 5px; }
+  .p-eyebrow::before { content: ""; width: 11px; height: 1px; background: var(--p-ball); }
+
+  /* Chips */
+  .chips { display: flex; gap: 5px; padding: 10px 13px 0; overflow: hidden; flex: none; }
+  .chip { font-family: var(--sans); font-size: 10px; font-weight: 700; padding: 5px 9px; border-radius: 999px; border: 1px solid var(--p-line); background: var(--p-paper); color: var(--p-ink-2); white-space: nowrap; }
+  .chip.on { background: var(--p-navy); border-color: var(--p-navy); color: #fff; }
+  .chip .n { font-family: var(--mono); font-variant-numeric: tabular-nums; margin-left: 3px; opacity: .6; }
+
+  /* Match card */
+  .mcard { margin: 10px 12px 0; background: var(--p-paper); border: 1px solid var(--p-line); border-radius: 10px; overflow: hidden; flex: none; }
+  .mcard-top { display: flex; align-items: stretch; }
+  .mcard-date { flex: none; width: 46px; border-right: 1px solid var(--p-line); display: grid; place-items: center; padding: 8px 0; text-align: center; }
+  .mcard-date b { display: block; font-family: var(--mono); font-size: 19px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .mcard-date span { display: block; font-family: var(--mono); font-size: 8.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--p-ink-3); margin-top: 2px; }
+  .mcard-main { flex: 1; min-width: 0; padding: 8px 10px; }
+  .mcard-main h4 { margin: 0; font-size: 11.5px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mcard-main .sub { font-size: 9.5px; color: var(--p-ink-2); margin-top: 2px; display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+  .mcard-main .sub svg { width: 9px; height: 9px; flex: none; color: var(--p-ink-3); }
+  .mcard-badge { flex: none; padding: 8px 9px; display: grid; align-content: start; justify-items: end; gap: 3px; }
+  .pill { font-family: var(--mono); font-size: 8.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 2.5px 6px; border-radius: 999px; }
+  .pill.open { background: var(--p-ball); color: var(--p-navy); }
+  .pill.full { background: rgba(11,31,68,.08); color: var(--p-ink-2); }
+  .pill.range { background: none; border: 1px solid var(--p-line); color: var(--p-ink-3); }
+  .mcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--p-line); background: var(--p-court); }
+  .mcard-foot .slots { display: flex; align-items: center; gap: 4px; font-size: 9.5px; color: var(--p-ink-2); }
+  .mcard-foot .slots svg { width: 10px; height: 10px; color: var(--p-ink-3); }
+  .mcard-foot .slots b { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--p-ink); font-variant-numeric: tabular-nums; }
+  .mcard-foot .host { display: flex; align-items: center; gap: 4px; font-size: 9.5px; color: var(--p-ink-2); min-width: 0; }
+  .mcard-foot .host .av { width: 13px; height: 13px; border-radius: 999px; background: linear-gradient(140deg,#245BD3,#0B1F44); flex: none; }
+  .mcard-foot .host span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Sticky action */
+  .sticky-action { position: absolute; left: 0; right: 0; bottom: 57px; padding: 7px 12px; background: rgba(239,242,237,.94); border-top: 1px solid var(--p-line); z-index: 2; }
+  .sticky-action .btn-p { width: 100%; justify-content: center; }
+
+  /* Leaderboard */
+  .lb { margin: 10px 12px 0; border: 1px solid var(--p-line); border-radius: 10px; overflow: hidden; background: var(--p-paper); flex: none; }
+  .lb-row { display: grid; grid-template-columns: 20px 1fr 44px 34px; align-items: center; gap: 7px; padding: 7px 10px; border-bottom: 1px solid var(--p-line); font-size: 10.5px; }
+  .lb-row:last-child { border-bottom: 0; }
+  .lb-row.hd { background: var(--p-court); padding: 5px 10px; }
+  .lb-row.hd span { font-family: var(--mono); font-size: 8.5px; letter-spacing: .11em; text-transform: uppercase; color: var(--p-ink-3); font-weight: 600; }
+  .lb-row.hd span:last-child, .lb-row.hd span:nth-child(3) { text-align: right; }
+  .rk { font-family: var(--mono); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--p-ink-3); }
+  .lb-row.me { background: var(--p-ball); }
+  .lb-row.me .rk, .lb-row.me .nm, .lb-row.me .mpr, .lb-row.me .wl { color: var(--p-navy); }
+  .nm { display: flex; align-items: center; gap: 5px; min-width: 0; font-weight: 600; }
+  .nm .av { width: 15px; height: 15px; border-radius: 999px; background: linear-gradient(140deg,#245BD3,#0B1F44); flex: none; }
+  .nm span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mpr { font-family: var(--mono); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; letter-spacing: .02em; }
+  .wl { font-family: var(--mono); font-size: 10px; color: var(--p-ink-2); text-align: right; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+
+  /* Before phone specifics */
+  .oldbar { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 13px 10px; background: var(--p-paper); border-bottom: 1px solid var(--p-line); }
+  .oldbar .links { display: flex; gap: 10px; font-size: 10px; font-weight: 700; color: var(--p-ink-2); }
+  .oldbar .links .act { color: var(--p-ink); border-bottom: 2px solid var(--p-ball); padding-bottom: 2px; }
+  .burger { display: grid; gap: 3px; }
+  .burger i { display: block; width: 15px; height: 1.6px; background: var(--p-ink); border-radius: 1px; }
+  .collision-note {
+    position: absolute; left: 8px; right: 8px; bottom: 8px;
+    background: rgba(180,35,24,.94); color: #fff;
+    font-size: 9.5px; line-height: 1.4; font-weight: 600;
+    padding: 7px 9px; border-radius: 7px; z-index: 6;
+  }
+
+  /* ---------- Desktop mock ---------- */
+  .browser {
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface);
+    box-shadow: 0 24px 48px -30px rgba(11,31,68,.45);
+  }
+  .browser-bar { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+  .browser-bar .tl { display: flex; gap: 5px; }
+  .browser-bar .tl i { width: 8px; height: 8px; border-radius: 999px; background: var(--line-strong); display: block; }
+  .browser-bar .url { flex: 1; font-family: var(--mono); font-size: 11px; letter-spacing: .04em; color: var(--fg-3); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 3px 8px; text-align: center; }
+
+  .dapp { background: var(--p-court); color: var(--p-ink); font-family: var(--sans); }
+  .dnav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 20px; height: 56px; background: var(--p-paper); border-bottom: 1px solid var(--p-line); }
+  .dnav .left { display: flex; align-items: center; gap: 24px; min-width: 0; }
+  .dnav .nav-links { display: flex; gap: 18px; font-size: 12.5px; font-weight: 600; color: var(--p-ink-2); }
+  .dnav .nav-links .act { color: var(--p-navy); font-weight: 800; position: relative; }
+  .dnav .nav-links .act::after { content: ""; position: absolute; left: 0; right: 0; bottom: -19px; height: 2px; background: var(--p-ball); }
+  .dnav .right { display: flex; align-items: center; gap: 8px; flex: none; }
+  .dnav .right .btn-p { font-size: 11.5px; padding: 7px 12px; }
+
+  .dbody { padding: 20px; display: grid; gap: 16px; }
+  .dhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .dhead h3 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+  .dhead .p-eyebrow { color: var(--p-ink-3); }
+  .dgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 620px) { .dgrid { grid-template-columns: 1fr; } .dnav .nav-links { display: none; } }
+
+  /* ---------- Anatomy diagram ---------- */
+  .anatomy { display: grid; gap: 20px; }
+  @media (min-width: 820px) { .anatomy { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; } }
+  .an-panel { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); padding: 18px; display: grid; gap: 14px; min-width: 0; }
+  .an-panel h3 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+  .tag { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 2px 7px; border-radius: 4px; }
+  .tag.bad { background: rgba(180,35,24,.12); color: var(--danger); }
+  .tag.good { background: var(--ball-dim); color: var(--win); }
+  .stack-demo { position: relative; height: 190px; border-radius: 10px; background: var(--p-court); border: 1px solid var(--p-line); overflow: hidden; }
+  .stack-demo .ghost-card { position: absolute; left: 12px; right: 12px; top: 12px; height: 44px; border-radius: 8px; background: var(--p-paper); border: 1px solid var(--p-line); }
+  .stack-demo .ghost-card:nth-child(2) { top: 62px; }
+  .stack-demo .tabbar-mini { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: var(--p-paper); border-top: 1px solid var(--p-line); display: grid; grid-template-columns: repeat(5,1fr); align-items: center; justify-items: center; }
+  .stack-demo .tabbar-mini i { width: 12px; height: 12px; border-radius: 3px; background: var(--p-ink-3); opacity: .4; display: block; }
+  .stack-demo .mini-fab { position: absolute; width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center; color: #fff; }
+  .stack-demo .mini-fab svg { width: 15px; height: 15px; }
+  .overlap-x {
+    position: absolute; left: 0; right: 0; top: 96px; height: 74px;
+    background: repeating-linear-gradient(45deg, rgba(180,35,24,.1) 0 5px, transparent 5px 10px);
+    border-block: 1px dashed rgba(180,35,24,.5);
+    z-index: 5;
+    display: grid; place-items: center;
+    font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--danger);
+  }
+  .an-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; font-size: 13px; color: var(--fg-2); }
+  .an-list li { position: relative; padding-left: 22px; line-height: 1.5; }
+  .an-list li::before {
+    content: ""; position: absolute; left: 0; top: 4px; width: 14px; height: 14px; border-radius: 4px;
+    border: 1px solid var(--line-strong); background: var(--surface-2);
+  }
+  .an-list li b { color: var(--fg); font-weight: 700; }
+
+  /* ---------- Spec table ---------- */
+  .specs { border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; background: var(--surface); }
+  .spec-row { display: grid; gap: 4px 18px; padding: 13px 16px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+  .spec-row:last-child { border-bottom: 0; }
+  @media (min-width: 700px) { .spec-row { grid-template-columns: 190px 1fr; } }
+  .spec-row dt { font-family: var(--mono); font-size: 12px; letter-spacing: .09em; text-transform: uppercase; color: var(--fg-3); font-weight: 600; }
+  .spec-row dd { margin: 0; color: var(--fg-2); }
+  .spec-row dd b { color: var(--fg); font-weight: 700; }
+
+  .footnote { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--fg-3); display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; }
+</style>
+
+<div class="board">
+
+  <header class="masthead">
+    <div>
+      <p class="eyebrow">Redesign UI · matchpoin.web.id</p>
+      <h1>Court <em>Scoreboard</em></h1>
+      <p class="lede">
+        Identitas visual diambil dari papan skor lapangan tenis: kertas lapangan yang terang,
+        panel navy untuk blok angka, dan hijau tenis yang hanya muncul sebagai
+        <strong>sinyal</strong> — status, CTA, dan garis baseline tab aktif. Struktur dibentuk
+        garis tipis, bukan bayangan.
+      </p>
+    </div>
+    <div class="scorebug">
+      <div class="scorebug-row"><span>Skala rating</span><b>0 – 4.999</b></div>
+      <div class="scorebug-row"><span>Kategori MPR</span><b>5 tingkat</b></div>
+      <div class="scorebug-row"><span>Tab bar mobile</span><b>56 px</b></div>
+      <div class="scorebug-row"><span>FAB mengambang</span><b>3 → 2</b></div>
+    </div>
+  </header>
+
+  <!-- ============ 1. TOKENS ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <h2>Token warna &amp; tipografi</h2>
+    </div>
+    <p class="sec-note">
+      Palet tetap memakai navy dan hijau tenis yang sudah ada di <code>tailwind.config.ts</code>.
+      Yang berubah adalah cara memakainya: hijau tidak lagi jadi latar area besar, dan
+      netral digeser ke arah hijau supaya terasa seperti kertas lapangan, bukan abu-abu template.
+    </p>
+
+    <div class="tokens" style="margin-top:20px">
+      <div class="token">
+        <div class="swatch" style="background:#EFF2ED"></div>
+        <div class="token-name">Court</div>
+        <div class="token-hex">#EFF2ED</div>
+        <div class="token-use">Latar halaman. Netral dengan bias hijau, bukan abu murni.</div>
+      </div>
+      <div class="token">
+        <div class="swatch" style="background:#FFFFFF"></div>
+        <div class="token-name">Paper</div>
+        <div class="token-hex">#FFFFFF</div>
+        <div class="token-use">Kartu, navbar, tab bar, sheet.</div>
+      </div>
+      <div class="token">
+        <div class="swatch" style="background:#0B1F44"></div>
+        <div class="token-name">Ink</div>
+        <div class="token-hex">#0B1F44</div>
+        <div class="token-use">Teks utama, panel skor, FAB, hero.</div>
+      </div>
+      <div class="token">
+        <div class="swatch" style="background:#A6FF00"></div>
+        <div class="token-name">Ball</div>
+        <div class="token-hex">#A6FF00</div>
+        <div class="token-use">CTA utama, status Terbuka, baseline tab aktif. Selalu berteks navy.</div>
+      </div>
+      <div class="token">
+        <div class="swatch" style="background:rgba(11,31,68,.12)"></div>
+        <div class="token-name">Line</div>
+        <div class="token-hex">ink @ 12%</div>
+        <div class="token-use">Semua pemisah. Menggantikan sebagian besar shadow dan rounded-2xl.</div>
+      </div>
+      <div class="token">
+        <div class="swatch" style="background:#0E7C4A"></div>
+        <div class="token-name">Win / Warn</div>
+        <div class="token-hex">#0E7C4A · #B45309</div>
+        <div class="token-use">Semantik hasil laga, terpisah dari warna brand.</div>
+      </div>
+    </div>
+
+    <div class="type-spec">
+      <div class="type-row">
+        <div class="type-label">Display</div>
+        <div class="spec-display">Pertandingan tenis yang adil.</div>
+      </div>
+      <div class="type-row">
+        <div class="type-label">Angka · MPR</div>
+        <div class="spec-num">3.482&nbsp;&nbsp;2.910&nbsp;&nbsp;4.105</div>
+      </div>
+      <div class="type-row">
+        <div class="type-label">Body</div>
+        <div class="spec-body">Plus Jakarta Sans tetap dipakai sebagai teks. Barlow Condensed hanya untuk angka dan label kecil — memberi karakter papan skor tanpa mengubah font aplikasi.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2. MOBILE ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <h2>Mobile — sebelum &amp; sesudah</h2>
+    </div>
+    <p class="sec-note">
+      Layar 360 px. Sebelah kiri kondisi sekarang: hamburger, tiga tombol mengambang
+      yang bertumpuk, dan tidak ada jalan pintas antar halaman. Sebelah kanan:
+      bottom tab bar lima item, dua FAB bertumpuk rapi, dan aksi utama yang menempel
+      di atas tab bar.
+    </p>
+
+    <div class="phones three" style="margin-top:24px">
+
+      <!-- BEFORE -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span class="sb-dots"><i></i><i></i><i></i></span><span class="sb-batt"></span></div>
+            <div class="oldbar">
+              <div class="brandmark">
+                <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                  <rect width="40" height="40" rx="10" fill="#0B1F44"/>
+                  <path d="M9 29V13L16.5 24L20 18.5L23.5 24L31 13V29" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="20" cy="12" r="5" fill="#A6FF00"/>
+                  <path d="M17.5 10C18.5 11.5 18.5 12.5 17.5 14M22.5 10C21.5 11.5 21.5 12.5 22.5 14" stroke="#0B1F44" stroke-width="1.1" stroke-linecap="round"/>
+                </svg>
+                <div class="brandtext"><b>MATCH<span>POIN</span></b></div>
+              </div>
+              <div class="burger" aria-hidden="true"><i></i><i></i><i></i></div>
+            </div>
+
+            <div class="screen-body">
+              <div class="p-head" style="padding-top:14px">
+                <div class="p-eyebrow">Daftar Pertandingan</div>
+                <h3>Pertandingan</h3>
+                <p>Temukan lawan atau buka slot untuk pemain lain.</p>
+              </div>
+
+              <div style="margin:10px 12px 0;border:1px solid var(--p-line);border-radius:10px;padding:8px 10px;font-size:10px;display:flex;justify-content:space-between;background:var(--p-paper)">
+                <span style="font-weight:700;color:var(--p-ink-2)">Filter Pertandingan</span>
+                <span style="color:var(--p-ink-3)">▾</span>
+              </div>
+
+              <div class="mcard">
+                <div class="mcard-top">
+                  <div class="mcard-date"><div><b>14</b><span>Des</span></div></div>
+                  <div class="mcard-main">
+                    <h4>Laga Sabtu Pagi — Beginner</h4>
+                    <div class="sub">Tenis Indoor Pettarani · 07.00 WITA</div>
+                  </div>
+                  <div class="mcard-badge"><span class="pill open">Terbuka</span></div>
+                </div>
+              </div>
+
+              <div class="mcard">
+                <div class="mcard-top">
+                  <div class="mcard-date"><div><b>15</b><span>Des</span></div></div>
+                  <div class="mcard-main">
+                    <h4>Double Campuran Sore</h4>
+                    <div class="sub">GOR A. Yani · 17.00 WITA</div>
+                  </div>
+                  <div class="mcard-badge"><span class="pill full">Penuh</span></div>
+                </div>
+              </div>
+
+              <div class="mcard" style="padding-bottom:6px">
+                <div class="mcard-top">
+                  <div class="mcard-date"><div><b>18</b><span>Des</span></div></div>
+                  <div class="mcard-main">
+                    <h4>Kelas Intermediate</h4>
+                    <div class="sub">Sultan Hasanuddin · 19.30 WITA</div>
+                  </div>
+                  <div class="mcard-badge"><span class="pill open">Terbuka</span></div>
+                </div>
+                <div class="mcard-foot">
+                  <span class="slots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><b>2</b>/4 · 2 slot</span>
+                  <span class="host"><i class="av"></i><span>Host: Fajar</span></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="collision-note">
+              Chat, WhatsApp, dan Pasang Aplikasi saling menimpa di sini. Kartu terakhir tidak pernah terbaca.
+            </div>
+            <div class="fab collide" style="bottom:78px;right:12px" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="fab collide" style="bottom:26px;right:12px" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
+            </div>
+            <div class="fab small" style="bottom:26px;left:12px;background:#A6FF00;color:#0B1F44" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+            </div>
+          </div>
+        </div>
+        <p class="phone-cap"><b>Sebelum.</b> Hamburger menyembunyikan navigasi, tiga elemen mengambang menutupi konten, dan tidak ada tab bar.</p>
+      </div>
+
+      <!-- AFTER 1: Beranda -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar on-navy"><span>9:41</span><span class="sb-dots"><i></i><i></i><i></i></span><span class="sb-batt"></span></div>
+            <div class="appbar on-navy">
+              <div class="brandmark">
+                <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                  <rect width="40" height="40" rx="10" fill="#fff" fill-opacity=".1"/>
+                  <path d="M9 29V13L16.5 24L20 18.5L23.5 24L31 13V29" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="20" cy="12" r="5" fill="#A6FF00"/>
+                  <path d="M17.5 10C18.5 11.5 18.5 12.5 17.5 14M22.5 10C21.5 11.5 21.5 12.5 22.5 14" stroke="#0B1F44" stroke-width="1.1" stroke-linecap="round"/>
+                </svg>
+                <div class="brandtext"><b>MATCH<span>POIN</span></b><em>Makassar</em></div>
+              </div>
+              <div class="appbar-actions">
+                <div class="iconbtn"><span class="dot"></span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></div>
+                <div class="avatar">AR</div>
+              </div>
+            </div>
+
+            <div class="screen-body">
+              <div class="p-hero">
+                <span class="p-kicker">Rating komunitas</span>
+                <p class="p-h1">Rating yang jujur untuk setiap <em>laga</em>.</p>
+                <p class="p-sub">MPR dihitung dari hasil laga yang terkonfirmasi.</p>
+                <div class="p-cta">
+                  <span class="btn-p ball">Daftar Gratis</span>
+                  <span class="btn-p ghost">Cara kerja</span>
+                </div>
+              </div>
+
+              <div class="p-score">
+                <div>
+                  <div class="lbl">MPR kamu</div>
+                  <div class="val">3.482<small>INTERMEDIATE</small></div>
+                </div>
+                <div class="meta">28 laga<br>18 M · 10 K</div>
+              </div>
+
+              <div class="ladder">
+                <div class="ladder-head"><b>Kategori MPR</b><span>0 – 4.999</span></div>
+                <div class="rung"><span class="name"><i style="background:#0EA5E9"></i>Novice</span><span class="rng">0 – 1.999</span></div>
+                <div class="rung"><span class="name"><i style="background:#245BD3"></i>Beginner</span><span class="rng">2.000 – 2.999</span></div>
+                <div class="rung now"><span class="name"><i style="background:#0B1F44"></i>Intermediate</span><span class="rng">3.000 – 3.499</span></div>
+                <div class="rung"><span class="name"><i style="background:#D97706"></i>Upper Int.</span><span class="rng">3.500 – 3.999</span></div>
+                <div class="rung"><span class="name"><i style="background:#B42318"></i>Advanced</span><span class="rng">4.000 – 4.999</span></div>
+              </div>
+
+              <div style="display:flex;justify-content:space-between;align-items:baseline;padding:12px 13px 0">
+                <b style="font-size:10.5px;font-weight:800;letter-spacing:-.01em">Laga terdekat</b>
+                <span style="font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--p-ink-3)">Lihat semua</span>
+              </div>
+              <div class="mcard">
+                <div class="mcard-top">
+                  <div class="mcard-date"><div><b>14</b><span>Des</span></div></div>
+                  <div class="mcard-main">
+                    <h4>Laga Sabtu Pagi</h4>
+                    <div class="sub">Pettarani · 07.00 WITA · sesuai MPR-mu</div>
+                  </div>
+                  <div class="mcard-badge"><span class="pill open">Terbuka</span></div>
+                </div>
+                <div class="mcard-foot">
+                  <span class="slots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><b>3</b>/4 · 1 slot</span>
+                  <span class="host"><i class="av"></i><span>Host: Rizal</span></span>
+                </div>
+              </div>
+            </div>
+
+            <nav class="tabbar" aria-label="Navigasi utama">
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg><span>Laga</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3"/><path d="M12 13v4M9 21h6"/></svg><span>Turnamen</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 20v-2a4 4 0 0 0-3-3.87"/></svg><span>Liga</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Peringkat</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></div>
+            </nav>
+          </div>
+        </div>
+        <p class="phone-cap"><b>Beranda.</b> Logo di kiri atas sudah menuju beranda — tidak ada menu "Beranda" di mana pun. Angka MPR jadi panel skor navy.</p>
+      </div>
+
+      <!-- AFTER 2: Pertandingan -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span class="sb-dots"><i></i><i></i><i></i></span><span class="sb-batt"></span></div>
+            <div class="appbar">
+              <div class="brandmark">
+                <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                  <rect width="40" height="40" rx="10" fill="#0B1F44"/>
+                  <path d="M9 29V13L16.5 24L20 18.5L23.5 24L31 13V29" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="20" cy="12" r="5" fill="#A6FF00"/>
+                  <path d="M17.5 10C18.5 11.5 18.5 12.5 17.5 14M22.5 10C21.5 11.5 21.5 12.5 22.5 14" stroke="#0B1F44" stroke-width="1.1" stroke-linecap="round"/>
+                </svg>
+                <div class="brandtext"><b>MATCH<span>POIN</span></b></div>
+              </div>
+              <div class="appbar-actions">
+                <div class="iconbtn"><span class="dot"></span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></div>
+                <div class="avatar">AR</div>
+              </div>
+            </div>
+
+            <div class="screen-body">
+              <div class="p-head">
+                <div class="p-eyebrow">Daftar Pertandingan</div>
+                <h3>Pertandingan</h3>
+              </div>
+              <div class="chips">
+                <span class="chip on">Semua<span class="n">12</span></span>
+                <span class="chip">Hari ini</span>
+                <span class="chip">Sesuai MPR</span>
+                <span class="chip">Filter</span>
+              </div>
+
+              <div class="mcard">
+                <div class="mcard-top">
+                  <div class="mcard-date"><div><b>14</b><span>Des</span></div></div>
+                  <div class="mcard-main">
+                    <h4>Laga Sabtu Pagi</h4>
+                    <div class="sub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Tenis Indoor Pettarani</div>
+                  </div>
+                  <div class="mcard-badge">
+                    <span class="pill open">Terbuka</span>
+                    <span class="pill range">3.000–3.499</span>
+                  </div>
+                </div>
+                <div class="mcard-foot">
+                  <span class="slots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><b>3</b>/4 · 1 slot</span>
+                  <span class="host"><i class="av"></i><span>Host: Rizal</span></span>
+                </div>
+              </div>
+
+              <div class="mcard">
+                <div class="mcard-top">
+                  <div class="mcard-date"><div><b>15</b><span>Des</span></div></div>
+                  <div class="mcard-main">
+                    <h4>Double Campuran Sore</h4>
+                    <div class="sub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>GOR A. Yani · 17.00 WITA</div>
+                  </div>
+                  <div class="mcard-badge">
+                    <span class="pill full">Penuh</span>
+                    <span class="pill range">2.000–2.999</span>
+                  </div>
+                </div>
+                <div class="mcard-foot">
+                  <span class="slots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><b>4</b>/4</span>
+                  <span class="host"><i class="av"></i><span>Host: Komunitas UNHAS</span></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="sticky-action">
+              <span class="btn-p ball">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg>
+                Buat Pertandingan
+              </span>
+            </div>
+
+            <div class="fab wa" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
+            </div>
+            <div class="fab chat" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+
+            <nav class="tabbar" aria-label="Navigasi utama">
+              <div class="tab active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg><span>Laga</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3"/><path d="M12 13v4M9 21h6"/></svg><span>Turnamen</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 20v-2a4 4 0 0 0-3-3.87"/></svg><span>Liga</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Peringkat</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></div>
+            </nav>
+          </div>
+        </div>
+        <p class="phone-cap"><b>Daftar Pertandingan.</b> Chat dan WhatsApp jadi dua FAB bertumpuk rapi, selalu di atas aksi halaman dan tab bar. Aksi utama menempel, bukan tenggelam di tengah daftar.</p>
+      </div>
+
+      <!-- AFTER 3: Leaderboard + install -->
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="screen">
+            <div class="statusbar"><span>9:41</span><span class="sb-dots"><i></i><i></i><i></i></span><span class="sb-batt"></span></div>
+            <div class="appbar">
+              <div class="brandmark">
+                <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                  <rect width="40" height="40" rx="10" fill="#0B1F44"/>
+                  <path d="M9 29V13L16.5 24L20 18.5L23.5 24L31 13V29" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="20" cy="12" r="5" fill="#A6FF00"/>
+                  <path d="M17.5 10C18.5 11.5 18.5 12.5 17.5 14M22.5 10C21.5 11.5 21.5 12.5 22.5 14" stroke="#0B1F44" stroke-width="1.1" stroke-linecap="round"/>
+                </svg>
+                <div class="brandtext"><b>MATCH<span>POIN</span></b></div>
+              </div>
+              <div class="appbar-actions">
+                <div class="avatar">AR</div>
+              </div>
+            </div>
+
+            <div class="screen-body">
+              <div class="p-head">
+                <div class="p-eyebrow">Makassar · Musim 1</div>
+                <h3>Leaderboard</h3>
+              </div>
+              <div class="chips">
+                <span class="chip on">Semua</span>
+                <span class="chip">Beginner</span>
+                <span class="chip">Intermediate</span>
+              </div>
+
+              <div class="lb">
+                <div class="lb-row hd"><span>#</span><span>Pemain</span><span>MPR</span><span>M–K</span></div>
+                <div class="lb-row"><span class="rk">1</span><span class="nm"><i class="av"></i><span>Fajar Nugraha</span></span><span class="mpr">4.312</span><span class="wl">41–9</span></div>
+                <div class="lb-row"><span class="rk">2</span><span class="nm"><i class="av"></i><span>Rizal Hakim</span></span><span class="mpr">4.105</span><span class="wl">38–12</span></div>
+                <div class="lb-row"><span class="rk">3</span><span class="nm"><i class="av"></i><span>Andi Pratama</span></span><span class="mpr">3.874</span><span class="wl">33–15</span></div>
+                <div class="lb-row me"><span class="rk">4</span><span class="nm"><i class="av" style="background:#0B1F44"></i><span>Kamu</span></span><span class="mpr">3.482</span><span class="wl">18–10</span></div>
+                <div class="lb-row"><span class="rk">5</span><span class="nm"><i class="av"></i><span>Sari Wulandari</span></span><span class="mpr">3.211</span><span class="wl">22–14</span></div>
+                <div class="lb-row"><span class="rk">6</span><span class="nm"><i class="av"></i><span>Budi Santoso</span></span><span class="mpr">2.980</span><span class="wl">19–17</span></div>
+              </div>
+            </div>
+
+            <div class="installbar">
+              <span class="ib-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg></span>
+              <p><b>Pasang MATCHPOIN</b><span>Layar penuh, tanpa buka browser</span></p>
+              <span class="ib-btn">Pasang</span>
+              <span class="ib-x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+            </div>
+
+            <nav class="tabbar" aria-label="Navigasi utama">
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg><span>Laga</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3"/><path d="M12 13v4M9 21h6"/></svg><span>Turnamen</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 20v-2a4 4 0 0 0-3-3.87"/></svg><span>Liga</span></div>
+              <div class="tab active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Peringkat</span></div>
+              <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></div>
+            </nav>
+          </div>
+        </div>
+        <p class="phone-cap"><b>Leaderboard.</b> Angka rata kanan dengan tabular-nums. Banner pemasangan menempel di atas tab bar — bukan pil mengambang yang menutupi konten.</p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ 3. FLOATING CONTROLS ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">03</span>
+      <h2>Anatomi kontrol mengambang</h2>
+    </div>
+    <p class="sec-note">
+      Ini akar masalah tampilan mobile sekarang: tiga elemen <code>fixed</code> berbagi sudut
+      layar yang sama. Aturannya diubah jadi dua FAB bertumpuk dengan jarak aman, dan
+      pemasangan aplikasi pindah ke banner di atas tab bar.
+    </p>
+
+    <div class="anatomy" style="margin-top:24px">
+      <div class="an-panel">
+        <h3>Sekarang <span class="tag bad">Bentrok</span></h3>
+        <div class="stack-demo" aria-hidden="true">
+          <div class="ghost-card"></div>
+          <div class="ghost-card"></div>
+          <div class="tabbar-mini"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="overlap-x">Konten tertutup</div>
+          <div class="mini-fab" style="right:14px;bottom:88px;background:#0B1F44"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+          <div class="mini-fab" style="right:14px;bottom:44px;background:#059669"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg></div>
+          <div class="mini-fab" style="left:14px;bottom:44px;background:#A6FF00;color:#0B1F44"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="7" y="2" width="10" height="20" rx="2.5"/></svg></div>
+        </div>
+        <ul class="an-list">
+          <li><b>WhatsApp</b> dan <b>Chat</b> hanya 36 px terpisah — ibu jari sering salah tekan.</li>
+          <li><b>Pasang Aplikasi</b> di kiri bawah menimpa kartu dan tenggelam di bawah tab bar.</li>
+          <li>Ketiganya memakai <b>z-40</b> yang sama, jadi urutan tumpuk bergantung urutan render.</li>
+        </ul>
+      </div>
+
+      <div class="an-panel">
+        <h3>Sesudah <span class="tag good">Dua FAB</span></h3>
+        <div class="stack-demo" aria-hidden="true">
+          <div class="ghost-card"></div>
+          <div class="ghost-card"></div>
+          <div class="tabbar-mini"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="mini-fab" style="right:14px;bottom:78px;background:#0B1F44;width:40px;height:40px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+          <div class="mini-fab" style="right:17px;bottom:126px;background:#059669;width:34px;height:34px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg></div>
+          <div style="position:absolute;left:12px;right:12px;bottom:34px;height:30px;background:#fff;border-top:1px solid rgba(11,31,68,.13);display:flex;align-items:center;gap:7px;padding:0 10px;font-size:9.5px;font-weight:700;color:#0B1F44"><span style="width:16px;height:16px;border-radius:5px;background:#A6FF00;display:grid;place-items:center;font-size:9px">↓</span>Pasang MATCHPOIN<span style="margin-left:auto;background:#A6FF00;border-radius:5px;padding:3px 8px">Pasang</span></div>
+        </div>
+        <ul class="an-list">
+          <li><b>Chat</b> (navy, 56 px) dan <b>WhatsApp</b> (emerald, 44 px) bertumpuk dengan jarak 12 px, di atas banner pemasangan dan aksi halaman.</li>
+          <li>Keduanya punya <b>aria-label</b> dan focus ring; tidak menutupi tombol submit form.</li>
+          <li>Banner pemasangan jadi bagian alur halaman, bukan elemen mengambang.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. DESKTOP ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">04</span>
+      <h2>Desktop — navbar tanpa "Beranda"</h2>
+    </div>
+    <p class="sec-note">
+      Logo adalah beranda. Item aktif ditandai garis baseline hijau, bukan pil abu-abu.
+      Hamburger dihapus sepenuhnya karena navigasi pindah ke tab bar bawah.
+    </p>
+
+    <div class="browser" style="margin-top:20px">
+      <div class="browser-bar">
+        <div class="tl"><i></i><i></i><i></i></div>
+        <div class="url">matchpoin.web.id/matches</div>
+        <div style="width:30px"></div>
+      </div>
+      <div class="dapp">
+        <div class="dnav">
+          <div class="left">
+            <div class="brandmark">
+              <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                <rect width="40" height="40" rx="10" fill="#0B1F44"/>
+                <path d="M9 29V13L16.5 24L20 18.5L23.5 24L31 13V29" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="20" cy="12" r="5" fill="#A6FF00"/>
+                <path d="M17.5 10C18.5 11.5 18.5 12.5 17.5 14M22.5 10C21.5 11.5 21.5 12.5 22.5 14" stroke="#0B1F44" stroke-width="1.1" stroke-linecap="round"/>
+              </svg>
+              <div class="brandtext"><b>MATCH<span>POIN</span></b><em>Makassar · Tennis</em></div>
+            </div>
+            <nav class="nav-links" aria-label="Navigasi utama">
+              <span class="act">Pertandingan</span>
+              <span>Turnamen</span>
+              <span>Liga Komunitas</span>
+              <span>Leaderboard</span>
+            </nav>
+          </div>
+          <div class="right">
+            <div class="iconbtn" style="width:30px;height:30px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></div>
+            <div class="avatar" style="width:30px;height:30px">AR</div>
+          </div>
+        </div>
+
+        <div class="dbody">
+          <div class="dhead">
+            <div>
+              <div class="p-eyebrow">Daftar Pertandingan</div>
+              <h3>Pertandingan</h3>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <span class="btn-p line">Pertandingan Saya</span>
+              <span class="btn-p ball">Buat Pertandingan</span>
+            </div>
+          </div>
+
+          <div class="dgrid">
+            <div class="mcard" style="margin:0">
+              <div class="mcard-top">
+                <div class="mcard-date"><div><b>14</b><span>Des</span></div></div>
+                <div class="mcard-main">
+                  <h4>Laga Sabtu Pagi — Beginner</h4>
+                  <div class="sub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Tenis Indoor Pettarani · 07.00 WITA</div>
+                </div>
+                <div class="mcard-badge">
+                  <span class="pill open">Terbuka</span>
+                  <span class="pill range">3.000–3.499</span>
+                </div>
+              </div>
+              <div class="mcard-foot">
+                <span class="slots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><b>3</b>/4 · 1 slot</span>
+                <span class="host"><i class="av"></i><span>Host: Rizal Hakim</span></span>
+              </div>
+            </div>
+
+            <div class="mcard" style="margin:0">
+              <div class="mcard-top">
+                <div class="mcard-date"><div><b>15</b><span>Des</span></div></div>
+                <div class="mcard-main">
+                  <h4>Double Campuran Sore</h4>
+                  <div class="sub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>GOR A. Yani · 17.00 WITA</div>
+                </div>
+                <div class="mcard-badge">
+                  <span class="pill full">Penuh</span>
+                  <span class="pill range">2.000–2.999</span>
+                </div>
+              </div>
+              <div class="mcard-foot">
+                <span class="slots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><b>4</b>/4</span>
+                <span class="host"><i class="av"></i><span>Host: Komunitas UNHAS</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5. SPEC ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">05</span>
+      <h2>Spesifikasi yang mengikat</h2>
+    </div>
+    <p class="sec-note">
+      Bagian ini yang membuat prompt aman ditempel: batas antara "boleh diubah" dan
+      "jangan disentuh", plus teks tombol yang dikunci tes E2E.
+    </p>
+
+    <dl class="specs" style="margin-top:20px">
+      <div class="spec-row"><dt>Boleh diubah</dt><dd>JSX, <code>className</code>, token di <code>globals.css</code> &amp; <code>tailwind.config.ts</code>, komponen presentasional di <code>src/components/ui</code>.</dd></div>
+      <div class="spec-row"><dt>Jangan disentuh</dt><dd><b>src/app/api/**</b>, <b>src/lib/services/**</b>, <b>src/lib/supabase/**</b>, <b>src/lib/rating/**</b>, <b>src/lib/pwa/install-prompt-core.mjs</b>, <b>supabase/migrations/**</b>, <b>scripts/**</b>, <b>middleware.ts</b>.</dd></div>
+      <div class="spec-row"><dt>Label terkunci</dt><dd>"Tantang", "Buat Pertandingan", "Buat Pertandingan Terbuka", "Open Match", "Terima", "Kirim Hasil", "Terima Hasil", "Masuk", "Daftar Gratis", "Pertandingan Saya" — dipakai <code>tests/e2e</code>.</dd></div>
+      <div class="spec-row"><dt>Route</dt><dd>Tetap seperti sekarang. <code>/tournaments</code> dan <code>/league</code> hanya redirect — jangan dijadikan menu.</dd></div>
+      <div class="spec-row"><dt>Navbar</dt><dd>Tanpa item "Beranda". Logo menuju <code>/</code>. Hamburger dan drawer mobile dihapus.</dd></div>
+      <div class="spec-row"><dt>Tab bar</dt><dd>5 item: Laga, Turnamen, Liga, Peringkat, Profil. Tinggi 56 px + <code>env(safe-area-inset-bottom)</code>.</dd></div>
+      <div class="spec-row"><dt>Padding main</dt><dd><code>calc(56px + env(safe-area-inset-bottom) + 16px)</code> di mobile, supaya konten tidak tertutup tab bar.</dd></div>
+      <div class="spec-row"><dt>Kontrol mengambang</dt><dd>Desktop: Chat navy di atas WhatsApp emerald, gap 12 px. Mobile: dua FAB yang sama, selalu di atas tab bar / banner pasang / aksi halaman, jarak 12 px. Label aksesibilitas "Buka chat" dan "Chat Admin lewat WhatsApp" dipertahankan.</dd></div>
+      <div class="spec-row"><dt>PWA</dt><dd><code>public/manifest.webmanifest</code>, <code>public/sw.js</code>, dan <code>src/lib/pwa/install-prompt-core.mjs</code> tidak diubah. Di mobile tombol pasang jadi banner 56 px di atas tab bar; panduan iOS tetap "Bagikan → Tambah ke Layar Utama"; tambah entri "Pasang Aplikasi" di <code>/profile</code>.</dd></div>
+      <div class="spec-row"><dt>Dependency</dt><dd>Tidak ada yang baru. Stack tetap Next.js App Router, Tailwind, Radix, lucide-react. Font hanya lewat <code>next/font/google</code>.</dd></div>
+      <div class="spec-row"><dt>Verifikasi</dt><dd><code>npm run lint &amp;&amp; npm run typecheck &amp;&amp; npm run build</code> lalu <code>npm run test:e2e:playwright</code>. Uji manual di 360 px: tanpa scroll horizontal.</dd></div>
+    </dl>
+  </section>
+
+  <footer class="footnote">
+    <span>MATCHPOIN · arah visual Court Scoreboard</span>
+    <span>Prompt lengkap: prompts/05-ui-redesign-prompt.md</span>
+  </footer>
+
+</div>
