@@ -4,35 +4,35 @@
 
 @layer base {
   :root {
-    --background: 75 18% 96%; /* #F6F7F4 Soft Sand Court */
-    --foreground: 222 47% 11%; /* #0F172A Slate Ink */
+    --background: 110 16% 94%; /* #EFF2ED Court paper */
+    --foreground: 218 72% 15%; /* #0B1F44 Deep Navy */
 
-    --card: 0 0% 100%; /* #FFFFFF Pure White */
-    --card-foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 218 72% 15%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 218 72% 15%;
 
-    --primary: 153 80% 27%; /* #0E7C4A Emerald Court */
+    --primary: 218 72% 15%; /* #0B1F44 Deep Navy */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 147 45% 94%; /* #E8F5EE Emerald Soft */
-    --secondary-foreground: 153 80% 27%;
+    --secondary: 110 12% 90%;
+    --secondary-foreground: 218 72% 15%;
 
-    --muted: 75 14% 92%;
+    --muted: 110 12% 91%;
     --muted-foreground: 215 16% 47%; /* #64748B Slate */
 
-    --accent: 81 100% 50%; /* #A6FF00 Electric Lime */
+    --accent: 81 100% 50%; /* #A6FF00 Tennis Green */
     --accent-foreground: 218 72% 15%;
 
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 214 32% 91%; /* #E2E8F0 */
-    --input: 214 32% 91%;
-    --ring: 153 80% 27%; /* Emerald focus ring */
+    --border: 218 26% 87%;
+    --input: 218 26% 87%;
+    --ring: 81 100% 50%; /* Tennis Green focus ring */
 
-    --radius: 1rem; /* 16px Clubhouse cards */
+    --radius: 0.75rem; /* 12px cards */
 
     /* Jarak aman konten dari chrome bawah. Dipakai FAB dan panel chat. */
     --bottom-chrome: 68px; /* tab bar 56px + gap 12px */

@@ -94,8 +94,7 @@ export function Logo({
             </span>
             <span
               className={cn(
-                "font-extrabold font-heading ml-0.5",
-                isDark ? "text-[#A6FF00]" : "text-[#0E7C4A]",
+                "font-extrabold font-heading text-[#84CC00] ml-0.5",
                 textSizeClasses[size]
               )}
             >

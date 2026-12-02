@@ -153,10 +153,10 @@ export function Navbar() {
                   key={link.href}
                   href={link.href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+                  className={`relative rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
                     active
-                      ? "bg-[#E8F5EE] font-bold text-[#0E7C4A]"
-                      : "text-slate-600 hover:bg-court hover:text-ink"
+                      ? "bg-[#EEF3FD] font-bold text-ink"
+                      : "text-slate-600 hover:text-ink"
                   }`}
                 >
                   {link.label}

@@ -50,15 +50,15 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        // MATCHPOIN Social Clubhouse palette. Existing matchpoin-* tokens stay.
-        court: "#F6F7F4",
+        // MATCHPOIN Court Scoreboard palette. Existing matchpoin-* tokens stay.
+        court: "#EFF2ED",
         paper: "#FFFFFF",
         ink: {
-          DEFAULT: "#0F172A",
-          2: "#0E7C4A",
+          DEFAULT: "#0B1F44",
+          2: "#133177",
         },
         ball: "#A6FF00",
-        line: "#E2E8F0",
+        line: "rgba(11, 31, 68, 0.12)",
         win: "#0E7C4A",
         warn: "#B45309",
         danger: "#B42318",
