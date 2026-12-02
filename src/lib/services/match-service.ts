@@ -2776,7 +2776,11 @@ function buildMatchDetail(
   const availableSlots = Math.max(0, maxPlayers - currentPlayers);
   const storedStatus = normalizeStatus(match.status);
   const status: MatchStatus =
-    storedStatus === "open" && availableSlots === 0 ? "full" : storedStatus;
+    storedStatus === "open" && availableSlots === 0
+      ? "full"
+      : storedStatus === "full" && availableSlots > 0
+        ? "open"
+        : storedStatus;
 
   return {
     id: match.id,

@@ -199,16 +199,24 @@ export function LeagueQualificationLeaderboard() {
                       {categoryRows.length} peserta
                     </span>
                   </div>
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="w-full text-sm">
+                  <div className="overflow-hidden rounded-xl border border-slate-200">
+                    <table className="w-full table-fixed text-xs sm:text-sm">
+                      <colgroup>
+                        <col className="w-7 sm:w-10" />
+                        <col />
+                        <col className="hidden sm:table-column sm:w-14" />
+                        <col className="w-11 sm:w-16" />
+                        <col className="w-12 sm:w-16" />
+                        <col className="w-14 sm:w-24" />
+                      </colgroup>
                       <thead>
                         <tr className="border-b border-slate-200 bg-slate-50 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           <th className="px-2 py-2 sm:px-3">#</th>
-                          <th className="px-2 py-2 sm:px-3">Pemain / Tim</th>
+                          <th className="px-1.5 py-2 sm:px-3">Pemain / Tim</th>
                           <th className="hidden px-2 py-2 text-center sm:table-cell sm:px-3">Main</th>
-                          <th className="px-2 py-2 text-center sm:px-3">M-K</th>
-                          <th className="px-2 py-2 text-right sm:px-3">MPR</th>
-                          <th className="px-2 py-2 text-right sm:px-3">Status</th>
+                          <th className="whitespace-nowrap px-1 py-2 text-center sm:px-3">M-K</th>
+                          <th className="whitespace-nowrap px-1 py-2 text-right sm:px-3">MPR</th>
+                          <th className="whitespace-nowrap px-2 py-2 text-right sm:px-3">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -216,40 +224,43 @@ export function LeagueQualificationLeaderboard() {
                           const inSlots = qualified.has(row.entryId);
                           return (
                             <tr key={`${row.category}:${row.entryId}`} className="hover:bg-slate-50">
-                              <td className="px-2 py-2.5 font-bold text-slate-500 sm:px-3">{index + 1}</td>
-                              <td className="px-2 py-2.5 sm:px-3">
-                                <div className="flex items-center gap-1.5">
+                              <td className="px-2 py-2.5 font-bold text-slate-500 tabular-nums sm:px-3">{index + 1}</td>
+                              <td className="min-w-0 px-1.5 py-2.5 sm:px-3">
+                                <div className="flex items-center gap-1.5 min-w-0">
                                   {inSlots ? (
-                                    <Crown className="h-4 w-4 shrink-0 text-matchpoin-tennis" />
+                                    <Crown className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-matchpoin-tennis" />
                                   ) : (
                                     <Medal className="h-3.5 w-3.5 shrink-0 text-slate-300" />
                                   )}
-                                  <span className="font-semibold text-slate-900">
-                                    <PlayerName name={row.name} rating={row.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                                  <span className="min-w-0 truncate font-semibold text-slate-900">
+                                    <PlayerName name={row.name} />
                                   </span>
                                 </div>
                                 {row.cityName && (
-                                  <div className="mt-0.5 text-[10px] text-slate-500">
+                                  <div className="mt-0.5 truncate pl-5 text-[10px] text-slate-500">
                                     {row.cityName}
                                   </div>
                                 )}
                               </td>
-                              <td className="hidden px-2 py-2.5 text-center text-xs text-slate-600 sm:table-cell sm:px-3">
+                              <td className="hidden px-2 py-2.5 text-center text-xs text-slate-600 tabular-nums sm:table-cell sm:px-3">
                                 {row.matchesPlayed}
                               </td>
-                              <td className="px-2 py-2.5 text-center text-xs text-slate-600 sm:px-3">
+                              <td className="whitespace-nowrap px-1 py-2.5 text-center text-[11px] text-slate-600 tabular-nums sm:px-3 sm:text-xs">
                                 {row.wins}-{row.losses}
                               </td>
-                              <td className="px-2 py-2.5 text-right font-bold text-slate-800 sm:px-3">
+                              <td className="whitespace-nowrap px-1 py-2.5 text-right font-bold text-slate-800 tabular-nums sm:px-3">
                                 {row.rating === null ? "-" : Math.round(row.rating)}
                               </td>
-                              <td className="px-2 py-2.5 text-right sm:px-3">
+                              <td className="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">
                                 {inSlots ? (
-                                  <Badge variant="success" className="text-[10px]">
+                                  <Badge variant="success" className="px-1.5 py-0.5 text-[9px] sm:px-2 sm:text-[10px]">
                                     Lolos
                                   </Badge>
                                 ) : (
-                                  <span className="text-[10px] text-slate-400">Belum lolos</span>
+                                  <span className="text-[10px] text-slate-400">
+                                    <span className="sm:hidden">Belum</span>
+                                    <span className="hidden sm:inline">Belum lolos</span>
+                                  </span>
                                 )}
                               </td>
                             </tr>

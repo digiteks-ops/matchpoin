@@ -22,13 +22,13 @@ export function Logo({
 
   const sizeClasses = {
     sm: "w-7 h-7",
-    md: "w-9 h-9",
+    md: "w-7 h-7 sm:w-9 sm:h-9",
     lg: "w-12 h-12",
   };
 
   const textSizeClasses = {
-    sm: "text-lg",
-    md: "text-xl",
+    sm: "text-base sm:text-lg",
+    md: "text-base sm:text-xl",
     lg: "text-2xl",
   };
 
@@ -101,7 +101,7 @@ export function Logo({
               POIN
             </span>
           </div>
-          <span className="text-[9px] font-semibold tracking-wider text-slate-400 uppercase -mt-0.5">
+          <span className="text-[8px] sm:text-[9px] font-semibold tracking-wider text-slate-400 uppercase -mt-0.5 whitespace-nowrap">
             Makassar • Tennis
           </span>
         </div>

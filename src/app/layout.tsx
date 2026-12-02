@@ -7,6 +7,7 @@ import { MobileTabBar } from "@/components/layout/mobile-tab-bar";
 import { WhatsappFloat } from "@/components/layout/whatsapp-float";
 import { FloatingChatLoader } from "@/components/chat/floating-chat-loader";
 import { InstallPromptLoader } from "@/components/pwa/install-prompt-loader";
+import { AppSplash } from "@/components/pwa/app-splash";
 import { INSTALL_BOOTSTRAP_SCRIPT } from "@/lib/pwa/install-prompt-core.mjs";
 import { SITE_NAME, SITE_URL } from "@/lib/site-config";
 
@@ -107,6 +108,7 @@ export default function RootLayout({
           id="pwa-install-bootstrap"
           dangerouslySetInnerHTML={{ __html: INSTALL_BOOTSTRAP_SCRIPT }}
         />
+        <AppSplash />
         <Navbar />
         <main className="app-main flex-1 flex flex-col">{children}</main>
         <Footer />

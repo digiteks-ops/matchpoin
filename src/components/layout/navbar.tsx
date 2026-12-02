@@ -138,8 +138,8 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-line bg-paper/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-      <div className="page-shell flex h-14 items-center justify-between gap-3 md:h-16">
-        <div className="flex min-w-0 items-center gap-6">
+      <div className="page-shell flex h-14 items-center justify-between gap-2 sm:gap-3 md:h-16">
+        <div className="flex min-w-0 items-center gap-4 md:gap-6">
           <Logo className="shrink-0" />
 
           <nav
@@ -237,15 +237,15 @@ export function Navbar() {
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1 sm:gap-2">
               <Link
                 href={loginHref}
-                className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-court hover:text-ink"
+                className="whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-court hover:text-ink sm:px-3 sm:py-2 sm:text-sm"
               >
                 Masuk
               </Link>
               <Link href={registerHref}>
-                <Button variant="tennis" size="sm" className="rounded-full px-4">
+                <Button variant="tennis" size="sm" className="whitespace-nowrap rounded-full px-3 text-xs sm:px-4 sm:text-sm">
                   Daftar Gratis
                 </Button>
               </Link>

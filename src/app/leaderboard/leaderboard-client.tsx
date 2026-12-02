@@ -320,7 +320,7 @@ export default function LeaderboardClient() {
               <Trophy className="w-3.5 h-3.5 text-matchpoin-tennis" />
               <span>Peringkat Pemain</span>
             </div>
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline gap-2">
               <h1 className="font-heading text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Leaderboard MATCHPOIN</h1>
               <Badge variant="outline" className="text-xs font-bold uppercase text-matchpoin-tennis border-matchpoin-tennis/20 bg-matchpoin-tennis/5">
                 Season 1 Turnamen
@@ -349,7 +349,7 @@ export default function LeaderboardClient() {
         </div>
 
         <div className="bg-paper p-4 rounded-xl border border-line space-y-3">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-matchpoin-tennis/15 text-matchpoin-navy">
               <Users className="h-3.5 w-3.5" />
             </span>
@@ -537,11 +537,11 @@ export default function LeaderboardClient() {
               <div className="overflow-x-auto">
                 <table className="w-full table-fixed text-sm sm:min-w-[640px]">
                   <colgroup>
-                    <col className="w-[46%] sm:w-[34%]" />
+                    <col className="w-[52%] sm:w-[34%]" />
                     <col className="hidden w-[18%] sm:table-column" />
                     <col className="hidden w-[18%] sm:table-column" />
-                    <col className="w-[28%] sm:w-[16%]" />
-                    <col className="w-[26%] sm:w-[14%]" />
+                    <col className="w-[26%] sm:w-[16%]" />
+                    <col className="w-[22%] sm:w-[14%]" />
                   </colgroup>
                   <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
                     <tr>
@@ -556,18 +556,24 @@ export default function LeaderboardClient() {
                     {rankedRows.map((p) => (
                       <tr key={p.userId} className="h-14">
                         <td className="px-3 py-2 align-middle sm:px-5">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="w-6 shrink-0 text-center text-xs font-bold text-slate-500">{p.rank}</span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                            <span className="w-5 sm:w-6 shrink-0 text-center text-xs font-bold text-slate-500">{p.rank}</span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1 min-w-0">
                                 <Link href={`/players/${p.userId}`} className="min-w-0 truncate font-semibold text-slate-900 hover:text-matchpoin-navy">
-                                  <PlayerName name={p.name} rating={p.rating} />
+                                  <PlayerName name={p.name} />
                                 </Link>
                                 <CalibrationBadge validMatchCount={p.validMatchCount} />
                               </div>
-                              <span className="block truncate text-[10px] text-slate-400">
-                                {p.wins}W {p.losses}L
-                              </span>
+                              <div className="mt-0.5 flex items-center gap-1.5 text-[10px] leading-tight">
+                                <span className="font-bold text-matchpoin-navy tabular-nums">
+                                  MPR {Math.round(p.rating)}
+                                </span>
+                                <span className="text-slate-300">•</span>
+                                <span className="truncate text-slate-400">
+                                  {p.wins}W {p.losses}L
+                                </span>
+                              </div>
                             </div>
                           </div>
                         </td>

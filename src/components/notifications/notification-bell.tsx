@@ -67,8 +67,8 @@ function NotificationItem({
   return (
     <Button
       variant={notification.isRead ? "ghost" : "outline"}
-      className={`h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-lg p-3 text-left transition-colors ${
-        notification.isRead ? "bg-white" : "bg-blue-50 border-blue-100"
+      className={`h-auto w-full items-start justify-start gap-2.5 whitespace-normal rounded-none p-3 text-left transition-colors sm:gap-3 ${
+        notification.isRead ? "bg-white" : "bg-blue-50/70 border-blue-100"
       }`}
       onClick={handleClick}
     >
@@ -142,12 +142,12 @@ export function NotificationBell() {
       >
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
+          <span className="absolute top-0.5 right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold leading-none text-white">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
         {!isConnected && (
-          <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[9px] text-white" title="Offline, menggunakan polling">
+          <span className="absolute bottom-0.5 right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-500 text-[8px] text-white" title="Offline, menggunakan polling">
             ⚡
           </span>
         )}
@@ -156,7 +156,7 @@ export function NotificationBell() {
       {isOpen && (
         <div
           ref={dropdownRef}
-          className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-sm origin-top-right overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg ring-1 ring-slate-900/5 animate-in fade-in-0 zoom-in-95 transition-all duration-150 sm:w-96"
+          className="fixed inset-x-4 top-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)] z-50 origin-top overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl ring-1 ring-slate-900/5 animate-in fade-in-0 zoom-in-95 transition-all duration-150 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 sm:origin-top-right"
           role="menu"
         >
           <CardHeader className="px-4 py-3 border-b border-slate-100">
@@ -207,7 +207,7 @@ export function NotificationBell() {
               </div>
             ) : (
               <>
-                <ScrollArea className="h-[400px]">
+                <ScrollArea className="max-h-[60vh] sm:max-h-[400px]">
                   <div className="divide-y divide-slate-100">
                     {notifications.map((notification) => (
                       <NotificationItem
