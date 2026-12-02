@@ -28,11 +28,22 @@ test("hanya Open Match yang menerima pemain komunitas", () => {
   assert.match(service, /Pemain komunitas hanya dapat ditambahkan ke Open Match/);
 });
 
-test("kapasitas mengikuti slot yang dibuka host", () => {
-  // open_slots membatasi kapasitas efektif; jangan melewati slot yang dibuka.
+test("kapasitas awal tetap mengikuti slot yang dibuka host", () => {
+  // open_slots tetap jadi patokan kapasitas efektif saat pertandingan dibaca.
   assert.match(service, /const openSlotsRaw = Number\(meta\.open_slots\)/);
   assert.match(service, /Math\.max\(logicalPlayers, hostRows \+ openSlotsRaw\)/);
-  assert.match(service, /Slot tersisa \$\{remainingSlots\}/);
+});
+
+test("host boleh menambah pemain melebihi slot awal; kapasitas diperluas", () => {
+  // Slot awal hanya patokan: penambahan pemain komunitas tidak lagi ditolak
+  // dengan pesan "Slot tersisa ...".
+  assert.doesNotMatch(service, /Slot tersisa \$\{remainingSlots\}/);
+  assert.match(
+    service,
+    /const targetCapacity = Math\.max\(context\.capacity, context\.confirmedCount \+ requested\.length\)/
+  );
+  assert.match(service, /if \(targetCapacity > context\.capacity\) \{/);
+  assert.match(service, /max_players: targetCapacity/);
 });
 
 test("duplikat, rentang MPR, dan gender tetap dihormati", () => {
@@ -44,7 +55,7 @@ test("duplikat, rentang MPR, dan gender tetap dihormati", () => {
 test("pemain tambahan tersimpan sebagai peserta terkonfirmasi", () => {
   assert.match(service, /status: "confirmed",\s*role: "community_member"/);
   assert.match(service, /await resyncPlayerCount\(supabase, matchId\)/);
-  assert.match(service, /finalCount >= context\.capacity \? "full" : "open"/);
+  assert.match(service, /finalCount >= targetCapacity \? "full" : "open"/);
 });
 
 test("route GET/POST memakai sesi pengguna", () => {

@@ -117,9 +117,8 @@ export async function invitePlayerToMatch(
     throw new Error("Hanya penyelenggara yang dapat mengundang pemain.");
   }
 
-  // Anti-rematch tidak lagi memblokir undangan setelah satu pertandingan.
-  // Batas rating-farming ditangani `assertChallengePairLimit` (maksimal
-  // SAME_PAIR_MAX_MATCHES dalam SAME_PAIR_WINDOW_DAYS hari).
+  // Anti-rematch dan batas 7 hari dengan pemain yang sama sudah dihapus.
+  // Undangan hanya dibatasi status pertandingan yang masih terbuka.
   if (match.status !== "open") {
     throw new Error("Undangan hanya dapat dikirim untuk pertandingan yang masih dibuka.");
   }

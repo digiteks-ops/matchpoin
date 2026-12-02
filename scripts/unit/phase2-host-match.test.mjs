@@ -296,25 +296,21 @@ test("Carikan Lawan memakai alur undangan yang sudah ada", async () => {
   assert.match(invite, /Rentang MPR pertandingan tidak valid\./);
 });
 
-test("wizard pertandingan mengikuti urutan sembilan langkah dalam Bahasa Indonesia", async () => {
+test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia", async () => {
   const hostWizardReexport = await read("src/app/host/matches/new/HostMatchWizard.tsx");
   assert.match(hostWizardReexport, /MatchWizard as HostMatchWizard/);
 
   const wizard = await read("src/components/matches/match-wizard.tsx");
   const stepsBlock = wizard.match(/const STEPS = \[[\s\S]*?\] as const;/)?.[0];
   assert.ok(stepsBlock, "daftar STEPS tidak ditemukan");
-  // Form "Slot & Pemain" dilebur ke langkah "Mode": jumlah slot diketik manual
-  // di sana, jadi tidak ada lagi langkah terpisah.
+  // Sembilan langkah lama diringkas: komunitas+jenis, mode+pemain,
+  // jadwal+lokasi, privasi+MPR+gender, serta pengulangan+peran host.
   const steps = [
-    "Komunitas",
-    "Jenis",
-    "Mode",
-    "Jadwal & Lapangan",
-    "Privasi",
-    "Rentang MPR",
-    "Gender",
-    "Pengulangan",
-    "Peran Host",
+    "Format",
+    "Mode & Pemain",
+    "Jadwal & Lokasi",
+    "Peserta",
+    "Pengulangan & Host",
   ];
   let cursor = -1;
   for (const step of steps) {
@@ -322,11 +318,11 @@ test("wizard pertandingan mengikuti urutan sembilan langkah dalam Bahasa Indones
     assert.ok(index > cursor, `langkah "${step}" harus muncul berurutan di STEPS`);
     cursor = index;
   }
-  assert.equal((stepsBlock.match(/title: "/g) ?? []).length, 9);
+  assert.equal((stepsBlock.match(/title: "/g) ?? []).length, 5);
   assert.doesNotMatch(stepsBlock, /Slot & Pemain/);
   assert.match(stepsBlock, /hint: "Open Match \/ Tantang, slot & pemain"/);
 
-  // Jumlah slot diketik manual di langkah Mode (bukan form terpisah).
+  // Jumlah slot diketik manual di langkah Mode & Pemain.
   assert.match(wizard, /id="openSlots"[\s\S]{0,400}inputMode="numeric"/);
   assert.match(wizard, /setOpenSlots\(event\.target\.value\.replace\(\/\\D\/g, ""\)\)/);
   // Mode Tantang tidak meminta jumlah slot karena sudah otomatis 1v1 / 2v2.
@@ -342,7 +338,6 @@ test("wizard pertandingan mengikuti urutan sembilan langkah dalam Bahasa Indones
   assert.match(wizard, /REPEAT_DAY_LABELS/);
   assert.match(wizard, /Carikan Lawan/);
   assert.match(wizard, /setHostRole\("host_only"\)/);
-  assert.match(wizard, /Nama lapangan diketik manual/);
   assert.match(wizard, /Jam selesai harus setelah jam mulai\./);
   assert.match(wizard, /MPR minimal tidak boleh lebih besar dari MPR maksimal\./);
   assert.match(wizard, /Open Match/);
@@ -350,11 +345,33 @@ test("wizard pertandingan mengikuti urutan sembilan langkah dalam Bahasa Indones
   assert.match(wizard, /Susunan tim \(Admin\)/);
   assert.match(wizard, /Skor akhir \(opsional\)/);
 
+  // Jadwal satu baris: tanggal, jam mulai, jam selesai, durasi.
+  assert.match(wizard, /id="durationHours"/);
+  assert.match(wizard, /handleStartTimeChange/);
+  assert.match(wizard, /handleEndTimeChange/);
+  assert.match(wizard, /handleDurationChange/);
+  assert.match(wizard, /durationFromTimes/);
+
+  // Lokasi memakai saran Google Maps/OSM, tetap bisa manual.
+  assert.match(wizard, /\/api\/locations\/search/);
+  assert.match(wizard, /Cari lokasi \(Google Maps\) atau ketik manual/);
+  assert.match(wizard, /tetap ketik nama lapangan/);
+  assert.match(wizard, /selectLocationSuggestion/);
+
   // Lebih dari 4 pemain otomatis Mexicano.
   assert.match(wizard, /const autoMexicano = !isChallengeMatch && !isAdmin && totalPlayersForFormat > 4/);
   assert.match(wizard, /const effectiveFormat: MatchFormat = autoMexicano \? "mexicano" : matchFormat/);
   assert.match(wizard, /Mexicano otomatis\./);
   assert.match(wizard, /format: effectiveFormat/);
+});
+
+test("pencarian lokasi memakai Google Maps bila tersedia dan tetap bisa manual", async () => {
+  const route = await read("src/app/api/locations/search/route.ts");
+  assert.match(route, /GOOGLE_MAPS_API_KEY/);
+  assert.match(route, /maps\.googleapis\.com\/maps\/api\/place\/autocomplete/);
+  assert.match(route, /nominatim\.openstreetmap\.org/);
+  assert.match(route, /suggestions: \[\]/);
+  assert.match(route, /AbortSignal\.timeout/);
 });
 
 test("halaman Buat Pertandingan host memuat komunitas dan tetap menawarkan Mexicano", async () => {

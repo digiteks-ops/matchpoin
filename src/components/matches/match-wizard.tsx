@@ -75,18 +75,15 @@ export interface MatchWizardProps {
   initialCategory?: MatchCategory;
 }
 
-// Slot & pemain digabung ke langkah Mode supaya pembuatan pertandingan lebih
-// ringkas: jumlah slot diketik langsung saat memilih mode.
+// Wizard diringkas menjadi lima langkah. Komunitas digabung dengan jenis,
+// privasi/gender/MPR menjadi satu langkah peserta, dan pengulangan digabung
+// dengan peran host agar pembuatan pertandingan lebih cepat.
 const STEPS = [
-  { id: 1, title: "Komunitas", hint: "Boleh dilewati" },
-  { id: 2, title: "Jenis", hint: "Tunggal / ganda / coaching" },
-  { id: 3, title: "Mode", hint: "Open Match / Tantang, slot & pemain" },
-  { id: 4, title: "Jadwal & Lapangan", hint: "Tanggal, jam, lapangan" },
-  { id: 5, title: "Privasi", hint: "Privat atau publik" },
-  { id: 6, title: "Rentang MPR", hint: "Minimal – maksimal" },
-  { id: 7, title: "Gender", hint: "Batas peserta" },
-  { id: 8, title: "Pengulangan", hint: "Hari tertentu / mingguan" },
-  { id: 9, title: "Peran Host", hint: "Ikut bermain atau mengelola" },
+  { id: 1, title: "Format", hint: "Komunitas dan jenis pertandingan" },
+  { id: 2, title: "Mode & Pemain", hint: "Open Match / Tantang, slot & pemain" },
+  { id: 3, title: "Jadwal & Lokasi", hint: "Tanggal, jam, durasi, lapangan" },
+  { id: 4, title: "Peserta", hint: "Privasi, gender, rentang MPR" },
+  { id: 5, title: "Pengulangan & Host", hint: "Jadwal berulang dan peran host" },
 ] as const;
 
 const MATCH_KIND_OPTIONS: Array<{ id: MatchKind; desc: string; comingSoon?: boolean }> = [
@@ -105,6 +102,38 @@ function initialGenderFromCategory(category?: MatchCategory): MatchGender {
   if (category?.startsWith("mens_")) return "male";
   if (category?.startsWith("womens_")) return "female";
   return "any";
+}
+
+function minutesToTime(minutes: number): string {
+  const normalized = ((minutes % (24 * 60)) + 24 * 60) % (24 * 60);
+  const hours = Math.floor(normalized / 60);
+  const mins = normalized % 60;
+  return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+}
+
+function durationFromTimes(start: string, end: string): string | null {
+  const startMinutes = timeToMinutes(start);
+  const endMinutes = timeToMinutes(end);
+  if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) return null;
+  const hours = (endMinutes - startMinutes) / 60;
+  return Number.isInteger(hours) ? String(hours) : String(Number(hours.toFixed(2)));
+}
+
+function matchLocationOption(value: string | null | undefined, options: string[]): string | null {
+  if (!value) return null;
+  const normalized = value
+    .toLowerCase()
+    .replace(/^(kota|kabupaten|kab\.?)\s+/i, "")
+    .trim();
+  return options.find((option) => option.toLowerCase() === normalized) ?? null;
+}
+
+interface LocationSuggestion {
+  name: string;
+  address: string;
+  province: string | null;
+  city: string | null;
+  source: "google" | "osm";
 }
 
 export function MatchWizard({
@@ -132,9 +161,13 @@ export function MatchWizard({
   const [matchDate, setMatchDate] = useState("");
   const [startTime, setStartTime] = useState("16:00");
   const [endTime, setEndTime] = useState("17:30");
+  const [durationHours, setDurationHours] = useState("1.5");
   const [province, setProvince] = useState(defaultProvince || DEFAULT_PROVINCE);
   const [cityName, setCityName] = useState(defaultCity || DEFAULT_CITY_NAME);
   const [courtName, setCourtName] = useState("");
+  const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
   const [openSlots, setOpenSlots] = useState(() =>
     String(defaultOpenSlotsForKind(initialKind, "host_and_play"))
   );
@@ -222,6 +255,44 @@ export function MatchWizard({
     [cities, province]
   );
 
+  // Cari saran lokasi hanya saat pengguna sedang mengetik. Bila tidak ada
+  // hasil (mis. Google Maps belum dikonfigurasi), input tetap bisa diisi manual.
+  useEffect(() => {
+    const query = courtName.trim();
+    if (!locationOpen || query.length < 3) {
+      setLocationSuggestions([]);
+      setLocationLoading(false);
+      return;
+    }
+
+    setLocationSuggestions([]);
+    setLocationLoading(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q: query });
+        if (province) params.set("province", province);
+        if (cityName) params.set("city", cityName);
+        const response = await fetch(`/api/locations/search?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("location search failed");
+        const json = (await response.json()) as { suggestions?: LocationSuggestion[] };
+        if (controller.signal.aborted) return;
+        setLocationSuggestions(Array.isArray(json.suggestions) ? json.suggestions.slice(0, 6) : []);
+      } catch {
+        if (!controller.signal.aborted) setLocationSuggestions([]);
+      } finally {
+        if (!controller.signal.aborted) setLocationLoading(false);
+      }
+    }, 450);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [cityName, courtName, locationOpen, province]);
+
   const isDoubles = matchKind === "double";
   const isChallengeMatch = !isAdmin && createMode === "challenge";
   const canAttachCommunity = !isAdmin && isHost && communities.length > 0;
@@ -280,7 +351,7 @@ export function MatchWizard({
   };
 
   const validateStep = (current: number): string | null => {
-    if (current === 4) {
+    if (current === 3) {
       if (!matchDate) return "Tanggal pertandingan wajib diisi.";
       if (!startTime || !endTime) return "Jam mulai dan jam selesai wajib diisi.";
       const start = timeToMinutes(startTime);
@@ -288,6 +359,13 @@ export function MatchWizard({
       if (start === null || end === null) return "Jam pertandingan tidak valid.";
       if (end <= start) return "Jam selesai harus setelah jam mulai.";
       if (end - start > 12 * 60) return "Durasi pertandingan maksimal 12 jam.";
+      if (durationHours !== "") {
+        const duration = Number(durationHours);
+        if (!Number.isFinite(duration) || duration <= 0) {
+          return "Durasi harus lebih dari 0 jam.";
+        }
+        if (duration > 12) return "Durasi pertandingan maksimal 12 jam.";
+      }
       if (!courtName.trim()) return "Nama lapangan wajib diisi.";
       if (!province) return "Pilih provinsi lokasi pertandingan.";
       if (!cityName) return "Pilih kota/kabupaten lokasi pertandingan.";
@@ -296,7 +374,7 @@ export function MatchWizard({
         return "Jadwal pertandingan harus di waktu yang akan datang.";
       }
     }
-    if (current === 3) {
+    if (current === 2) {
       if (isAdmin) {
         const team1 = isDoubles ? [teamACaptainUserId, partnerUserId] : [teamACaptainUserId];
         const team2 = isDoubles ? [opponentUserId, opponentPartnerUserId] : [opponentUserId];
@@ -353,7 +431,7 @@ export function MatchWizard({
         }
       }
     }
-    if (current === 6) {
+    if (current === 4) {
       const min = minRating === "" ? null : Number(minRating);
       const max = maxRating === "" ? null : Number(maxRating);
       for (const value of [min, max]) {
@@ -365,7 +443,7 @@ export function MatchWizard({
         return "MPR minimal tidak boleh lebih besar dari MPR maksimal.";
       }
     }
-    if (current === 8) {
+    if (current === 5) {
       if (repeatMode === "days" && daysOfWeek.length === 0) {
         return "Pilih minimal satu hari pengulangan.";
       }
@@ -395,6 +473,65 @@ export function MatchWizard({
     setDaysOfWeek((current) =>
       current.includes(day) ? current.filter((item) => item !== day) : [...current, day].sort()
     );
+  };
+
+  const handleStartTimeChange = (value: string) => {
+    setStartTime(value);
+    const startMinutes = timeToMinutes(value);
+    if (startMinutes === null) return;
+
+    const currentEnd = timeToMinutes(endTime);
+    if (currentEnd !== null && currentEnd > startMinutes) {
+      const nextDuration = durationFromTimes(value, endTime);
+      if (nextDuration) setDurationHours(nextDuration);
+      return;
+    }
+
+    const duration = Number(durationHours);
+    if (Number.isFinite(duration) && duration > 0) {
+      setEndTime(minutesToTime(startMinutes + Math.round(duration * 60)));
+    }
+  };
+
+  const handleEndTimeChange = (value: string) => {
+    setEndTime(value);
+    const nextDuration = durationFromTimes(startTime, value);
+    if (nextDuration) setDurationHours(nextDuration);
+  };
+
+  const handleDurationChange = (value: string) => {
+    setDurationHours(value);
+    const startMinutes = timeToMinutes(startTime);
+    const duration = Number(value);
+    if (
+      startMinutes !== null &&
+      Number.isFinite(duration) &&
+      duration > 0 &&
+      duration <= 12
+    ) {
+      setEndTime(minutesToTime(startMinutes + Math.round(duration * 60)));
+    }
+  };
+
+  const selectLocationSuggestion = (suggestion: LocationSuggestion) => {
+    setCourtName(suggestion.name);
+    const matchedProvince = matchLocationOption(suggestion.province, provinceOptions);
+    const nextProvince = matchedProvince ?? province;
+    if (matchedProvince) setProvince(matchedProvince);
+
+    const nextCityOptions = Array.from(
+      new Set(
+        cities
+          .filter((city) => !nextProvince || city.province === nextProvince)
+          .map((city) => city.name)
+          .filter(Boolean)
+      )
+    );
+    const matchedCity = matchLocationOption(suggestion.city, nextCityOptions);
+    if (matchedCity) setCityName(matchedCity);
+
+    setLocationOpen(false);
+    setLocationSuggestions([]);
   };
 
   const handleSubmit = async () => {
@@ -537,7 +674,7 @@ export function MatchWizard({
         </div>
       )}
 
-      {/* Langkah 1–10 */}
+      {/* Langkah 1–5 */}
       <ol className="flex flex-wrap gap-1.5">
         {STEPS.map((item) => {
           const active = item.id === step;
@@ -602,7 +739,7 @@ export function MatchWizard({
             </div>
           )}
 
-          {step === 2 && (
+          {step === 1 && (
             <div className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-3">
                 {MATCH_KIND_OPTIONS.map((option) => {
@@ -645,7 +782,7 @@ export function MatchWizard({
             </div>
           )}
 
-          {step === 3 && (
+          {step === 2 && (
             <div className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-2">
                 {(
@@ -698,7 +835,7 @@ export function MatchWizard({
             </div>
           )}
 
-          {step === 4 && (
+          {step === 3 && (
             <div className="space-y-3">
               <div className="space-y-2">
                 <Label htmlFor="title" className="text-xs font-semibold text-slate-700">
@@ -716,7 +853,7 @@ export function MatchWizard({
                 </p>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-2">
                   <Label htmlFor="matchDate" className="text-xs font-semibold text-slate-700">
                     Tanggal
@@ -736,7 +873,7 @@ export function MatchWizard({
                     id="startTime"
                     type="time"
                     value={startTime}
-                    onChange={(event) => setStartTime(event.target.value)}
+                    onChange={(event) => handleStartTimeChange(event.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
@@ -747,10 +884,30 @@ export function MatchWizard({
                     id="endTime"
                     type="time"
                     value={endTime}
-                    onChange={(event) => setEndTime(event.target.value)}
+                    onChange={(event) => handleEndTimeChange(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="durationHours" className="text-xs font-semibold text-slate-700">
+                    Durasi (jam)
+                  </Label>
+                  <Input
+                    id="durationHours"
+                    type="number"
+                    min={0.5}
+                    max={12}
+                    step={0.5}
+                    inputMode="decimal"
+                    value={durationHours}
+                    onChange={(event) => handleDurationChange(event.target.value)}
+                    placeholder="1.5"
                   />
                 </div>
               </div>
+              <p className="text-[11px] leading-relaxed text-slate-400">
+                Isi jam mulai + jam selesai untuk menghitung durasi otomatis, atau isi jam mulai +
+                durasi untuk menghitung jam selesai.
+              </p>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -796,22 +953,67 @@ export function MatchWizard({
 
               <div className="space-y-2">
                 <Label htmlFor="courtName" className="text-xs font-semibold text-slate-700">
-                  Lapangan
+                  Lokasi / Lapangan
                 </Label>
-                <Input
-                  id="courtName"
-                  value={courtName}
-                  onChange={(event) => setCourtName(event.target.value)}
-                  placeholder="Contoh: Lapangan Tenis Karebosi Court 2"
-                />
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    id="courtName"
+                    value={courtName}
+                    onChange={(event) => {
+                      setCourtName(event.target.value);
+                      setLocationOpen(true);
+                    }}
+                    onFocus={() => setLocationOpen(true)}
+                    onBlur={() => window.setTimeout(() => setLocationOpen(false), 250)}
+                    placeholder="Cari lokasi (Google Maps) atau ketik manual"
+                    autoComplete="off"
+                    className="pl-9"
+                  />
+                  {locationOpen && (locationLoading || locationSuggestions.length > 0) && (
+                    <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                      {locationLoading ? (
+                        <p className="flex items-center gap-2 px-3 py-2 text-[11px] text-slate-500">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Mencari lokasi...
+                        </p>
+                      ) : (
+                        <ul className="max-h-56 overflow-y-auto">
+                          {locationSuggestions.map((suggestion, index) => (
+                            <li key={`${suggestion.name}-${index}`}>
+                              <button
+                                type="button"
+                                onClick={() => selectLocationSuggestion(suggestion)}
+                                className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-slate-50"
+                              >
+                                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-matchpoin-tennis" />
+                                <span className="min-w-0">
+                                  <span className="block truncate text-xs font-semibold text-slate-800">
+                                    {suggestion.name}
+                                  </span>
+                                  {suggestion.address && suggestion.address !== suggestion.name && (
+                                    <span className="block truncate text-[10px] text-slate-500">
+                                      {suggestion.address}
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <p className="text-[11px] text-slate-400">
-                  Nama lapangan diketik manual; tidak perlu memilih dari daftar.
+                  Pilih saran bila lokasi cocok. Jika tidak ditemukan, tetap ketik nama lapangan
+                  secara manual.
                 </p>
               </div>
             </div>
           )}
 
-          {step === 3 && (
+          {step === 2 && (
             <div className="space-y-3">
               {isAdmin ? (
                 <div className="space-y-4">
@@ -1117,7 +1319,7 @@ export function MatchWizard({
             </div>
           )}
 
-          {step === 5 && (
+          {step === 4 && (
             <div className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-2">
                 {[
@@ -1151,7 +1353,7 @@ export function MatchWizard({
             </div>
           )}
 
-          {step === 6 && (
+          {step === 4 && (
             <div className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -1192,7 +1394,7 @@ export function MatchWizard({
             </div>
           )}
 
-          {step === 7 && (
+          {step === 4 && (
             <div className="grid gap-2 sm:grid-cols-3">
               {GENDER_OPTIONS.map((option) => (
                 <button
@@ -1215,7 +1417,7 @@ export function MatchWizard({
             </div>
           )}
 
-          {step === 8 && (
+          {step === 5 && (
             <div className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-3">
                 {[
@@ -1288,7 +1490,7 @@ export function MatchWizard({
             </div>
           )}
 
-          {step === 9 && (
+          {step === 5 && (
             <div className="space-y-4">
               <div className="grid gap-2 sm:grid-cols-2">
                 {(["host_and_play", "host_only"] as HostRole[]).map((option) => (
@@ -1427,6 +1629,7 @@ export function MatchWizard({
           <Badge variant="outline" className="gap-1">
             <CalendarDays className="h-3 w-3" />
             {matchDate || "Tanggal belum dipilih"} · {startTime}–{endTime}
+            {durationHours ? ` (${durationHours} jam)` : ""}
           </Badge>
           <Badge variant="outline" className="gap-1">
             <MapPin className="h-3 w-3" />

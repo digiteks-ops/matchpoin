@@ -94,6 +94,12 @@ test("dua pertandingan dengan lawan sama dalam 7 hari masih diperbolehkan", () =
   assert.equal(SAME_PAIR_MAX_MATCHES, 3);
 });
 
+test("server tidak membatasi bermain dengan pemain yang sama dalam 7 hari", async () => {
+  const service = await read("src/lib/services/match-service.ts");
+  assert.doesNotMatch(service, /assertChallengePairLimit/);
+  assert.doesNotMatch(service, /7 hari terakhir\. Coba lagi/);
+});
+
 test("label status tantangan tersedia dalam Bahasa Indonesia", () => {
   assert.equal(CHALLENGE_STATUS_LABELS.expired, "Kedaluwarsa");
   assert.equal(CHALLENGE_STATUS_LABELS.declined, "Ditolak");

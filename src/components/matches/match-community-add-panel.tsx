@@ -55,7 +55,6 @@ export function MatchCommunityAddPanel({
 
   const showTeamPicker = playersPerTeam > 1;
   const perTeam = Math.max(1, playersPerTeam);
-
   const load = useCallback(async () => {
     setIsLoading(true);
     try {

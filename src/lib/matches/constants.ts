@@ -164,6 +164,8 @@ export interface OpenMatchDetail {
   hostRole?: HostRole;
   /** Format pertandingan: standar (2 tim) atau mexicano (rotasi). */
   format?: "standard" | "mexicano";
+  /** Peringatan non-blokir, mis. lawan yang sama sudah pernah dipertemukan. */
+  rematchWarning?: string | null;
   umpireOption: UmpirePreference;
   umpireName: string | null;
   minRating: number;
