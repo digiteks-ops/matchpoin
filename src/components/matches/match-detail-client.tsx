@@ -653,6 +653,78 @@ export function MatchDetailClient({
           </div>
         )}
 
+        {(!viewer.id || (viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && match.status === "open" && !isFull)) && (
+          <Card className="lg:hidden border-slate-200">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Aksi</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-xs">
+              {!viewer.id && (
+                <>
+                  <p className="text-slate-500">Masuk untuk mengajukan slot atau mengirim hasil.</p>
+                  <Link href={loginHref}>
+                    <Button variant="tennis" className="w-full text-matchpoin-navy font-bold">
+                      Masuk
+                    </Button>
+                  </Link>
+                </>
+              )}
+
+              {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && match.status === "open" && !isFull && (
+                isSinglesMatch || isMexicano ? (
+                  <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled={isBusy} onClick={() => handleJoin()}>
+                    {isBusy ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                        Memproses...
+                      </>
+                    ) : (
+                      <>
+                        <Users className="w-4 h-4 mr-2" />
+                        Ajukan Slot
+                      </>
+                    )}
+                  </Button>
+                ) : (
+                  <div className="space-y-2">
+                    <Button
+                      variant="tennis"
+                      className="w-full text-matchpoin-navy font-bold"
+                      disabled={isBusy || !hostTeamAvailable}
+                      onClick={() => handleJoin(1)}
+                    >
+                      {isBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                      ) : (
+                        <Users className="w-4 h-4 mr-2" />
+                      )}
+                      Gabung Tim Host
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="w-full font-bold"
+                      disabled={isBusy || !opponentTeamAvailable}
+                      onClick={() => handleJoin(2)}
+                    >
+                      {isBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                      ) : (
+                        <Swords className="w-4 h-4 mr-2" />
+                      )}
+                      Ajukan sebagai Lawan
+                    </Button>
+                    <p className="text-[10px] leading-relaxed text-slate-500">
+                      {hostTeamAvailable
+                        ? "Pilih menjadi partner host atau pemain lawan. Host tetap harus menyetujui."
+                        : "Tim host sudah penuh. Anda dapat mengajukan diri sebagai lawan."}
+                    </p>
+                  </div>
+                )
+              )}
+            </CardContent>
+          </Card>
+        )}
+
         <Card className="border-slate-200">
           <CardHeader className="space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -756,6 +828,12 @@ export function MatchDetailClient({
             {match.description && (
               <p className="text-sm text-slate-600 bg-slate-50 border border-slate-100 rounded-xl p-3">
                 {match.description}
+              </p>
+            )}
+
+            {match.rematchWarning && (
+              <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                {match.rematchWarning}
               </p>
             )}
 
@@ -1085,7 +1163,7 @@ export function MatchDetailClient({
                 <MatchCommunityAddPanel
                   matchId={match.id}
                   availableSlots={match.availableSlots}
-                  playersPerTeam={isSinglesMatch || isRotation ? 1 : 2}
+                  playersPerTeam={isSinglesMatch ? 1 : playersPerTeam}
                   team1Count={team1Players}
                   team2Count={team2Players}
                   autoTeam={isSinglesMatch ? "opponent" : "balanced"}
@@ -1579,7 +1657,7 @@ export function MatchDetailClient({
               </Card>
             )}
 
-            <Card className="border-slate-200">
+            <Card className="hidden lg:block border-slate-200">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Aksi</CardTitle>
               </CardHeader>

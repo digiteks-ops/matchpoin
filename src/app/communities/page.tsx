@@ -74,7 +74,7 @@ export default async function CommunitiesPage() {
             {communities.map((community) => (
               <Card
                 key={community.id}
-                className="flex h-full flex-col border-slate-200 transition-shadow hover:shadow-md"
+                className="flex h-full min-w-0 flex-col border-slate-200 transition-shadow hover:shadow-md"
               >
                 <CardHeader className="flex-row items-start gap-3 space-y-0">
                   <CommunityLogo

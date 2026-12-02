@@ -31,3 +31,30 @@ test("tombol kirim hasil di sidebar dihapus, tetap tersedia di kartu hasil bawah
 test("saran format aturan pertandingan memakai race to 6 poin", () => {
   assert.match(source, /const raceTo = DEFAULT_RACE_TO_SCORE;/);
 });
+
+test("kartu Aksi mobile tampil paling atas, sebelum kartu detail pertandingan", () => {
+  const mobileActions = source.indexOf('<Card className="lg:hidden border-slate-200">');
+  const detailCard = source.indexOf('<Card className="border-slate-200">\n          <CardHeader className="space-y-3">');
+  assert.ok(mobileActions >= 0, "kartu Aksi mobile harus ada");
+  assert.ok(detailCard >= 0, "kartu detail pertandingan harus ada");
+  assert.ok(
+    mobileActions < detailCard,
+    "aksi ajukan slot di mobile harus muncul sebelum info pertandingan"
+  );
+});
+
+test("kartu daftar pertandingan, aktivitas, dan komunitas memakai min-w-0 agar tidak melebar di mobile", async () => {
+  const matchesPage = await readFile(
+    new URL("../../src/app/matches/page.tsx", import.meta.url),
+    "utf8"
+  );
+  const communitiesPage = await readFile(
+    new URL("../../src/app/communities/page.tsx", import.meta.url),
+    "utf8"
+  );
+  // Grid item tanpa min-w-0 melebar mengikuti min-content sehingga halaman
+  // bisa di-scroll horizontal di layar sempit.
+  assert.match(matchesPage, /group flex h-full min-w-0 flex-col rounded-2xl/);
+  assert.match(matchesPage, /group flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4/);
+  assert.match(communitiesPage, /flex h-full min-w-0 flex-col border-slate-200/);
+});
