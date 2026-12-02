@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    --background: 220 14% 96%; /* #F4F5F7 Light Gray */
+    --background: 110 16% 94%; /* #EFF2ED Court paper */
     --foreground: 218 72% 15%; /* #0B1F44 Deep Navy */
 
     --card: 0 0% 100%;
@@ -16,10 +16,10 @@
     --primary: 218 72% 15%; /* #0B1F44 Deep Navy */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 14% 90%;
+    --secondary: 110 12% 90%;
     --secondary-foreground: 218 72% 15%;
 
-    --muted: 220 14% 92%;
+    --muted: 110 12% 91%;
     --muted-foreground: 215 16% 47%; /* #64748B Slate */
 
     --accent: 81 100% 50%; /* #A6FF00 Tennis Green */
@@ -28,11 +28,15 @@
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
+    --border: 218 26% 87%;
+    --input: 218 26% 87%;
     --ring: 81 100% 50%; /* Tennis Green focus ring */
 
-    --radius: 0.625rem;
+    --radius: 0.75rem; /* 12px cards */
+
+    /* Jarak aman konten dari chrome bawah. Dipakai FAB dan panel chat. */
+    --bottom-chrome: 68px; /* tab bar 56px + gap 12px */
+    --install-offset: 0px;
   }
 
   .dark {
@@ -45,7 +49,7 @@
     --popover: 218 70% 12%;
     --popover-foreground: 210 20% 98%;
 
-    --primary: 81 100% 50%; /* Tennis Green highlight in dark mode */
+    --primary: 81 100% 50%;
     --primary-foreground: 218 72% 15%;
 
     --secondary: 218 50% 18%;
@@ -70,8 +74,11 @@
   * {
     @apply border-border;
   }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-court text-ink antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 }
@@ -81,6 +88,16 @@
 @layer components {
   .page-shell {
     @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+  }
+
+  /* Label kecil ala papan skor: condensed, uppercase, renggang. */
+  .eyebrow {
+    @apply font-display text-xs font-semibold uppercase tracking-[0.14em] text-slate-500;
+  }
+
+  /* Angka adalah bintangnya: condensed + tabular agar selalu lurus. */
+  .stat-num {
+    @apply font-display font-semibold tabular-nums tracking-tight;
   }
 }
 
@@ -92,6 +109,63 @@
 }
 
 .navy-card {
-  background: linear-gradient(135deg, #0B1F44 0%, #133177 100%);
-  color: #FFFFFF;
+  background: linear-gradient(135deg, #0b1f44 0%, #133177 100%);
+  color: #ffffff;
+}
+
+/* Garis rambut: struktur dibangun dari garis, bukan bayangan. */
+.hairline {
+  border-color: rgba(11, 31, 68, 0.12);
+}
+
+/* Dock FAB mengikuti chrome bawah yang sedang tampil. */
+.fab-chat {
+  bottom: calc(env(safe-area-inset-bottom) + var(--bottom-chrome) + var(--install-offset) + 8px);
+}
+
+.fab-wa {
+  bottom: calc(
+    env(safe-area-inset-bottom) + var(--bottom-chrome) + var(--install-offset) + 8px + 56px + 12px
+  );
+}
+
+.chat-panel-bottom {
+  bottom: calc(
+    env(safe-area-inset-bottom) + var(--bottom-chrome) + var(--install-offset) + 8px + 56px + 12px +
+      44px + 12px
+  );
+}
+
+@media (min-width: 768px) {
+  .fab-chat {
+    bottom: 1.5rem;
+  }
+
+  .fab-wa {
+    bottom: calc(1.5rem + 56px + 12px);
+  }
+
+  .chat-panel-bottom {
+    bottom: calc(1.5rem + 56px + 12px + 56px + 12px);
+  }
+}
+
+/* Saat banner pasang tampil di mobile, FAB naik 56px agar tidak tertutup. */
+@media (max-width: 767px) {
+  .install-banner-open .fab-chat,
+  .install-banner-open .fab-wa,
+  .install-banner-open .chat-panel-bottom {
+    --install-offset: 56px;
+  }
+}
+
+/* Area konten tidak pernah tertutup tab bar mobile. */
+.app-main {
+  padding-bottom: calc(56px + env(safe-area-inset-bottom) + 16px);
+}
+
+@media (min-width: 768px) {
+  .app-main {
+    padding-bottom: 0;
+  }
 }

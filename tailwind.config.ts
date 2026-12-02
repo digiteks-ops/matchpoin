@@ -50,6 +50,18 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // MATCHPOIN Court Scoreboard palette. Existing matchpoin-* tokens stay.
+        court: "#EFF2ED",
+        paper: "#FFFFFF",
+        ink: {
+          DEFAULT: "#0B1F44",
+          2: "#133177",
+        },
+        ball: "#A6FF00",
+        line: "rgba(11, 31, 68, 0.12)",
+        win: "#0E7C4A",
+        warn: "#B45309",
+        danger: "#B42318",
         // MATCHPOIN Brand Palette
         matchpoin: {
           navy: {
@@ -86,7 +98,11 @@ const config: Config = {
       },
       fontFamily: {
         sans: ["var(--font-sans)", "Inter", "system-ui", "sans-serif"],
-        heading: ["var(--font-heading)", "Plus Jakarta Sans", "sans-serif"],
+        heading: ["var(--font-sans)", "Plus Jakarta Sans", "sans-serif"],
+        display: ["var(--font-display)", "Barlow Condensed", "sans-serif"],
+      },
+      fontSize: {
+        eyebrow: ["0.6875rem", { lineHeight: "1rem", letterSpacing: "0.08em" }],
       },
     },
   },

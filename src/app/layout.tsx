@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Plus_Jakarta_Sans, Barlow_Condensed } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { MobileTabBar } from "@/components/layout/mobile-tab-bar";
 import { WhatsappFloat } from "@/components/layout/whatsapp-float";
 import { FloatingChatLoader } from "@/components/chat/floating-chat-loader";
 import { InstallPromptLoader } from "@/components/pwa/install-prompt-loader";
@@ -14,6 +15,14 @@ import { SITE_NAME, SITE_URL } from "@/lib/site-config";
 const fontSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
+  display: "swap",
+});
+
+// Condensed numerals for scoreboard figures (MPR, scores, dates, slots).
+const fontDisplay = Barlow_Condensed({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-display",
   display: "swap",
 });
 
@@ -83,8 +92,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={fontSans.variable}>
-      <body className="font-sans min-h-screen flex flex-col bg-[#F4F5F7] text-slate-900 antialiased selection:bg-matchpoin-tennis selection:text-matchpoin-navy">
+    <html lang="id" className={`${fontSans.variable} ${fontDisplay.variable}`}>
+      <body className="font-sans min-h-screen flex flex-col bg-court text-ink antialiased selection:bg-ball selection:text-ink">
         {/*
           Ditulis inline dan sedini mungkin: `beforeinstallprompt` hanya dipicu
           sekali oleh browser dan bisa datang sebelum komponen tombol selesai
@@ -99,11 +108,12 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: INSTALL_BOOTSTRAP_SCRIPT }}
         />
         <Navbar />
-        <main className="flex-1 flex flex-col">{children}</main>
+        <main className="app-main flex-1 flex flex-col">{children}</main>
         <Footer />
         <WhatsappFloat />
         <FloatingChatLoader />
         <InstallPromptLoader />
+        <MobileTabBar />
       </body>
     </html>
   );

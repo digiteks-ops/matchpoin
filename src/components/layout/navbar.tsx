@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
@@ -9,15 +9,12 @@ import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { recordLastSeen } from "@/lib/services/last-seen";
 import {
-  Menu,
-  X,
-  User as UserIcon,
-  LogOut,
-  LayoutDashboard,
-  Settings,
   ChevronDown,
+  LayoutDashboard,
+  LogOut,
+  Settings,
   Trophy,
-  Bell,
+  User as UserIcon,
   Users,
 } from "lucide-react";
 
@@ -31,17 +28,28 @@ const NotificationBell = dynamic(
   () => import("@/components/notifications/notification-bell").then((mod) => mod.NotificationBell),
   {
     ssr: false,
-    loading: () => <div className="h-9 w-9 animate-pulse rounded-md bg-slate-100" />,
+    loading: () => <div className="h-9 w-9 animate-pulse rounded-full bg-slate-100" />,
   }
 );
 
+const NAV_LINKS = [
+  { href: "/matches", label: "Pertandingan", icon: LayoutDashboard },
+  { href: "/tournament", label: "Turnamen", icon: Trophy },
+  { href: "/communities", label: "Liga Komunitas", icon: Users },
+  { href: "/leaderboard", label: "Leaderboard", icon: LayoutDashboard },
+];
+
+function isActivePath(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 export function Navbar() {
   const pathname = usePathname();
-  const [isOpen, setIsOpen] = useState(false);
   const [user, setUser] = useState<{ id: string } | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [userDropdown, setUserDropdown] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -91,8 +99,20 @@ export function Navbar() {
       };
     } catch {
       setLoading(false);
+      return undefined;
     }
   }, []);
+
+  useEffect(() => {
+    if (!userDropdown) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setUserDropdown(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [userDropdown]);
 
   const handleLogout = async () => {
     try {
@@ -105,7 +125,6 @@ export function Navbar() {
       setUser(null);
       setIsAdmin(false);
       setUserDropdown(false);
-      setIsOpen(false);
       // Full navigation so the App Router hits the logout Route Handler; a
       // client-side router.push to a route handler can render a 404.
       window.location.assign("/auth/logout");
@@ -116,206 +135,122 @@ export function Navbar() {
   const profileHref = "/profile";
   const loginHref = "/login";
   const registerHref = "/register";
-  const navLinks = [
-    { href: "/matches", label: "Pertandingan", icon: LayoutDashboard },
-    { href: "/tournament", label: "Turnamen", icon: Trophy },
-    { href: "/communities", label: "Liga Komunitas", icon: Users },
-    { href: "/leaderboard", label: "Leaderboard", icon: LayoutDashboard },
-  ];
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-white/80">
-      <div className="page-shell flex h-16 items-center justify-between">
-        {/* Brand Logo */}
-        <div className="flex items-center gap-8">
-          <Logo />
+    <header className="sticky top-0 z-50 w-full border-b border-line bg-paper/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-paper/90">
+      <div className="page-shell flex h-14 items-center justify-between gap-3 md:h-16">
+        <div className="flex min-w-0 items-center gap-8">
+          <Logo className="shrink-0" />
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden md:flex items-center gap-6">
-            {navLinks.map((link) => {
-              const isActive = pathname === link.href;
+          <nav className="hidden items-center gap-6 md:flex" aria-label="Navigasi utama">
+            {NAV_LINKS.map((link) => {
+              const active = isActivePath(pathname, link.href);
               return (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`text-sm font-semibold transition-colors hover:text-matchpoin-navy ${
-                    isActive
-                      ? "text-matchpoin-navy font-bold border-b-2 border-matchpoin-tennis pb-1"
-                      : "text-slate-600"
+                  aria-current={active ? "page" : undefined}
+                  className={`relative py-1.5 text-sm font-semibold transition-colors hover:text-ink ${
+                    active ? "font-bold text-ink" : "text-slate-600"
                   }`}
                 >
                   {link.label}
+                  {active && (
+                    <span className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-ball" />
+                  )}
                 </Link>
               );
             })}
           </nav>
         </div>
 
-        {/* Right CTA / Auth Controls */}
-        <div className="hidden md:flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {loading ? (
-            <div className="h-9 w-24 animate-pulse rounded-md bg-slate-200" />
+            <div className="h-9 w-24 animate-pulse rounded-full bg-slate-100" />
           ) : user ? (
-            <div className="flex items-center gap-2">
-              {isAdmin ? (
-                <Link href="/admin">
-                  <Button
-                    variant={pathname.startsWith("/admin") ? "secondary" : "ghost"}
-                    size="sm"
-                    className="gap-2 text-slate-700"
-                  >
-                    <Settings className="w-4 h-4 text-slate-600" />
-                    Admin
-                  </Button>
-                </Link>
-              ) : (
-                <>
-                  <Link href={dashboardHref}>
-                    <Button
-                      variant={pathname === dashboardHref ? "secondary" : "ghost"}
-                      size="sm"
-                      className="gap-2 text-slate-700"
-                    >
-                      <LayoutDashboard className="w-4 h-4 text-slate-600" />
-                      Dashboard
-                    </Button>
-                  </Link>
-
-                  <Link href={profileHref}>
-                    <Button
-                      variant={pathname.startsWith(profileHref) ? "secondary" : "ghost"}
-                      size="sm"
-                      className="gap-2 text-slate-700"
-                    >
-                      <UserIcon className="w-4 h-4 text-slate-600" />
-                      Profil
-                    </Button>
-                  </Link>
-                </>
-              )}
-
+            <>
               <NotificationBell />
 
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleLogout}
-                className="gap-1.5 text-slate-600 hover:text-red-600 hover:bg-red-50 ml-1"
-              >
-                <LogOut className="w-4 h-4" />
-                Keluar
-              </Button>
-            </div>
+              <div ref={menuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setUserDropdown((open) => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={userDropdown}
+                  aria-label="Menu akun"
+                  className="flex h-9 items-center gap-1.5 rounded-full pl-0.5 pr-1 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ball focus-visible:ring-offset-2"
+                >
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-white">
+                    <UserIcon className="h-4 w-4" />
+                  </span>
+                  <ChevronDown className="hidden h-3.5 w-3.5 text-slate-500 md:block" />
+                </button>
+
+                {userDropdown && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-xl border border-line bg-paper py-1 shadow-lg shadow-ink/10"
+                  >
+                    {isAdmin ? (
+                      <Link
+                        role="menuitem"
+                        href="/admin"
+                        onClick={() => setUserDropdown(false)}
+                        className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-court"
+                      >
+                        <Settings className="h-4 w-4" />
+                        Dasbor Admin
+                      </Link>
+                    ) : (
+                      <Link
+                        role="menuitem"
+                        href={dashboardHref}
+                        onClick={() => setUserDropdown(false)}
+                        className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-court"
+                      >
+                        <LayoutDashboard className="h-4 w-4" />
+                        Dasbor
+                      </Link>
+                    )}
+                    <Link
+                      role="menuitem"
+                      href={profileHref}
+                      onClick={() => setUserDropdown(false)}
+                      className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-court"
+                    >
+                      <UserIcon className="h-4 w-4" />
+                      Profil
+                    </Link>
+                    <button
+                      role="menuitem"
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-danger hover:bg-red-50"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Keluar
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
           ) : (
-            <div className="flex items-center gap-2">
-              <Link href={loginHref}>
-                <Button variant="ghost" size="sm" className="font-semibold text-slate-700">
-                  Masuk
-                </Button>
+            <div className="flex items-center gap-1 sm:gap-2">
+              <Link
+                href={loginHref}
+                className="rounded-md px-2.5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-court"
+              >
+                Masuk
               </Link>
               <Link href={registerHref}>
-                <Button variant="tennis" size="sm">
+                <Button variant="tennis" size="sm" className="px-3">
                   Daftar Gratis
                 </Button>
               </Link>
             </div>
           )}
         </div>
-
-        {/* Mobile Hamburger Button */}
-        <div className="flex md:hidden items-center">
-          <button
-            onClick={() => setIsOpen(!isOpen)}
-            className="p-2 text-slate-600 hover:text-slate-900 focus:outline-none"
-            aria-label="Buka Menu Navigasi"
-          >
-            {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-          </button>
-        </div>
       </div>
-
-      {/* Mobile Drawer */}
-      {isOpen && (
-        <div className="md:hidden border-b border-slate-200 bg-white px-4 py-4 space-y-3 animate-in slide-in-from-top-2 duration-150">
-          <nav className="flex flex-col space-y-2">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setIsOpen(false)}
-                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold ${
-                  pathname === link.href
-                    ? "bg-slate-100 text-matchpoin-navy font-bold"
-                    : "text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {link.icon && <link.icon className="w-4 h-4 text-slate-500" />}
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="pt-3 border-t border-slate-100 flex flex-col gap-2">
-            {user ? (
-              <>
-                {isAdmin ? (
-                  <Link href="/admin" onClick={() => setIsOpen(false)}>
-                    <Button variant="outline" className="w-full justify-start gap-2 text-sm">
-                      <Settings className="w-4 h-4" />
-                      Dasbor Admin
-                    </Button>
-                  </Link>
-                ) : (
-                  <>
-                    <Link href={dashboardHref} onClick={() => setIsOpen(false)}>
-                      <Button variant="outline" className="w-full justify-start gap-2 text-sm">
-                        <LayoutDashboard className="w-4 h-4" />
-                        Dashboard Pemain
-                      </Button>
-                    </Link>
-                    <Link href={profileHref} onClick={() => setIsOpen(false)}>
-                      <Button variant="outline" className="w-full justify-start gap-2 text-sm">
-                        <UserIcon className="w-4 h-4" />
-                        Profil Pemain Saya
-                      </Button>
-                    </Link>
-                  </>
-                )}
-                <Link href="/notifications" onClick={() => setIsOpen(false)}>
-                  <Button variant="outline" className="w-full justify-start gap-2 text-sm">
-                    <Bell className="w-4 h-4" />
-                    Notifikasi
-                  </Button>
-                </Link>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setIsOpen(false);
-                    handleLogout();
-                  }}
-                  className="w-full justify-start gap-2 text-red-600 hover:bg-red-50 hover:text-red-700 text-sm"
-                >
-                  <LogOut className="w-4 h-4" />
-                  Keluar Akun
-                </Button>
-              </>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <Link href={loginHref} onClick={() => setIsOpen(false)}>
-                  <Button variant="outline" className="w-full text-sm">
-                    Masuk
-                  </Button>
-                </Link>
-                <Link href={registerHref} onClick={() => setIsOpen(false)}>
-                  <Button variant="tennis" className="w-full text-sm font-bold">
-                    Daftar Gratis
-                  </Button>
-                </Link>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </header>
   );
 }

@@ -513,7 +513,7 @@ export function FloatingChatWidget() {
         <section
           role="dialog"
           aria-label="Chat"
-          className="fixed inset-x-3 bottom-[9.5rem] z-40 flex h-[min(32rem,calc(100vh-14rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10 sm:inset-x-auto sm:bottom-[10.5rem] sm:right-6 sm:h-[min(34rem,calc(100vh-16rem))] sm:w-[24rem]"
+          className="chat-panel-bottom fixed inset-x-3 z-40 flex h-[min(30rem,calc(100dvh-16rem))] flex-col overflow-hidden rounded-xl border border-line bg-paper shadow-2xl shadow-ink/15 sm:inset-x-auto sm:right-6 sm:h-[min(34rem,calc(100dvh-13rem))] sm:w-[24rem]"
         >
           <header className="flex items-center gap-2 border-b border-slate-100 px-3 py-2.5">
             {view !== "list" && (
@@ -883,7 +883,7 @@ export function FloatingChatWidget() {
         onClick={() => setIsOpen((open) => !open)}
         aria-label={isOpen ? "Tutup chat" : "Buka chat"}
         aria-expanded={isOpen}
-        className="fixed bottom-[5.5rem] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-matchpoin-navy text-white shadow-lg shadow-matchpoin-navy/30 transition-all hover:bg-matchpoin-navy-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis focus-visible:ring-offset-2 sm:bottom-[6.5rem] sm:right-6"
+        className="fab-chat fixed right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-white shadow-lg shadow-ink/30 transition-colors hover:bg-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ball focus-visible:ring-offset-2 md:right-6"
       >
         {isOpen ? <X className="h-6 w-6" /> : <MessageSquare className="h-6 w-6" />}
         {!isOpen && totalUnread > 0 && (

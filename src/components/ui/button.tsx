@@ -4,29 +4,23 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 select-none",
+  "inline-flex items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ball focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 select-none",
   {
     variants: {
       variant: {
-        default:
-          "bg-matchpoin-navy text-white hover:bg-matchpoin-navy/90 shadow-sm",
-        tennis:
-          "bg-matchpoin-tennis text-matchpoin-navy hover:bg-matchpoin-tennis-hover shadow-sm font-bold",
+        default: "bg-ink text-white hover:bg-ink-2",
+        tennis: "bg-ball text-ink hover:bg-matchpoin-tennis-hover font-bold",
         outline:
-          "border border-slate-300 bg-white hover:bg-slate-50 hover:text-slate-900 text-slate-700",
-        secondary:
-          "bg-slate-100 text-slate-900 hover:bg-slate-200",
-        ghost:
-          "hover:bg-slate-100 hover:text-slate-900 text-slate-700",
-        link:
-          "text-matchpoin-navy underline-offset-4 hover:underline",
-        destructive:
-          "bg-red-600 text-white hover:bg-red-700",
+          "border border-line bg-paper text-ink hover:bg-court",
+        secondary: "bg-court text-ink hover:bg-slate-200/70",
+        ghost: "text-slate-600 hover:bg-court hover:text-ink",
+        link: "text-ink underline-offset-4 hover:underline",
+        destructive: "bg-danger text-white hover:bg-red-700",
       },
       size: {
         default: "h-10 px-4 py-2",
         sm: "h-8 rounded-md px-3 text-xs",
-        lg: "h-12 rounded-lg px-6 text-base font-medium",
+        lg: "h-12 rounded-lg px-6 text-base font-semibold",
         icon: "h-10 w-10",
       },
     },

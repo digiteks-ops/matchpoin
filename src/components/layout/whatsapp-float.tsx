@@ -15,6 +15,8 @@ const DEFAULT_MESSAGE = "Halo Admin MATCHPOIN, saya ingin bertanya.";
  * Memakai tautan `wa.me` biasa, bukan Widget API: tidak butuh script pihak
  * ketiga, tetap jalan walau WhatsApp Web belum login, dan aman untuk perangkat
  * yang tidak memasang aplikasi WhatsApp.
+ *
+ * Secondary control: sits above the primary navy chat FAB on every breakpoint.
  */
 export function WhatsappFloat() {
   const href = adminWhatsappUrl(DEFAULT_MESSAGE);
@@ -25,13 +27,10 @@ export function WhatsappFloat() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat Admin lewat WhatsApp"
-      className="group fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-40 flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-white shadow-lg shadow-emerald-600/30 transition-all hover:bg-emerald-700 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))] sm:right-6"
       title={`Chat Admin WhatsApp (+${ADMIN_WHATSAPP_NUMBER})`}
+      className="fab-wa fixed right-4 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#0E7C4A] text-white ring-1 ring-white/40 transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 md:right-6 md:h-14 md:w-14"
     >
-      <MessageCircle className="h-5 w-5 shrink-0" />
-      <span className="max-w-0 overflow-hidden whitespace-nowrap text-sm font-bold transition-all duration-300 group-hover:max-w-[8rem] group-focus-visible:max-w-[8rem] sm:max-w-none">
-        Chat Admin
-      </span>
+      <MessageCircle className="h-5 w-5 md:h-6 md:w-6" />
     </a>
   );
 }

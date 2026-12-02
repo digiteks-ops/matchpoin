@@ -3,21 +3,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  "inline-flex items-center rounded-full border px-2.5 py-0.5 font-display text-xs font-semibold tracking-[0.04em] transition-colors focus:outline-none focus:ring-2 focus:ring-ball focus:ring-offset-2",
   {
     variants: {
       variant: {
-        default:
-          "border-transparent bg-matchpoin-navy text-white hover:bg-matchpoin-navy/80",
-        tennis:
-          "border-transparent bg-matchpoin-tennis text-matchpoin-navy font-bold",
-        secondary:
-          "border-transparent bg-slate-100 text-slate-800 hover:bg-slate-200",
-        outline: "text-slate-800 border-slate-300",
-        success:
-          "border-transparent bg-emerald-100 text-emerald-800 border border-emerald-200",
-        destructive:
-          "border-transparent bg-rose-100 text-rose-800 border border-rose-200",
+        default: "border-transparent bg-ink text-white",
+        tennis: "border-transparent bg-ball text-ink font-bold",
+        secondary: "border-line bg-court text-ink",
+        outline: "border-line text-ink",
+        success: "border-transparent bg-emerald-50 text-win",
+        destructive: "border-transparent bg-rose-50 text-danger",
       },
     },
     defaultVariants: {

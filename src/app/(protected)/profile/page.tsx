@@ -28,6 +28,7 @@ import {
   AlertCircle,
   Sparkles,
   Users,
+  Smartphone,
 } from "lucide-react";
 import type { DbUser, PlayerProfile, PlayerRating, City } from "@/types/database.types";
 import {
@@ -200,10 +201,10 @@ export default function ProfilePage() {
   const genderLabel = user?.gender === "male" ? "Laki-laki" : user?.gender === "female" ? "Perempuan" : "Belum diatur";
 
   return (
-    <div className="flex-1 bg-slate-50 py-8">
+    <div className="flex-1 bg-court py-8">
       <div className="page-shell space-y-6">
         {/* Profile Card Header */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+        <div className="bg-paper rounded-xl border border-line p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div className="flex min-w-0 items-center gap-4">
             <div className="relative shrink-0">
               {avatarSrc ? (
@@ -256,7 +257,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Profile Completion Bar */}
-        <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-sm space-y-2">
+        <div className="bg-paper rounded-xl border border-line p-4 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-800 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-amber-500" />
@@ -493,6 +494,28 @@ export default function ProfilePage() {
                     )}
                   </div>
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-line">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-bold text-ink">Pasang Aplikasi</CardTitle>
+                <CardDescription className="text-xs">
+                  Buka MATCHPOIN langsung dari layar utama, tanpa lewat browser.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full gap-2"
+                  onClick={() => {
+                    window.dispatchEvent(new CustomEvent("matchpoin:install"));
+                  }}
+                >
+                  <Smartphone className="h-4 w-4" />
+                  Pasang Aplikasi
+                </Button>
               </CardContent>
             </Card>
 

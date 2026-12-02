@@ -32,14 +32,14 @@ export default async function CommunitiesPage() {
   }
 
   return (
-    <div className="flex-1 bg-slate-50 py-8 md:py-12">
+    <div className="flex-1 bg-court py-8 md:py-12">
       <div className="page-shell space-y-6">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold uppercase tracking-wider text-matchpoin-navy">
-            <Users className="h-3.5 w-3.5 text-matchpoin-tennis" />
+          <div className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-3 py-1 font-display text-xs font-semibold uppercase tracking-[0.14em] text-ink">
+            <Users className="h-3.5 w-3.5 text-win" />
             Komunitas
           </div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
             Komunitas Tennis
           </h1>
           <p className="max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm">
@@ -74,7 +74,7 @@ export default async function CommunitiesPage() {
             {communities.map((community) => (
               <Card
                 key={community.id}
-                className="flex h-full min-w-0 flex-col border-slate-200 transition-shadow hover:shadow-md"
+                className="flex h-full min-w-0 flex-col"
               >
                 <CardHeader className="flex-row items-start gap-3 space-y-0">
                   <CommunityLogo

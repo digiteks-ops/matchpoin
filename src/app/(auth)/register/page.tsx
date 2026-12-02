@@ -181,7 +181,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 bg-slate-50">
+    <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 bg-court">
       <div className="w-full max-w-md mb-4">
         <Link
           href="/"
@@ -192,12 +192,12 @@ export default function RegisterPage() {
         </Link>
       </div>
 
-      <Card className="w-full max-w-md shadow-md border-slate-200">
+      <Card className="w-full max-w-md border-line">
         <CardHeader className="space-y-1 text-center">
           <div className="flex justify-center mb-2">
             <Logo showText={false} />
           </div>
-          <CardTitle className="text-2xl font-bold font-heading text-matchpoin-navy">
+          <CardTitle className="text-2xl font-bold font-heading text-ink">
             Daftar Akun MATCHPOIN
           </CardTitle>
           <CardDescription>
@@ -295,7 +295,7 @@ export default function RegisterPage() {
                   <label
                     className={`cursor-pointer rounded-xl border p-3 transition-colors ${
                       accountRole === "player"
-                        ? "border-matchpoin-navy bg-slate-50 ring-1 ring-matchpoin-navy"
+                        ? "border-matchpoin-navy bg-court ring-1 ring-matchpoin-navy"
                         : "border-slate-200 hover:border-slate-300"
                     }`}
                   >
@@ -316,7 +316,7 @@ export default function RegisterPage() {
                   <label
                     className={`cursor-pointer rounded-xl border p-3 transition-colors ${
                       accountRole === "host"
-                        ? "border-matchpoin-navy bg-slate-50 ring-1 ring-matchpoin-navy"
+                        ? "border-matchpoin-navy bg-court ring-1 ring-matchpoin-navy"
                         : "border-slate-200 hover:border-slate-300"
                     }`}
                   >
@@ -387,7 +387,7 @@ export default function RegisterPage() {
                       key={option.key}
                       className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
                         level === option.key
-                          ? "border-matchpoin-navy bg-slate-50 ring-1 ring-matchpoin-navy"
+                          ? "border-matchpoin-navy bg-court ring-1 ring-matchpoin-navy"
                           : "border-slate-200 hover:border-slate-300"
                       }`}
                     >

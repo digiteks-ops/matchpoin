@@ -71,6 +71,9 @@ export function InstallPrompt() {
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Opened from the permanent "Pasang Aplikasi" entry on /profile, even after
+  // the banner was dismissed for 14 days.
+  const [forceShow, setForceShow] = useState(false);
 
   useEffect(() => {
     const sync = (event: BeforeInstallPromptEvent | null) => {
@@ -90,6 +93,7 @@ export function InstallPrompt() {
       setPromptEvent(null);
       setShowGuide(false);
       setState(HIDDEN);
+      setForceShow(false);
     };
 
     window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
@@ -113,6 +117,7 @@ export function InstallPrompt() {
     writeDismissedAt(Date.now());
     setShowGuide(false);
     setState(HIDDEN);
+    setForceShow(false);
   }, []);
 
   const handleInstall = useCallback(async () => {
@@ -130,29 +135,85 @@ export function InstallPrompt() {
       setPromptEvent(null);
       if (choice?.outcome !== "accepted") writeDismissedAt(Date.now());
       setState(HIDDEN);
+      setForceShow(false);
     } finally {
       setBusy(false);
     }
   }, [promptEvent]);
 
-  if (!state.show) return null;
+  // Permanent entry on /profile asks the prompt to open on demand.
+  useEffect(() => {
+    const openFromProfile = () => {
+      setForceShow(true);
+      if (promptEvent) {
+        void handleInstall();
+      } else {
+        setShowGuide(true);
+      }
+    };
+    window.addEventListener("matchpoin:install", openFromProfile);
+    return () => window.removeEventListener("matchpoin:install", openFromProfile);
+  }, [promptEvent, handleInstall]);
+
+  // Compensate the FAB stack while the mobile install banner is visible.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("install-banner-open", state.show || forceShow);
+    return () => root.classList.remove("install-banner-open");
+  }, [state.show, forceShow]);
+
+  if (!state.show && !forceShow) return null;
 
   const isIosGuide = state.mode === "ios";
 
   return (
     <>
+      {/* Mobile: full-width banner pinned directly above the bottom tab bar. */}
       <div
-        className="fixed left-4 z-40 flex items-center rounded-full bg-matchpoin-tennis pr-1.5 shadow-lg shadow-matchpoin-navy/25 ring-1 ring-matchpoin-navy/10 sm:left-6"
-        style={{ bottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
+        className="fixed inset-x-0 z-40 flex h-14 items-center gap-2.5 border-t border-line bg-paper px-4 shadow-[0_-8px_24px_rgba(11,31,68,0.08)] md:hidden"
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + 56px)" }}
       >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink text-ball">
+          {busy ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Smartphone className="h-4 w-4" />
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold leading-tight text-ink">Pasang MATCHPOIN</p>
+          <p className="truncate text-[11px] leading-tight text-slate-500">
+            Buka lebih cepat dari layar utama
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleInstall}
+          disabled={busy}
+          className="h-9 shrink-0 rounded-lg bg-ball px-3.5 text-sm font-bold text-ink transition-colors hover:bg-matchpoin-tennis-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 disabled:opacity-70"
+        >
+          Pasang
+        </button>
+        <button
+          type="button"
+          onClick={dismiss}
+          aria-label="Tutup tawaran pasang aplikasi"
+          className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-court hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ball"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Desktop: small bottom-left pill, at most once per session. */}
+      <div className="fixed bottom-6 left-6 z-40 hidden items-center rounded-full bg-ball pr-1.5 shadow-lg shadow-ink/20 ring-1 ring-ink/10 md:flex">
         <button
           type="button"
           onClick={handleInstall}
           disabled={busy}
           title="Pasang aplikasi MATCHPOIN"
-          className="group flex items-center gap-2.5 rounded-l-full py-2 pl-2 pr-2.5 text-left text-matchpoin-navy transition-all hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-navy focus-visible:ring-offset-2 focus-visible:ring-offset-matchpoin-tennis disabled:opacity-70"
+          className="group flex items-center gap-2.5 rounded-l-full py-2 pl-2 pr-2.5 text-left text-ink transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-ball disabled:opacity-70"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-matchpoin-navy text-matchpoin-tennis shadow-inner">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-ball">
             {busy ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
@@ -160,22 +221,19 @@ export function InstallPrompt() {
             )}
           </span>
           <span className="flex flex-col leading-tight">
-            <span className="hidden text-[9px] font-bold uppercase tracking-[0.12em] text-matchpoin-navy/60 sm:block">
+            <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-ink/60">
               Tambah ke Layar Utama
             </span>
-            <span className="text-xs font-extrabold sm:text-sm">
-              <span className="sm:hidden">Pasang</span>
-              <span className="hidden sm:inline">Pasang Aplikasi</span>
-            </span>
+            <span className="text-sm font-extrabold">Pasang Aplikasi</span>
           </span>
         </button>
-        <span className="h-6 w-px shrink-0 bg-matchpoin-navy/15" aria-hidden="true" />
+        <span className="h-6 w-px shrink-0 bg-ink/15" aria-hidden="true" />
         <button
           type="button"
           onClick={dismiss}
           aria-label="Tutup tawaran pasang aplikasi"
           title="Tutup"
-          className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-matchpoin-navy/60 transition-colors hover:bg-matchpoin-navy/10 hover:text-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-navy"
+          className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink/60 transition-colors hover:bg-ink/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
         >
           <X className="h-3.5 w-3.5" />
         </button>

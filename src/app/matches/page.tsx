@@ -99,15 +99,15 @@ export default async function MatchesPage({
   }
 
   return (
-    <div className="flex-1 bg-slate-50 py-8 md:py-12">
+    <div className="flex-1 bg-court py-8 md:py-12">
       <div className="page-shell space-y-8">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-matchpoin-navy bg-white border border-slate-200 px-3 py-1 rounded-full">
+            <div className="inline-flex items-center gap-2 font-display text-xs font-semibold uppercase tracking-[0.14em] text-ink bg-paper border border-line px-3 py-1 rounded-full">
               <Calendar className="w-3.5 h-3.5 text-matchpoin-tennis" />
               <span>Daftar Pertandingan</span>
             </div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Pertandingan</h1>
+            <h1 className="font-heading text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Pertandingan</h1>
             <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm">
               Temukan lawan atau buka slot untuk pemain lain. Pemain biasa juga dapat membuat
               open match atau menantang pemain lain.
@@ -142,7 +142,7 @@ export default async function MatchesPage({
 
         {/* Filter dilipat di mobile supaya kartu pertandingan pertama langsung
             terlihat, dan selalu terbuka di layar lebar. */}
-        <details className="group rounded-2xl border border-slate-200 bg-white sm:hidden" open={hasFilter}>
+        <details className="group rounded-xl border border-line bg-paper sm:hidden" open={hasFilter}>
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-slate-700 [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-2">
               <Filter className="h-3.5 w-3.5 text-matchpoin-tennis" />
@@ -150,7 +150,7 @@ export default async function MatchesPage({
             </span>
             <span className="flex items-center gap-1.5">
               {hasFilter && (
-                <span className="rounded-full bg-matchpoin-tennis/20 px-2 py-0.5 text-[10px] font-bold text-matchpoin-navy">
+                <span className="rounded-full bg-ball/20 px-2 py-0.5 text-[10px] font-bold text-ink">
                   Aktif
                 </span>
               )}
@@ -172,7 +172,7 @@ export default async function MatchesPage({
             filterMin={filterMin}
             filterMax={filterMax}
             hasFilter={hasFilter}
-            className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-4 sm:items-end"
+            className="grid gap-3 rounded-xl border border-line bg-paper p-4 sm:grid-cols-4 sm:items-end"
           />
         </div>
 
@@ -212,7 +212,7 @@ export default async function MatchesPage({
                 <Link
                   key={match.id}
                   href={`/matches/${match.id}`}
-                  className="group flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+                  className="group flex h-full min-w-0 flex-col rounded-xl border border-line bg-paper p-5 transition-colors hover:border-ink/30"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -316,7 +316,7 @@ export default async function MatchesPage({
                 <Link
                   key={entry.id}
                   href={`/matches/${entry.id}`}
-                  className="group flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+                  className="group flex h-full min-w-0 flex-col rounded-xl border border-line bg-paper p-4 transition-colors hover:border-ink/30"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">

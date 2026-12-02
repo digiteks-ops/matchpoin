@@ -98,12 +98,12 @@ function LoginForm() {
   };
 
   return (
-    <Card className="w-full max-w-md shadow-md border-slate-200">
+    <Card className="w-full max-w-md border-line">
       <CardHeader className="space-y-1 text-center">
         <div className="flex justify-center mb-2">
           <Logo showText={false} />
         </div>
-        <CardTitle className="text-2xl font-bold font-heading text-matchpoin-navy">
+        <CardTitle className="text-2xl font-bold font-heading text-ink">
           Masuk ke MATCHPOIN
         </CardTitle>
         <CardDescription>
@@ -195,7 +195,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 bg-slate-50">
+    <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 bg-court">
       <div className="w-full max-w-md mb-4">
         <Link
           href="/"

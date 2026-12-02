@@ -312,16 +312,16 @@ export default function LeaderboardClient() {
   );
 
   return (
-    <div className="flex-1 bg-slate-50 py-8 md:py-12">
+    <div className="flex-1 bg-court py-8 md:py-12">
       <div className="page-shell space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-matchpoin-navy bg-white border border-slate-200 px-3 py-1 rounded-full">
+            <div className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-3 py-1 font-display text-xs font-semibold uppercase tracking-[0.14em] text-ink">
               <Trophy className="w-3.5 h-3.5 text-matchpoin-tennis" />
               <span>Peringkat Pemain</span>
             </div>
             <div className="flex items-baseline gap-2">
-              <h1 className="text-3xl font-extrabold font-heading text-slate-900 tracking-tight">Leaderboard MATCHPOIN</h1>
+              <h1 className="font-heading text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Leaderboard MATCHPOIN</h1>
               <Badge variant="outline" className="text-xs font-bold uppercase text-matchpoin-tennis border-matchpoin-tennis/20 bg-matchpoin-tennis/5">
                 Season 1 Turnamen
               </Badge>
@@ -348,7 +348,7 @@ export default function LeaderboardClient() {
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-sm space-y-3">
+        <div className="bg-paper p-4 rounded-xl border border-line space-y-3">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-matchpoin-tennis/15 text-matchpoin-navy">
               <Users className="h-3.5 w-3.5" />
