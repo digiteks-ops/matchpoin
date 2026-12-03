@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 
@@ -147,21 +147,34 @@ export async function acceptedEntryCount(tournamentId: string): Promise<number> 
   return new Set(body.map((row: { entry_id: string | null }) => row.entry_id)).size;
 }
 
-export async function createOpenMatchViaUi(page: Page, title: string) {
-  await page.goto("/matches/new");
-  await page.getByRole("button", { name: /open match/i }).click();
+/**
+ * Click "Lanjut" and wait for the next wizard step to render. If the wizard
+ * rejects the current step, the expected marker never appears and the caller
+ * fails with the step's validation message still on screen.
+ */
+async function wizardNext(page: Page, nextStepMarker: Locator) {
+  const next = page.getByRole("button", { name: /^Lanjut$/ });
+  await expect(next).toBeEnabled({ timeout: 20_000 });
+  await next.click();
+  await expect(nextStepMarker).toBeVisible({ timeout: 20_000 });
+}
+
+/**
+ * Fill step 3 (Jadwal & Lokasi). The wizard requires a future start time, so
+ * the date is always tomorrow. Province/city options load asynchronously after
+ * the province changes.
+ */
+async function fillMatchSchedule(page: Page, title: string) {
   await page.locator("#title").fill(title);
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   await page.locator("#matchDate").fill(tomorrow);
   await page.locator("#startTime").fill("18:00");
   await page.locator("#courtName").fill("E2E Court");
-  // Province and city are required before the submit button is enabled.
+
   const provinceSelect = page.locator("#province");
   await provinceSelect.selectOption({ label: "Sulawesi Selatan" }).catch(async () => {
     await provinceSelect.selectOption({ index: 1 });
   });
-  // Cities load asynchronously after the province changes; wait for the option
-  // to be attached before selecting from the list.
   const citySelect = page.locator("#cityName");
   await page
     .waitForFunction(() => document.querySelectorAll("#cityName option").length > 1, undefined, {
@@ -171,18 +184,64 @@ export async function createOpenMatchViaUi(page: Page, title: string) {
   await citySelect.selectOption({ label: "Makassar" }).catch(async () => {
     await citySelect.selectOption({ index: 1 });
   });
-  // Open matches default to the MPR starting range (3000-9999) in the WIP v3
-  // rules. Widen it so any test account can join.
-  await page.locator("#minRating").fill("1000").catch(() => undefined);
-  await page.locator("#maxRating").fill("4999").catch(() => undefined);
-  const submit = page.getByRole("button", { name: /^buat pertandingan/i });
-  if (!(await submit.isEnabled())) {
-    // City options can still be repopulating after the province change.
-    await page.waitForTimeout(800);
-    await citySelect.selectOption({ index: 1 }).catch(() => undefined);
-  }
+}
+
+/** Step 4: widen the MPR range so any test account can join the open match. */
+async function fillRatingRange(page: Page) {
+  await page.locator("#minRating").fill("1000");
+  await page.locator("#maxRating").fill("4999");
+}
+
+/** Select a player in a PlayerPicker combobox by typing the display name. */
+async function pickPlayer(page: Page, id: string, displayName: string) {
+  const picker = page.locator(`#${id}`);
+  await expect(picker).toBeEnabled({ timeout: 30_000 });
+  await picker.fill(displayName);
+  const option = page.getByRole("option", { name: displayName }).first();
+  await expect(option).toBeVisible({ timeout: 30_000 });
+  await option.click();
+}
+
+async function submitWizard(page: Page) {
+  const submit = page.getByRole("button", { name: /^Buat Pertandingan$/ });
   await expect(submit).toBeEnabled({ timeout: 20_000 });
   await submit.click();
   // Wait for the redirect to the new match so callers can read its id.
-  await page.waitForURL(/\/matches\/[0-9a-f-]{36}/, { timeout: 25_000 });
+  await page.waitForURL(/\/matches\/[0-9a-f-]{36}/, { timeout: 30_000 });
+  const matchId = page.url().match(/\/matches\/([0-9a-f-]{36})/)?.[1];
+  if (!matchId) throw new Error("Pertandingan tidak menghasilkan URL pertandingan.");
+  return matchId;
+}
+
+/** Create an open match through the 5-step wizard and return its id. */
+export async function createOpenMatchViaUi(page: Page, title: string) {
+  await page.goto("/matches/new");
+  await wizardNext(page, page.getByRole("button", { name: /^Open Match/ })); // Step 1 -> 2
+  await page.getByRole("button", { name: /^Open Match/ }).click();
+  await wizardNext(page, page.locator("#title")); // Step 2: mode + slots
+  await fillMatchSchedule(page, title); // Step 3: schedule + location
+  await wizardNext(page, page.locator("#minRating")); // Step 3 -> 4
+  await fillRatingRange(page);
+  await wizardNext(
+    page,
+    page.getByRole("button", { name: /^Buat Pertandingan$/ }) // Step 4 -> 5
+  );
+  return submitWizard(page);
+}
+
+/** Create a challenge (Tantang) through the wizard and return its id. */
+export async function createChallengeViaUi(page: Page, title: string, opponentName: string) {
+  await page.goto("/matches/new");
+  await wizardNext(page, page.getByRole("button", { name: /^Tantang/ })); // Step 1 -> 2
+  await page.getByRole("button", { name: /^Tantang/ }).click();
+  await pickPlayer(page, "singlesOpponent", opponentName);
+  await wizardNext(page, page.locator("#title")); // Step 2 -> 3
+  await fillMatchSchedule(page, title);
+  await wizardNext(page, page.locator("#minRating")); // Step 3 -> 4
+  await fillRatingRange(page);
+  await wizardNext(
+    page,
+    page.getByRole("button", { name: /^Buat Pertandingan$/ }) // Step 4 -> 5
+  );
+  return submitWizard(page);
 }

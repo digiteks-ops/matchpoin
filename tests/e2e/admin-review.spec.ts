@@ -9,6 +9,8 @@ import {
   serviceRest,
   userIdByEmail,
   cronAuthHeaders,
+  createChallengeViaUi,
+  createOpenMatchViaUi,
 } from "./helpers";
 
 /**
@@ -88,76 +90,6 @@ async function opponentDisplayName(userId: string): Promise<string> {
   return name as string;
 }
 
-async function fillMatchBasics(page: Parameters<typeof login>[0], title: string) {
-  await page.locator("#title").fill(title);
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  await page.locator("#matchDate").fill(tomorrow);
-  await page.locator("#startTime").fill("18:00");
-  await page.locator("#courtName").fill("E2E Court");
-
-  const provinceSelect = page.locator("#province");
-  await provinceSelect.selectOption({ label: "Sulawesi Selatan" }).catch(async () => {
-    await provinceSelect.selectOption({ index: 1 });
-  });
-  // Cities load asynchronously after the province changes. Waiting for the
-  // option to be *attached* avoids selecting from a still-empty list (which
-  // left the form incomplete and hung the flow).
-  const citySelect = page.locator("#cityName");
-  await page
-    .waitForFunction(() => document.querySelectorAll("#cityName option").length > 1, undefined, {
-      timeout: 30_000,
-    })
-    .catch(() => undefined);
-  await citySelect.selectOption({ label: "Makassar" }).catch(async () => {
-    await citySelect.selectOption({ index: 1 });
-  });
-}
-
-async function createChallengeViaUi(
-  page: Parameters<typeof login>[0],
-  title: string,
-  opponentId: string
-) {
-  await page.goto("/matches/new");
-  await page.getByRole("button", { name: /^Tantang/ }).click();
-  await fillMatchBasics(page, title);
-
-  const opponentSelect = page.locator("#singlesOpponent");
-  await page
-    .locator(`#singlesOpponent option[value="${opponentId}"]`)
-    .waitFor({ state: "attached", timeout: 30_000 });
-  await opponentSelect.selectOption(opponentId);
-
-  const submit = page.getByRole("button", { name: /^Buat Pertandingan$/ });
-  await expect(submit).toBeEnabled({ timeout: 20_000 });
-  await submit.click();
-  await page.waitForURL(/\/matches\/[0-9a-f-]{36}/, { timeout: 30_000 });
-  const matchId = page.url().match(/\/matches\/([0-9a-f-]{36})/)?.[1];
-  if (!matchId) throw new Error("Tantangan tidak menghasilkan URL pertandingan.");
-  return matchId;
-}
-
-async function createOpenMatchViaUi(
-  page: Parameters<typeof login>[0],
-  title: string
-) {
-  await page.goto("/matches/new");
-  await page.getByRole("button", { name: /^Open Match/ }).click();
-  await fillMatchBasics(page, title);
-  // Open matches default to a narrow MPR range, which can exclude the second
-  // test account. Widen it so the join in the next step is allowed.
-  await page.locator("#minRating").fill("1000").catch(() => undefined);
-  await page.locator("#maxRating").fill("4999").catch(() => undefined);
-
-  const submit = page.getByRole("button", { name: /^Buat Pertandingan Terbuka$/ });
-  await expect(submit).toBeEnabled({ timeout: 30_000 });
-  await submit.click();
-  await page.waitForURL(/\/matches\/[0-9a-f-]{36}/, { timeout: 30_000 });
-  const matchId = page.url().match(/\/matches\/([0-9a-f-]{36})/)?.[1];
-  if (!matchId) throw new Error("Open match tidak menghasilkan URL pertandingan.");
-  return matchId;
-}
-
 async function acceptChallenge(page: Parameters<typeof login>[0], matchId: string) {
   await page.goto(`/matches/${matchId}`);
   const button = page.getByRole("button", { name: /^Terima$/ }).first();
@@ -198,7 +130,7 @@ async function submitResultWithPhoto(
     form.getByRole("button", { name: /^Kirim Hasil$/ }).click(),
   ]);
   expect(response.status()).toBe(200);
-  await expect(page.getByText(/Hasil terkirim/i).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Hasil tersimpan/i).first()).toBeVisible({ timeout: 20_000 });
 }
 
 async function confirmResult(page: Parameters<typeof login>[0], matchId: string) {
@@ -281,7 +213,11 @@ test.describe.serial("Phase 4 admin review smoke", () => {
     test.skip(!player2Id, "BLOCKED: akun pemain kedua tidak ada");
 
     await login(page, player.email, player.password);
-    challengeId = await createChallengeViaUi(page, `${PREFIX} Tantang`, player2Id!);
+    challengeId = await createChallengeViaUi(
+      page,
+      `${PREFIX} Tantang`,
+      await opponentDisplayName(player2Id!)
+    );
 
     const { body: inviteRows } = await serviceRest(
       `match_participants?select=user_id,metadata&match_id=eq.${challengeId}`
