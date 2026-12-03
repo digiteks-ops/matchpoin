@@ -16,6 +16,7 @@ export default async function JadiHostPage() {
   const session = await requirePageUser("/jadi-host");
   const userId = session.user.id;
   const roles = await getUserRoles(userId);
+  const isHost = hasRole(roles, "host");
 
   const [request, communities] = await Promise.all([
     getMyHostRequest(userId),
@@ -49,17 +50,29 @@ export default async function JadiHostPage() {
           </p>
         </div>
 
-        {hasRole(roles, "host") ? (
+        {/* Pengguna yang sudah berperan host tetap boleh mendaftarkan komunitas
+            baru (mis. komunitas kedua). Dulu halaman ini menutup formulir dan
+            hanya menampilkan "Anda sudah memiliki akses host", sehingga host
+            tanpa komunitas tidak bisa membuat komunitas sama sekali. */}
+        {isHost && (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-            Anda sudah memiliki akses host.{" "}
-            <Link href="/host" className="font-bold underline">
-              Buka dasbor host
-            </Link>
-            .
+            <p className="font-semibold">Anda sudah memiliki akses host.</p>
+            <p className="mt-1 text-xs leading-relaxed text-emerald-700">
+              Buka{" "}
+              <Link href="/host" className="font-bold underline">
+                dasbor host
+              </Link>{" "}
+              untuk mengelola komunitas Anda. Ingin menambah komunitas lain? Daftarkan lewat
+              formulir di bawah.
+            </p>
           </div>
-        ) : (
-          <HostRequestPanel request={request} communities={communities} />
         )}
+
+        <HostRequestPanel
+          request={request}
+          communities={communities}
+          initialTab={isHost ? "new" : "join"}
+        />
       </div>
     </div>
   );

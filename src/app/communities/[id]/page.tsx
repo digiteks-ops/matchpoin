@@ -190,13 +190,24 @@ export default async function CommunityPage({
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[300px] text-xs">
+                <table className="w-full table-fixed text-xs">
+                  {/* Lebar kolom dipatok agar tabel tidak pernah melebar
+                      melewati kartu di layar kecil (360px), sehingga tidak
+                      perlu scroll ke samping. Kolom "Main" disembunyikan di
+                      mobile dan digabung ke sub-baris nama pemain. */}
+                  <colgroup>
+                    <col className="w-[10%]" />
+                    <col className="w-[46%] sm:w-[40%]" />
+                    <col className="w-[20%] sm:w-[18%]" />
+                    <col className="hidden w-[14%] sm:table-column" />
+                    <col className="w-[24%] sm:w-[18%]" />
+                  </colgroup>
                   <thead>
                     <tr className="border-b border-slate-100 text-left text-slate-500">
-                      <th scope="col" className="py-2 pr-3 font-semibold">#</th>
-                      <th scope="col" className="py-2 pr-3 font-semibold">Pemain</th>
-                      <th scope="col" className="py-2 pr-3 text-right font-semibold">MPR</th>
-                      <th scope="col" className="py-2 pr-3 text-right font-semibold">Main</th>
+                      <th scope="col" className="py-2 pr-1 font-semibold">#</th>
+                      <th scope="col" className="py-2 pr-2 font-semibold">Pemain</th>
+                      <th scope="col" className="py-2 pr-1 text-right font-semibold">MPR</th>
+                      <th scope="col" className="hidden py-2 pr-2 text-right font-semibold sm:table-cell">Main</th>
                       <th scope="col" className="py-2 text-right font-semibold">M–K</th>
                     </tr>
                   </thead>
@@ -206,16 +217,21 @@ export default async function CommunityPage({
                         key={row.userId}
                         className="border-b border-slate-50 last:border-0"
                       >
-                        <td className="py-2 pr-3 font-semibold text-slate-500">
+                        <td className="py-2 pr-1 font-semibold text-slate-500">
                           {row.rank}
                         </td>
-                        <td className="max-w-[180px] truncate py-2 pr-3 font-medium text-slate-800" title={row.name}>
-                          {row.name}
+                        <td className="py-2 pr-2 font-medium text-slate-800">
+                          <span className="block truncate" title={row.name}>
+                            {row.name}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[10px] font-normal text-slate-400 sm:hidden">
+                            {row.played} main
+                          </span>
                         </td>
-                        <td className="py-2 pr-3 text-right font-semibold text-matchpoin-navy">
+                        <td className="py-2 pr-1 text-right font-semibold text-matchpoin-navy">
                           {row.rating ?? "-"}
                         </td>
-                        <td className="py-2 pr-3 text-right text-slate-600">
+                        <td className="hidden py-2 pr-2 text-right text-slate-600 sm:table-cell">
                           {row.played}
                         </td>
                         <td className="py-2 text-right text-slate-600">

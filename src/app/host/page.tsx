@@ -232,7 +232,7 @@ export default async function HostDashboardPage({
               <Link href="/jadi-host">
                 <Button variant="tennis" className="gap-1.5 text-xs font-bold text-matchpoin-navy">
                   <ShieldPlus className="h-4 w-4" />
-                  Daftarkan Komunitas
+                  Buat Komunitas
                 </Button>
               </Link>
               <p className="text-[11px] leading-relaxed text-slate-500">
@@ -242,7 +242,7 @@ export default async function HostDashboardPage({
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
             <Card className="border-slate-200">
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">

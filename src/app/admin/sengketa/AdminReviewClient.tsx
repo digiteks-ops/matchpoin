@@ -393,7 +393,7 @@ export default function AdminReviewClient({ queue }: { queue: AdminReviewQueue }
             description="Semua hasil yang disanggah sudah diputuskan. Sanggahan baru akan muncul di sini secara otomatis."
           />
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
             {queue.disputed.map((match) => (
               <MatchCard
                 key={match.id}
@@ -425,7 +425,7 @@ export default function AdminReviewClient({ queue }: { queue: AdminReviewQueue }
             description="Hasil yang sudah dikonfirmasi akan tampil di sini sehingga admin dapat membatalkan (void) atau mengganti pemenangnya."
           />
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
             {queue.confirmed.map((match) => (
               <MatchCard
                 key={match.id}

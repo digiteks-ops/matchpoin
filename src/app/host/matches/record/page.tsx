@@ -39,7 +39,7 @@ export default async function RecordHostMatchPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Link href="/host">
+              <Link href="/jadi-host">
                 <Button variant="tennis" className="font-bold text-matchpoin-navy">
                   Buat Komunitas
                 </Button>

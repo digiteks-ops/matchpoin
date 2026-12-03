@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { useRealtimeNotifications } from "@/hooks/use-realtime-notifications";
+import { resolveNotificationTarget } from "@/lib/notifications/notification-target-core.mjs";
 import { formatDistanceToNow } from "date-fns";
 // Impor locale langsung (bukan barrel `date-fns/locale`) supaya bundler tidak
 // menelusuri ratusan berkas locale lain saat dev compile.
@@ -64,6 +65,8 @@ function NotificationItem({
     onClick?.();
   };
 
+  const target = resolveNotificationTarget(notification);
+
   return (
     <Button
       variant={notification.isRead ? "ghost" : "outline"}
@@ -89,13 +92,11 @@ function NotificationItem({
         <p className="mt-1 break-words text-xs leading-relaxed text-slate-600 line-clamp-2">
           {notification.message}
         </p>
-        {notification.referenceId && (
-          <div className="mt-2 flex min-w-0 items-center gap-2">
-            <span className="truncate font-mono text-[10px] text-slate-400">
-              {notification.referenceId.slice(0, 8)}…
-            </span>
-            <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
-          </div>
+        {target && (
+          <p className="mt-2 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-matchpoin-navy">
+            <span className="truncate">Lihat detail</span>
+            <ExternalLink className="h-3 w-3 shrink-0" />
+          </p>
         )}
       </div>
       {!notification.isRead && (
@@ -216,22 +217,8 @@ export function NotificationBell() {
                         onMarkRead={markAsRead}
                         onClick={() => {
                           setIsOpen(false);
-                          if (notification.referenceId) {
-                            if (notification.type.startsWith("match")) {
-                              router.push(`/matches/${notification.referenceId}`);
-                            } else if (notification.type.startsWith("tournament")) {
-                              router.push("/tournament");
-                            } else if (notification.type === "community_join_request") {
-                              router.push("/host");
-                            } else if (notification.type === "community_invite_decision") {
-                              router.push("/host");
-                            } else if (
-                              notification.type === "community_invite" ||
-                              notification.type === "community_join_decision"
-                            ) {
-                              router.push(`/communities/${notification.referenceId}`);
-                            }
-                          }
+                          const target = resolveNotificationTarget(notification);
+                          if (target) router.push(target);
                         }}
                       />
                     ))}

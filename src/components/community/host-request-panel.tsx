@@ -35,6 +35,8 @@ import {
 interface HostRequestPanelProps {
   request: MyHostRequest | null;
   communities: HostableCommunity[];
+  /** Tab yang langsung terbuka; host yang sudah aktif biasanya ingin mendaftarkan komunitas baru. */
+  initialTab?: "join" | "new";
 }
 
 const STATUS_LABEL: Record<MyHostRequest["status"], string> = {
@@ -48,7 +50,7 @@ const STATUS_LABEL: Record<MyHostRequest["status"], string> = {
  * berjalan, dan formulir dua jalur: bergabung sebagai host ke komunitas yang
  * sudah ada, atau mendaftarkan komunitas baru.
  */
-export function HostRequestPanel({ request, communities }: HostRequestPanelProps) {
+export function HostRequestPanel({ request, communities, initialTab = "join" }: HostRequestPanelProps) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -241,7 +243,7 @@ export function HostRequestPanel({ request, communities }: HostRequestPanelProps
         )}
 
         {!pending && (
-          <Tabs defaultValue="join">
+          <Tabs defaultValue={initialTab}>
             <TabsList className="w-full">
               <TabsTrigger value="join" className="flex-1 text-xs">
                 Komunitas yang ada

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { createClient } from "@/lib/supabase/client";
+import { resolveNotificationTarget } from "@/lib/notifications/notification-target-core.mjs";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
 
 interface NotificationRow {
@@ -121,22 +122,7 @@ export default function NotificationsPage() {
             ) : (
               <ul className="divide-y divide-slate-100">
                 {notifications.map((notification) => {
-                  const target =
-                    notification.type === "match_invitation" && notification.referenceId
-                      ? `/undangan/${notification.referenceId}`
-                      : notification.referenceId && notification.type.startsWith("match")
-                      ? `/matches/${notification.referenceId}`
-                      : notification.type.startsWith("tournament")
-                        ? "/tournament"
-                        : notification.type === "community_join_request"
-                          ? "/host"
-                          : notification.type === "community_invite_decision"
-                            ? "/host"
-                            : notification.type === "community_invite" && notification.referenceId
-                              ? `/communities/${notification.referenceId}`
-                              : notification.type === "community_join_decision" && notification.referenceId
-                                ? `/communities/${notification.referenceId}`
-                                : null;
+                  const target = resolveNotificationTarget(notification);
                   return (
                     <li key={notification.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 space-y-1">
@@ -149,7 +135,7 @@ export default function NotificationsPage() {
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         {target && (
-                          <Link href={target}>
+                          <Link href={target} onClick={() => markRead(notification.id)}>
                             <Button size="sm" variant="outline">Lihat</Button>
                           </Link>
                         )}
