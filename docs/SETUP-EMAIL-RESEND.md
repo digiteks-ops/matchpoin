@@ -45,16 +45,18 @@ Total waktu aktif: sekitar 20 menit. Sisanya menunggu DNS.
 | Project Supabase | `flbiltsyobllkxydyufq` |
 | Personal Access Token Supabase | buat di <https://supabase.com/dashboard/account/tokens> |
 
-> **Penting soal DNS.** Nameserver domain ini mengarah ke `semutssh.com`,
-> bukan ke registrar. Artinya record DNS harus ditambahkan di **panel DNS
-> semutssh**, bukan di Domainesia. Kalau ditambahkan di tempat yang salah,
-> Resend tidak akan pernah bisa memverifikasi domain.
-
-Cek ulang kapan saja dengan:
-
-```bash
-node --input-type=module -e 'import dns from "node:dns/promises"; console.log(await dns.resolveNs("matchpoin.web.id"))'
-```
+> **Penting soal DNS.** Nameserver yang menjawab untuk domain ini adalah
+> `ns1.semutssh.com` … `ns4.semutssh.com`. Record DNS harus ditambahkan di
+> **panel yang mengelola nameserver tersebut**, bukan di panel lain yang tidak
+> dipakai zona ini. Kalau Anda hanya memegang panel Domainesia, pastikan dulu
+> zona `matchpoin.web.id` memang dikelola di sana — record yang ditambahkan di
+> panel yang salah tidak akan pernah terbaca Resend.
+>
+> Cek ulang kapan saja dengan:
+>
+> ```bash
+> node --input-type=module -e 'import dns from "node:dns/promises"; console.log(await dns.resolveNs("matchpoin.web.id"))'
+> ```
 
 ---
 
