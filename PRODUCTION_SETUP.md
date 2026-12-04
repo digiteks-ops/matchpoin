@@ -143,22 +143,39 @@ DATABASE_URL="mysql://..." npm run db:migrate
 
 ## 6. SMTP Configuration
 
-### 6.1 Using Supabase Auth SMTP (Recommended)
-1. In Supabase Dashboard → Settings → SMTP
-2. Enable custom SMTP
-3. Enter credentials from your SMTP provider
-4. Supabase handles email delivery for auth flows
+> **Wajib, bukan opsional.** Tanpa SMTP kustom, Supabase memakai mailer bawaan
+> yang dibatasi **~2 email/jam untuk seluruh project**. Karena konfirmasi email
+> diwajibkan (`mailer_autoconfirm = false`), pendaftaran ke-3 dan seterusnya
+> gagal dengan `429 email rate limit exceeded` dan **tautan verifikasi tidak
+> pernah sampai** — pemain tidak bisa masuk. Periksa kapan saja dengan
+> `npm run audit:auth`.
 
-### 6.2 Using Custom SMTP (Alternative)
-Set environment variables:
-```env
-SMTP_HOST=smtp.sendgrid.net
-SMTP_PORT=587
-SMTP_USER=apikey
-SMTP_PASSWORD=your-sendgrid-api-key
-SMTP_FROM=noreply@yourdomain.com
-SMTP_SECURE=false
+### 6.1 Resend (dipakai proyek ini)
+
+```bash
+# 1. Buat akun di https://resend.com, tambahkan & verifikasi domain matchpoin.web.id
+#    (SPF + DKIM harus hijau, kalau tidak Resend menolak mengirim)
+# 2. Salin API key (re_...), lalu:
+SMTP_PASSWORD=re_xxxxxxxx \
+SUPABASE_ACCESS_TOKEN=sbp_xxx \
+npm run setup:smtp
 ```
+
+Skrip `scripts/supabase/setup-smtp.mjs` menulis konfigurasi lewat Management
+API, jadi tidak perlu membuka dashboard. Aman dijalankan berulang. Cek status:
+
+```bash
+npm run setup:smtp -- --check
+```
+
+Default yang dipakai: `smtp.resend.com:465`, user `resend`, pengirim
+`MATCHPOIN <noreply@matchpoin.web.id>`. Semua bisa ditimpa lewat `SMTP_HOST`,
+`SMTP_PORT`, `SMTP_USER`, `SMTP_FROM`, `SMTP_ADMIN_EMAIL`, `SMTP_SENDER_NAME`.
+
+### 6.2 Penyedia lain (SendGrid, Gmail, dsb.)
+
+Isi variabel yang sama sebelum menjalankan skrip. Untuk Gmail pakai **App
+Password** 16 karakter (bukan password akun) dan `smtp.gmail.com:465`.
 
 ### 6.3 Test Email Delivery
 ```bash
