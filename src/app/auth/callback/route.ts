@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensurePlayerRecordsServer, recordLastSeenServer } from "@/lib/services/player-sync";
-import { PASSWORD_RECOVERY_PATH } from "@/lib/auth/callback-url.mjs";
+import { EMAIL_VERIFICATION_PATH, PASSWORD_RECOVERY_PATH } from "@/lib/auth/callback-url.mjs";
 import {
   isReferralCode,
   normalizeReferralCode,
@@ -40,8 +40,8 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/login?error=${mapped}`);
   }
 
-  // Supabase mengirim tautan pemulihan kata sandi (dan OAuth implicit) sebagai
-  // fragment: /auth/callback?next=/reset-password#access_token=...
+  // Supabase mengirim tautan verifikasi email dan pemulihan kata sandi sebagai
+  // fragment: /auth/callback?next=/player#access_token=...&type=signup
   // Fragment tidak pernah sampai ke server, jadi di sini `code` memang kosong.
   // Jangan dilempar ke /login sebagai error — teruskan ke halaman tujuan dan
   // biarkan supabase-js menukar token dari fragment di browser.
@@ -49,7 +49,12 @@ export async function GET(request: Request) {
     if (safeNextPath === PASSWORD_RECOVERY_PATH) {
       return NextResponse.redirect(`${origin}${PASSWORD_RECOVERY_PATH}`);
     }
-    return NextResponse.redirect(`${origin}/login?error=missing_code`);
+    // Tautan verifikasi email mendarat di sini tanpa `code`. Halaman /auth/verify
+    // menukar token fragment menjadi sesi lalu meneruskan ke `next`. Sebelumnya
+    // pemain sah melihat "Proses masuk tidak selesai" padahal emailnya valid.
+    return NextResponse.redirect(
+      `${origin}${EMAIL_VERIFICATION_PATH}?next=${encodeURIComponent(safeNextPath)}`
+    );
   }
 
   const supabase = createClient();

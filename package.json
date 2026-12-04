@@ -41,6 +41,7 @@
     "test:unit": "node --test scripts/unit",
     "audit:rls": "node scripts/supabase/rls-audit.mjs",
     "audit:auth": "node --env-file=.env.local scripts/supabase/check-auth-config.mjs",
+    "setup:smtp": "node --env-file=.env.local scripts/supabase/setup-smtp.mjs",
     "test:e2e:playwright": "playwright test",
     "verify:live": "node scripts/verify-live.mjs",
     "db:explain": "node --env-file=.env.local scripts/supabase/explain-hot-queries.mjs",

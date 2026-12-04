@@ -14,6 +14,10 @@ import { ensurePlayerRecords } from "@/lib/services/player-service";
 import { recordLastSeen } from "@/lib/services/last-seen";
 import { mapSignUpError } from "@/lib/auth/auth-errors-core.mjs";
 import { buildAuthCallbackUrl } from "@/lib/auth/callback-url.mjs";
+import {
+  mapResendError,
+  resendCooldownRemaining,
+} from "@/lib/auth/resend-core.mjs";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { MPR_PLAYER_LEVELS } from "@/lib/rating/mpr-core.mjs";
 import type { SkillLevel } from "@/types/database.types";
@@ -66,6 +70,25 @@ export default function RegisterPage() {
   const [isSuccess, setIsSuccess] = useState(false);
   const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  // Email verifikasi bisa tidak sampai (SMTP belum diatur, masuk Spam, atau
+  // tautan kedaluwarsa). Tanpa tombol kirim ulang, pemain terjebak: akun sudah
+  // dibuat tetapi tidak bisa masuk. Cooldown menjaga kuota email Supabase.
+  const [isResending, setIsResending] = useState(false);
+  const [resendNotice, setResendNotice] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const [lastSentAt, setLastSentAt] = useState<number | null>(null);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (!lastSentAt) {
+      setCooldown(0);
+      return;
+    }
+    const tick = () => setCooldown(resendCooldownRemaining(lastSentAt));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [lastSentAt]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,9 +126,9 @@ export default function RegisterPage() {
         email: email.trim(),
         password: password,
         options: {
-          // Konfirmasi email wajib di proyek live. Arahkan tautan verifikasi ke
-          // callback aplikasi (bukan Site URL bawaan) supaya sesi, nomor
-          // WhatsApp, dan referral diproses di server.
+          // Konfirmasi email wajib di proyek live. Tautan verifikasi diarahkan
+          // ke callback aplikasi supaya sesi, nomor WhatsApp, dan referral
+          // diproses di server (bukan Site URL bawaan Supabase).
           emailRedirectTo: buildAuthCallbackUrl(window.location.origin, redirectTo),
           data: {
             full_name: fullName.trim(),
@@ -164,6 +187,7 @@ export default function RegisterPage() {
       setIsSuccess(true);
       // Tanpa sesi berarti Supabase meminta verifikasi email lebih dulu.
       setNeedsEmailVerification(!data.session);
+      setLastSentAt(Date.now());
       setIsLoading(false);
 
       if (data.session) {
@@ -177,6 +201,39 @@ export default function RegisterPage() {
     } catch (err: any) {
       setErrorMessage(mapSignUpError(err?.message));
       setIsLoading(false);
+    }
+  };
+
+  // Kirim ulang tautan verifikasi. Hanya berguna bila pendaftaran berakhir
+  // tanpa sesi (email belum dikonfirmasi).
+  const handleResendVerification = async () => {
+    if (isResending || cooldown > 0) return;
+    setResendError(null);
+    setResendNotice(null);
+    setIsResending(true);
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: {
+          emailRedirectTo: buildAuthCallbackUrl(window.location.origin, redirectTo),
+        },
+      });
+
+      if (error) {
+        setResendError(mapResendError(error.message));
+      } else {
+        setResendNotice(
+          `Tautan verifikasi baru sudah dikirim ke ${email.trim()}. Periksa kotak masuk dan folder Spam.`
+        );
+        setLastSentAt(Date.now());
+      }
+    } catch (err: any) {
+      setResendError(mapResendError(err?.message));
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -216,6 +273,41 @@ export default function RegisterPage() {
                 ? "Kami sudah mengirim tautan verifikasi ke email Anda. Buka tautan tersebut untuk mengaktifkan akun, lalu masuk kembali."
                 : "Akun Anda telah berhasil dibuat. Anda akan diarahkan ke dasbor."}
             </p>
+
+            {needsEmailVerification && (
+              <div className="space-y-2 pt-1 text-left">
+                {resendNotice && (
+                  <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[11px] text-emerald-800">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <span>{resendNotice}</span>
+                  </div>
+                )}
+                {resendError && (
+                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-[11px] text-red-700">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
+                    <span>{resendError}</span>
+                  </div>
+                )}
+                <p className="text-[11px] leading-snug text-slate-500">
+                  Email belum sampai? Periksa folder <strong>Spam</strong> atau{" "}
+                  <strong>Promosi</strong>, lalu minta tautan baru.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full text-xs"
+                  onClick={handleResendVerification}
+                  disabled={isResending || cooldown > 0}
+                >
+                  {isResending
+                    ? "Mengirim ulang..."
+                    : cooldown > 0
+                      ? `Kirim ulang dalam ${cooldown} detik`
+                      : "Kirim Ulang Tautan Verifikasi"}
+                </Button>
+              </div>
+            )}
+
             <div className="pt-2">
               <Link href={loginHref}>
                 <Button className="w-full bg-matchpoin-navy text-white">

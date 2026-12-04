@@ -20,16 +20,30 @@
 /** Path formulir ganti kata sandi. */
 export const PASSWORD_RECOVERY_PATH = "/reset-password";
 
+/** Halaman cadangan yang menukar token verifikasi email di browser. */
+export const EMAIL_VERIFICATION_PATH = "/auth/verify";
+
+/** Hanya menerima path internal; selain itu jatuh ke /player. */
+function safeInternalPath(next, fallback = "/player") {
+  return typeof next === "string" && next.startsWith("/") && !next.startsWith("//")
+    ? next
+    : fallback;
+}
+
 /**
  * Membangun URL callback yang aman: hanya menerima path internal.
+ *
+ * Dipakai untuk OAuth, pemulihan kata sandi, DAN verifikasi email. Alasannya:
+ * route server ini yang menjalankan sinkronisasi pasca-verifikasi (membuat
+ * baris pemain, mencatat nomor WhatsApp dan referral, menandai terakhir login).
+ * Tautan yang langsung ke halaman klien akan melewati semua itu.
+ *
+ * Pada alur PKCE yang dipakai aplikasi, Supabase mengembalikan `?code=...`,
+ * sehingga penukaran sesi terjadi di server dan sinkronisasi di atas berjalan.
  */
 export function buildAuthCallbackUrl(origin, next = "/player") {
-  const safeNext =
-    typeof next === "string" && next.startsWith("/") && !next.startsWith("//")
-      ? next
-      : "/player";
   return `${String(origin).replace(/\/+$/, "")}/auth/callback?next=${encodeURIComponent(
-    safeNext
+    safeInternalPath(next)
   )}`;
 }
 

@@ -88,6 +88,66 @@ async function checkSettings() {
   );
 }
 
+/**
+ * SMTP kustom adalah penentu apakah tautan verifikasi benar-benar sampai.
+ *
+ * /auth/v1/settings tidak membocorkan host SMTP, jadi bagian ini memakai
+ * Management API (butuh SUPABASE_ACCESS_TOKEN). Tanpa token, pemeriksaan
+ * dilewati dengan peringatan — bukan kegagalan, karena audit tetap berguna.
+ *
+ * Mailer bawaan Supabase dibatasi ~2 email/jam per project. Begitu pemain
+ * mendaftar lebih dari itu, signUp membalas 429 dan email verifikasi tidak
+ * pernah dikirim — pemain tidak bisa masuk karena emailnya belum dikonfirmasi.
+ */
+async function checkSmtp() {
+  const token = (process.env.SUPABASE_ACCESS_TOKEN ?? "").trim();
+  if (!token) {
+    warn(
+      "SMTP pengiriman email",
+      "tidak dapat diperiksa tanpa SUPABASE_ACCESS_TOKEN; jalankan " +
+        "`npm run audit:auth` dengan token untuk memastikan SMTP terisi"
+    );
+    return;
+  }
+
+  let json;
+  try {
+    const res = await fetch(`https://api.supabase.com/v1/projects/${ref}/config/auth`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      warn("SMTP pengiriman email", `Management API membalas HTTP ${res.status}`);
+      return;
+    }
+    json = await res.json();
+  } catch (error) {
+    warn("SMTP pengiriman email", `tidak bisa membaca konfigurasi: ${error.message}`);
+    return;
+  }
+
+  if (json.smtp_host && json.smtp_user) {
+    ok(
+      "SMTP pengiriman email",
+      `${json.smtp_host}:${json.smtp_port ?? "-"} sebagai ${json.smtp_user} ` +
+        `(pengirim ${json.smtp_admin_email ?? "-"})`
+    );
+  } else {
+    fail(
+      "SMTP pengiriman email",
+      "BELUM diatur — Supabase memakai mailer bawaan (~2 email/jam). " +
+        "Pendaftaran ke-3 dan seterusnya gagal 429 dan tautan verifikasi tidak terkirim. " +
+        "Jalankan: npm run setup:smtp"
+    );
+  }
+
+  if (json.mailer_autoconfirm) {
+    warn(
+      "Konfirmasi email",
+      "mailer_autoconfirm = true; siapa pun bisa memakai email yang bukan miliknya"
+    );
+  }
+}
+
 async function checkGoogle() {
   const known = `${APP_URL}/auth/callback`;
   const probe = await probeRedirectTo(known);
@@ -254,6 +314,7 @@ async function checkProduction() {
 }
 
 await checkSettings();
+await checkSmtp();
 await checkGoogle();
 await checkSiteUrl();
 await checkRedirectAllowlist();

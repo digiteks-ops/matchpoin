@@ -13,6 +13,11 @@ import { createClient } from "@/lib/supabase/client";
 import { ensurePlayerRecords, syncSignupWhatsapp } from "@/lib/services/player-service";
 import { recordLastSeen } from "@/lib/services/last-seen";
 import { mapSignInError } from "@/lib/auth/auth-errors-core.mjs";
+import { buildAuthCallbackUrl } from "@/lib/auth/callback-url.mjs";
+import {
+  isEmailNotConfirmedError,
+  mapResendError,
+} from "@/lib/auth/resend-core.mjs";
 import {
   isReferralCode,
   normalizeReferralCode,
@@ -44,6 +49,11 @@ function LoginForm() {
     queryError ? AUTH_ERROR_MESSAGES[queryError] ?? "Gagal masuk. Silakan coba lagi." : null
   );
   const [isLoading, setIsLoading] = useState(false);
+  // "Email not confirmed" bukan kesalahan pemain, jadi jangan hanya menyuruh
+  // memeriksa kotak masuk. Tampilkan tombol kirim ulang tautan verifikasi.
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [resendNotice, setResendNotice] = useState<string | null>(null);
 
   const safeRedirect = redirectTo.startsWith("/") ? redirectTo : "/player";
   const registerBase = referralSignupPath(referralCode);
@@ -69,6 +79,7 @@ function LoginForm() {
       });
 
       if (error) {
+        setNeedsVerification(isEmailNotConfirmedError(error.message));
         setErrorMessage(mapSignInError(error.message));
         setIsLoading(false);
         return;
@@ -97,6 +108,34 @@ function LoginForm() {
     }
   };
 
+  // Kirim ulang tautan verifikasi dari halaman Masuk. Tanpa ini, pemain yang
+  // emailnya tidak pernah sampai tidak punya jalan keluar selain mendaftar ulang
+  // (yang justru gagal karena emailnya sudah terdaftar).
+  const handleResendVerification = async () => {
+    if (isResending) return;
+    setResendNotice(null);
+    setIsResending(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: {
+          emailRedirectTo: buildAuthCallbackUrl(window.location.origin, safeRedirect),
+        },
+      });
+      setResendNotice(
+        error
+          ? mapResendError(error.message)
+          : `Tautan verifikasi baru sudah dikirim ke ${email.trim()}. Periksa kotak masuk dan folder Spam.`
+      );
+    } catch (err: any) {
+      setResendNotice(mapResendError(err?.message));
+    } finally {
+      setIsResending(false);
+    }
+  };
+
   return (
     <Card className="w-full max-w-md border-line">
       <CardHeader className="space-y-1 text-center">
@@ -117,6 +156,23 @@ function LoginForm() {
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2.5 text-xs text-red-700">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
               <span>{errorMessage}</span>
+            </div>
+          )}
+
+          {needsVerification && (
+            <div className="space-y-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full text-xs"
+                onClick={handleResendVerification}
+                disabled={isResending || !email.trim()}
+              >
+                {isResending ? "Mengirim ulang..." : "Kirim Ulang Tautan Verifikasi"}
+              </Button>
+              {resendNotice && (
+                <p className="text-[11px] leading-snug text-slate-600">{resendNotice}</p>
+              )}
             </div>
           )}
 

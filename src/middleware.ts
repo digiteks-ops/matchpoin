@@ -6,6 +6,8 @@ export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   // Public auth routes and logout are handled by their route handlers.
+  // /auth/verify adalah halaman klien yang menukar token verifikasi email;
+  // jangan pernah dipantulkan oleh pemeriksaan sesi.
   if (
     pathname.startsWith("/auth") ||
     pathname.startsWith("/api/auth") ||

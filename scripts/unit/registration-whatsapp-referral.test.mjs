@@ -23,9 +23,13 @@ test("registrasi mewajibkan nomor WhatsApp", () => {
 });
 
 test("tautan verifikasi email kembali ke callback aplikasi", () => {
+  // Callback server yang menjalankan sinkronisasi pasca-verifikasi (baris
+  // pemain, WhatsApp, referral), jadi tautan verifikasi tetap ke sana.
   assert.match(registerPage, /emailRedirectTo: buildAuthCallbackUrl\(/);
   assert.match(registerPage, /needsEmailVerification/);
   assert.match(registerPage, /Kami sudah mengirim tautan verifikasi ke email Anda/);
+  // Pemain harus punya jalan keluar bila emailnya tidak sampai.
+  assert.match(registerPage, /Kirim Ulang Tautan Verifikasi/);
 });
 
 test("registrasi menyimpan referral host dan meneruskannya ke OAuth", () => {
