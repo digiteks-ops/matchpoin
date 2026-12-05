@@ -28,16 +28,33 @@ export function referralSignupUrl(origin, code) {
 }
 
 /**
+ * Tautan referral yang dibagikan host. Halaman `/r/<kode>` menangani dua
+ * keadaan: pemain yang sudah punya akun langsung mengajukan bergabung ke
+ * komunitas host, sedangkan pemain baru diarahkan mendaftar lebih dulu lalu
+ * otomatis menjadi anggota komunitas lewat kode referral.
+ */
+export function referralJoinPath(code) {
+  const normalized = normalizeReferralCode(code);
+  return normalized ? `/r/${encodeURIComponent(normalized)}` : "/communities";
+}
+
+/** URL lengkap tautan referral yang dibagikan host. */
+export function referralJoinUrl(origin, code) {
+  const base = typeof origin === "string" ? origin.replace(/\/+$/, "") : "";
+  return `${base}${referralJoinPath(code)}`;
+}
+
+/**
  * Tautan berbagi pertandingan yang sekaligus membawa kode referral host.
- * Pemain baru yang mendaftar lewat tautan ini otomatis tercatat sebagai
- * referral komunitas host, tanpa menghilangkan tujuan awal (detail laga).
+ * `join=1` membuat penerima tautan otomatis mengajukan bergabung ke laga
+ * setelah masuk/daftar; `ref` mencatat host yang membagikan tautan.
  */
 export function matchSharePath(matchId, code) {
   const id = typeof matchId === "string" ? matchId.trim() : "";
   if (!id) return "";
-  const path = `/matches/${encodeURIComponent(id)}`;
+  const path = `/matches/${encodeURIComponent(id)}?join=1`;
   const normalized = normalizeReferralCode(code);
-  return normalized ? `${path}?ref=${encodeURIComponent(normalized)}` : path;
+  return normalized ? `${path}&ref=${encodeURIComponent(normalized)}` : path;
 }
 
 /** URL lengkap berbagi pertandingan (dipakai tombol Salin/WhatsApp). */

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,6 +26,7 @@ import { PlayerName } from "@/components/players/player-name";
 import { openChatWidget } from "@/components/chat/floating-chat-events";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import {
+  matchSharePath,
   matchShareUrl,
   normalizeReferralCode,
   resolveReferralOrigin,
@@ -88,6 +89,8 @@ interface MatchDetailClientProps {
   hostCommunities?: CommunityOption[];
   /** Kode referral host/komunitas yang ikut di tautan berbagi pertandingan. */
   shareReferralCode?: string | null;
+  /** Datang dari tautan share: penonton yang memenuhi syarat otomatis mengajukan bergabung. */
+  autoJoin?: boolean;
 }
 
 const RESULT_STATUS_LABEL: Record<MatchResultView["status"], string> = {
@@ -116,9 +119,11 @@ export function MatchDetailClient({
   justCreated = false,
   hostCommunities = [],
   shareReferralCode = null,
+  autoJoin = false,
 }: MatchDetailClientProps) {
   const router = useRouter();
   const busyRef = useRef(false);
+  const autoJoinHandled = useRef(false);
   const [result, setResult] = useState<MatchResultView | null>(initialResult);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,11 +144,13 @@ export function MatchDetailClient({
   const shareOrigin = resolveReferralOrigin(SITE_URL, "");
   const shareRef = normalizeReferralCode(shareReferralCode);
   const shareUrl = matchShareUrl(shareOrigin, match.id, shareRef);
-  const loginHref = `/login?redirectTo=${encodeURIComponent(`/matches/${match.id}`)}${
+  const sharePath = matchSharePath(match.id, shareRef);
+  const nextPath = autoJoin ? sharePath : `/matches/${match.id}`;
+  const loginHref = `/login?redirectTo=${encodeURIComponent(nextPath)}${
     shareRef ? `&ref=${encodeURIComponent(shareRef)}` : ""
   }`;
-  const shareWhatsappText = `Ayo gabung pertandingan "${match.title}" (${formatIndonesianDate(match.matchDate)}, ${formatIndonesianTime(match.startTime)}) di ${match.courtName}. Daftar lewat tautan ini${
-    shareRef ? " (otomatis terhubung ke komunitas host)" : ""
+  const shareWhatsappText = `Ayo gabung pertandingan "${match.title}" (${formatIndonesianDate(match.matchDate)}, ${formatIndonesianTime(match.startTime)}) di ${match.courtName}. Buka tautan ini untuk otomatis mengajukan bergabung${
+    shareRef ? " dan terhubung ke komunitas host" : ""
   }: ${shareUrl}`;
 
   const copyShareLink = async () => {
@@ -336,7 +343,7 @@ export function MatchDetailClient({
   const resultPhotos = result?.signedPhotoUrls ?? result?.photoUrls ?? [];
   const activeRatingChanges = ratingChanges.filter((change) => !change.reversed);
 
-  const callApi = async (
+  const callApi = useCallback(async (
     url: string,
     body?: unknown
   ): Promise<Record<string, unknown> | null> => {
@@ -444,6 +451,40 @@ export function MatchDetailClient({
       router.refresh();
     }
   };
+
+  /**
+   * Tautan share pertandingan membawa `join=1`. Penerima yang sudah masuk dan
+   * memenuhi syarat langsung mengajukan bergabung tanpa menekan tombol lagi;
+   * tamu diarahkan masuk/daftar dulu lalu kembali ke halaman ini.
+   */
+  const handleAutoJoin = useCallback(async () => {
+    const json = await callApi(`/api/matches/${match.id}/join`);
+    if (json) {
+      setNotice("Permohonan bergabung otomatis terkirim dari tautan share.");
+      router.refresh();
+    }
+  }, [callApi, match.id, router]);
+
+  useEffect(() => {
+    if (!autoJoin || autoJoinHandled.current) return;
+    autoJoinHandled.current = true;
+
+    if (!viewer.id) {
+      router.replace(loginHref);
+      return;
+    }
+    if (
+      viewer.isOrganizer ||
+      viewer.isParticipant ||
+      viewer.isPending ||
+      viewer.isInvited
+    ) {
+      return;
+    }
+    if (match.status !== "open" || isFull) return;
+
+    void handleAutoJoin();
+  }, [autoJoin, handleAutoJoin, isFull, loginHref, match.status, router, viewer]);
 
   const handleCancelRequest = async () => {
     if (!window.confirm("Batalkan permohonan slot Anda? Host tidak akan melihat permohonan ini lagi.")) return;

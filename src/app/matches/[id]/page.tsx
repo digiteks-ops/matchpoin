@@ -40,7 +40,7 @@ export default async function MatchDetailPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams?: { created?: string; ref?: string };
+  searchParams?: { created?: string; ref?: string; join?: string };
 }) {
   const supabase = createClient();
   const {
@@ -150,6 +150,7 @@ export default async function MatchDetailPage({
   let shareReferralCode: string | null = null;
   try {
     shareReferralCode = await resolveMatchShareReferralCode({
+      sharerId: user?.id ?? null,
       communityId: match.communityId,
       organizerId: match.organizerId,
     });
@@ -170,6 +171,7 @@ export default async function MatchDetailPage({
       justCreated={searchParams?.created === "1"}
       hostCommunities={hostCommunities}
       shareReferralCode={shareReferralCode}
+      autoJoin={searchParams?.join === "1"}
     />
   );
 }
