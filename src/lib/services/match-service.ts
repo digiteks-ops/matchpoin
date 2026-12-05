@@ -83,6 +83,13 @@ const VALID_STATUSES: MatchStatus[] = [
 ];
 
 /**
+ * Batas aman jumlah pemain Open Match setelah dibuat. Slot awal di wizard
+ * tidak dibatasi angka ini; batas ini hanya mencegah nilai kapasitas tak wajar
+ * saat host mengubahnya dari halaman pertandingan.
+ */
+const MAX_OPEN_MATCH_CAPACITY = 200;
+
+/**
  * Jeda minimum antar sapuan tantangan kedaluwarsa dari jalur baca.
  * Cron tetap menyapu sesuai jadwal lewat `syncExpiredChallenges(limit, { force: true })`.
  */
@@ -1841,6 +1848,85 @@ export async function updateMatchLineup(
   }
 
   return { updated: assignments.length };
+}
+
+/**
+ * Mengubah jumlah pemain (kapasitas) Open Match setelah pertandingan dibuat.
+ *
+ * Hanya penyelenggara, hanya selama pendaftaran masih dibuka, dan tidak boleh
+ * lebih kecil dari jumlah baris peserta aktif (terkonfirmasi, menunggu, atau
+ * diundang) agar tidak ada slot yang tiba-tiba hilang. Kapasitas baru langsung
+ * dipakai RPC join dan panel pemain komunitas.
+ */
+export async function updateMatchCapacity(
+  matchId: string,
+  organizerUserId: string,
+  requestedCapacity: number
+): Promise<{ maxPlayers: number; openSlots: number }> {
+  const capacity = Math.trunc(Number(requestedCapacity));
+  if (!Number.isFinite(capacity) || capacity < 1) {
+    throw new Error("Jumlah pemain tidak valid.");
+  }
+  if (capacity > MAX_OPEN_MATCH_CAPACITY) {
+    throw new Error(`Jumlah pemain maksimal ${MAX_OPEN_MATCH_CAPACITY}.`);
+  }
+
+  const supabase = await assertOrganizer(matchId, organizerUserId);
+
+  const { data: match } = await supabase
+    .from("matches")
+    .select("id, organizer_id, status, max_players, metadata, match_kind, is_challenge, is_private")
+    .eq("id", matchId)
+    .maybeSingle();
+  if (!match) throw new Error("Pertandingan tidak ditemukan.");
+  if (match.status !== "open" && match.status !== "full") {
+    throw new Error("Jumlah pemain hanya dapat diubah selama pendaftaran masih dibuka.");
+  }
+  const meta = asMetadata(match.metadata);
+  if (match.is_challenge || match.is_private || meta.match_type === "private") {
+    throw new Error("Jumlah pemain hanya dapat diubah pada Open Match.");
+  }
+
+  const category = normalizeCategory(meta.category ?? "mens_singles");
+  const minimum = Math.max(
+    logicalPlayerCap(meta, category, match.match_kind),
+    1
+  );
+
+  const { data: roster, error } = await supabase
+    .from("match_participants")
+    .select("user_id, is_organizer, metadata, left_at")
+    .eq("match_id", matchId);
+  if (error) throw error;
+
+  const activeRows = ((roster ?? []) as Array<{
+    user_id: string;
+    is_organizer: boolean | null;
+    metadata: unknown;
+    left_at: string | null;
+  }>).filter((row) => row.left_at === null);
+
+  const floor = Math.max(minimum, activeRows.length);
+  if (capacity < floor) {
+    throw new Error(`Jumlah pemain minimal ${floor} untuk pertandingan ini.`);
+  }
+
+  const hostRows = activeRows.filter((row) => row.is_organizer).length;
+  const confirmed = activeRows.filter(
+    (row) => row.is_organizer || asParticipantMetadata(row.metadata).status === "confirmed"
+  ).length;
+
+  const { error: updateError } = await supabase
+    .from("matches")
+    .update({
+      max_players: capacity,
+      metadata: { ...meta, open_slots: Math.max(1, capacity - hostRows) },
+      status: confirmed >= capacity ? "full" : "open",
+    })
+    .eq("id", matchId);
+  if (updateError) throw updateError;
+
+  return { maxPlayers: capacity, openSlots: Math.max(1, capacity - hostRows) };
 }
 
 /**

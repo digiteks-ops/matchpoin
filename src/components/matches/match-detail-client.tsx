@@ -895,6 +895,7 @@ export function MatchDetailClient({
                       hostId={match.organizerId}
                       category={match.category}
                       participants={match.participants}
+                      maxPlayers={match.maxPlayers}
                       mode={isSinglesMatch ? "singles" : "doubles"}
                       canManage={canManageRotation}
                     />
@@ -951,6 +952,27 @@ export function MatchDetailClient({
                         </p>
                       </div>
                     )}
+
+                    {/* Setelah jumlah pemain diubah dan masih ada slot kosong,
+                        host dapat langsung mengisi dari komunitas yang dikelola. */}
+                    {viewer.isOrganizer &&
+                      match.status === "open" &&
+                      match.availableSlots > 0 &&
+                      (match.communityId ? (
+                        <MatchCommunityAddPanel
+                          matchId={match.id}
+                          availableSlots={match.availableSlots}
+                          playersPerTeam={isSinglesMatch ? 1 : playersPerTeam}
+                          team1Count={team1Players}
+                          team2Count={team2Players}
+                          autoTeam={isSinglesMatch ? "opponent" : "balanced"}
+                        />
+                      ) : hostCommunities.length > 0 ? (
+                        <MatchCommunityAttachPanel
+                          matchId={match.id}
+                          communities={hostCommunities}
+                        />
+                      ) : null)}
                   </>
                 ) : (
                   [1, 2].map((teamNumber) => {
@@ -1158,7 +1180,8 @@ export function MatchDetailClient({
                 />
               )}
 
-            {viewer.isOrganizer &&
+            {!isRotation &&
+              viewer.isOrganizer &&
               match.status === "open" &&
               match.communityId &&
               match.availableSlots > 0 && (

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -100,6 +101,7 @@ export function MatchRotationPanel({
   hostId,
   category,
   participants,
+  maxPlayers,
   mode,
   canManage,
 }: {
@@ -107,9 +109,11 @@ export function MatchRotationPanel({
   hostId: string;
   category: MatchCategory;
   participants: RotationParticipant[];
+  maxPlayers: number;
   mode: "singles" | "doubles";
   canManage: boolean;
 }) {
+  const router = useRouter();
   const players = useMemo(
     () =>
       participants.map((participant) => ({
@@ -125,6 +129,8 @@ export function MatchRotationPanel({
   const [scores, setScores] = useState<Record<string, RotationScoreDraft>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [capacityInput, setCapacityInput] = useState(String(maxPlayers));
+  const [capacitySaving, setCapacitySaving] = useState(false);
   const [restored, setRestored] = useState(false);
   // Menyimpan berapa match yang sudah dikunci. Selama ada match tersimpan,
   // perubahan daftar pemain (misalnya pemain pulang / pengganti masuk) tidak
@@ -248,6 +254,51 @@ export function MatchRotationPanel({
   const totalRating = (ids: string[]) =>
     ids.reduce((total, id) => total + (ratingById.get(id) ?? 0), 0);
   const nameOf = (id: string) => nameById.get(id) ?? "Pemain";
+
+  useEffect(() => {
+    setCapacityInput(String(maxPlayers));
+  }, [maxPlayers]);
+
+  const capacityDirty = Number(capacityInput) !== maxPlayers;
+
+  /**
+   * Menyimpan jumlah pemain ke server. Peserta yang sudah ada tetap dihitung
+   * server sebagai batas bawah, jadi host tidak bisa "menghapus" slot pemain
+   * yang sudah terdaftar lewat angka yang lebih kecil.
+   */
+  const saveCapacity = async () => {
+    const target = Number(capacityInput);
+    if (!Number.isInteger(target) || target < 1) {
+      setError("Jumlah pemain harus bilangan bulat minimal 1.");
+      return;
+    }
+    setCapacitySaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/matches/${parentMatchId}/capacity`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ capacity: target }),
+      });
+      const json = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+        maxPlayers?: number;
+      };
+      if (!response.ok || !json.success) {
+        setError(json.message || "Gagal mengubah jumlah pemain.");
+        return;
+      }
+      setNotice(json.message || `Jumlah pemain diubah menjadi ${target}.`);
+      router.refresh();
+    } catch (fetchError) {
+      logError("match.capacity.update", fetchError, { matchId: parentMatchId });
+      setError(isOffline() ? ERROR_NETWORK : ERROR_GENERIC);
+    } finally {
+      setCapacitySaving(false);
+    }
+  };
 
   const draftFor = (match: RotationMatch): RotationScoreDraft => {
     const draft = scores[match.id];
@@ -645,6 +696,38 @@ export function MatchRotationPanel({
                 className="h-8 w-16 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700 disabled:bg-slate-100 disabled:text-slate-400"
               />
             </label>
+            <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+              Jumlah pemain
+              <input
+                type="number"
+                min={Math.max(players.length, mode === "singles" ? 2 : 4)}
+                value={capacityInput}
+                disabled={capacitySaving}
+                onChange={(event) => setCapacityInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && capacityDirty && !capacitySaving) {
+                    event.preventDefault();
+                    void saveCapacity();
+                  }
+                }}
+                className="h-8 w-16 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700 disabled:bg-slate-100 disabled:text-slate-400"
+              />
+            </label>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1 text-[11px]"
+              disabled={capacitySaving || !capacityDirty}
+              onClick={() => void saveCapacity()}
+            >
+              {capacitySaving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              Simpan
+            </Button>
             <Button
               type="button"
               size="sm"
