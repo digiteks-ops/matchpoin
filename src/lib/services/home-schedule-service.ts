@@ -23,7 +23,7 @@ const SELECT = `
 
 /**
  * Jadwal pertandingan terbuka milik siapa pun, untuk kartu
- * "Format Papan Skor & Jadwal" di beranda.
+ * "Jadwal Pertandingan Terdekat" di beranda.
  *
  * Dibaca dengan klien anon (bukan sesi pengunjung) dan di-cache 60 detik:
  * beranda adalah halaman publik yang paling sering dibuka, jadi isinya tidak

@@ -1,5 +1,5 @@
 /**
- * Menyusun baris kartu "Format Papan Skor & Jadwal" di beranda dari jadwal
+ * Menyusun baris kartu "Jadwal Pertandingan Terdekat" di beranda dari jadwal
  * pertandingan yang benar-benar dibuat pemain lain (match open/full mendatang).
  *
  * Modul ini murni: tanpa akses jaringan, tanpa tanggal "sekarang" implisit,
