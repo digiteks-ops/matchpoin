@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { PlayerName } from "@/components/players/player-name";
-import { ArrowLeft, Calendar, Clock, MapPin, Plus, Trophy, Users } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronDown, Clock, MapPin, Plus, Trophy, Users } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { matchStatusLabel } from "@/lib/matches/constants";
 import { matchStartInstant } from "@/lib/matches/challenge-core.mjs";
@@ -169,21 +169,29 @@ export default async function MyMatchesPage() {
         )}
 
         {sections.map((section) => (
-          <section key={section.key} className="space-y-3">
-            <div>
-              <h2 className="flex items-center gap-2 font-heading text-lg font-extrabold text-slate-900">
-                {section.key === "completed" ? (
-                  <Trophy className="h-4 w-4 text-matchpoin-tennis" />
-                ) : (
-                  <Calendar className="h-4 w-4 text-matchpoin-tennis" />
-                )}
-                {section.title}
-                <Badge variant="secondary" className="text-[10px]">
-                  {section.matches.length}
-                </Badge>
-              </h2>
-              <p className="text-[11px] text-slate-500">{section.description}</p>
-            </div>
+          <details key={section.key} open className="group space-y-3">
+            <summary className="flex cursor-pointer list-none items-start justify-between gap-3 marker:hidden [&::-webkit-details-marker]:hidden">
+              <div className="min-w-0">
+                <h2 className="flex items-center gap-2 font-heading text-lg font-extrabold text-slate-900">
+                  {section.key === "completed" ? (
+                    <Trophy className="h-4 w-4 text-matchpoin-tennis" />
+                  ) : (
+                    <Calendar className="h-4 w-4 text-matchpoin-tennis" />
+                  )}
+                  {section.title}
+                  <Badge variant="secondary" className="text-[10px]">
+                    {section.matches.length}
+                  </Badge>
+                </h2>
+                <p className="text-[11px] text-slate-500">{section.description}</p>
+              </div>
+              <span
+                aria-hidden
+                className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-transform group-open:rotate-180"
+              >
+                <ChevronDown className="h-4 w-4" />
+              </span>
+            </summary>
 
             <div className="grid gap-3 md:grid-cols-2">
               {section.matches.map((match) => (
@@ -278,7 +286,7 @@ export default async function MyMatchesPage() {
                 </Link>
               ))}
             </div>
-          </section>
+          </details>
         ))}
       </div>
     </div>
