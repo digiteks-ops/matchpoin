@@ -9,6 +9,17 @@ const panel = await read("src/components/matches/match-rotation-panel.tsx");
 const scheduler = await read("src/components/matches/mexicano-scheduler.tsx");
 const rules = await read("src/components/matches/match-rules-card.tsx");
 const constants = await read("src/lib/matches/constants.ts");
+const service = await read("src/lib/services/match-service.ts");
+const capacityRoute = await read("src/app/api/matches/[id]/capacity/route.ts");
+
+test("host dapat mengatur jumlah pemain di samping jumlah match", () => {
+  assert.match(panel, /Jumlah pemain/);
+  assert.match(panel, /\/api\/matches\/\$\{parentMatchId\}\/capacity/);
+  assert.match(detail, /maxPlayers=\{match\.maxPlayers\}/);
+  assert.match(service, /export async function updateMatchCapacity/);
+  assert.match(service, /max_players: capacity/);
+  assert.match(capacityRoute, /updateMatchCapacity\(params\.id, user\.id, capacity\)/);
+});
 
 test("open match ganda dengan lebih dari 4 pemain memakai rotasi otomatis", () => {
   assert.match(detail, /const isRotation =/);

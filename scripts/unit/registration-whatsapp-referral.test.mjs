@@ -50,7 +50,9 @@ test("callback menyimpan WhatsApp dari metadata akun baru", () => {
 
 test("tautan referral host memakai URL lengkap dan domain produksi", () => {
   assert.match(referralCard, /resolveReferralOrigin/);
-  assert.match(referralCard, /referralSignupUrl/);
+  // Tautan host kini memakai halaman /r/<kode> yang langsung menggabungkan
+  // pemain ke komunitas, bukan lagi formulir /register.
+  assert.match(referralCard, /referralJoinUrl/);
   assert.match(referralCard, /https:\/\/wa\.me\/\?text=/);
 });
 

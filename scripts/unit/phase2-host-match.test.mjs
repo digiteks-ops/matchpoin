@@ -310,7 +310,7 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
     "Mode & Pemain",
     "Jadwal & Lokasi",
     "Peserta",
-    "Pengulangan & Host",
+    "Pengulangan",
   ];
   let cursor = -1;
   for (const step of steps) {
@@ -358,11 +358,16 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
   assert.match(wizard, /tetap ketik nama lapangan/);
   assert.match(wizard, /selectLocationSuggestion/);
 
-  // Lebih dari 4 pemain otomatis Mexicano.
-  assert.match(wizard, /const autoMexicano = !isChallengeMatch && !isAdmin && totalPlayersForFormat > 4/);
-  assert.match(wizard, /const effectiveFormat: MatchFormat = autoMexicano \? "mexicano" : matchFormat/);
-  assert.match(wizard, /Mexicano otomatis\./);
+  // Open Match selalu Mexicano; pilihan Standar dihapus karena Tantang sudah ada.
+  assert.match(
+    wizard,
+    /const effectiveFormat: MatchFormat =\s*isChallengeMatch \|\| isAdmin \? "standard" : "mexicano"/
+  );
+  assert.doesNotMatch(wizard, /label: "Standar"/);
+  assert.match(wizard, /Format Mexicano otomatis\./);
   assert.match(wizard, /format: effectiveFormat/);
+  // Peran host dipilih di langkah Mode & Pemain, bukan langkah Pengulangan.
+  assert.match(wizard, /Host Ikut Bermain\?/);
 });
 
 test("pencarian lokasi memakai Google Maps bila tersedia dan tetap bisa manual", async () => {

@@ -14,6 +14,7 @@ const messagesRoute = await read("src/app/api/chat/[conversationId]/messages/rou
 const layout = await read("src/app/layout.tsx");
 const navbar = await read("src/components/layout/navbar.tsx");
 const matchDetail = await read("src/components/matches/match-detail-client.tsx");
+const globalsCss = await read("src/app/globals.css");
 
 test("widget chat mengambang terpasang di root layout untuk semua halaman", () => {
   assert.match(layout, /import \{ FloatingChatLoader \} from "@\/components\/chat\/floating-chat-loader"/);
@@ -27,7 +28,11 @@ test("widget chat mengambang terpasang di root layout untuk semua halaman", () =
   // Tombol mengambang + panel dialog, bukan halaman /chat.
   assert.match(widget, /aria-label=\{isOpen \? "Tutup chat" : "Buka chat"\}/);
   assert.match(widget, /role="dialog"/);
-  assert.match(widget, /fixed bottom-\[5\.5rem\] right-4/);
+  // Posisi vertikal FAB diatur kelas .fab-chat di globals.css (menghitung
+  // safe-area, tab bar mobile, dan banner pasang), bukan utilitas Tailwind.
+  assert.match(widget, /fab-chat fixed right-4/);
+  assert.match(globalsCss, /\.fab-chat\s*\{[^}]*bottom:/);
+  assert.match(globalsCss, /\.chat-panel-bottom\s*\{[^}]*bottom:/);
 });
 
 test("navbar tidak lagi menampilkan menu chat; chat hanya lewat widget mengambang", () => {

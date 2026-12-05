@@ -209,9 +209,12 @@ test("upload foto bukti memakai route privat dan object key", async () => {
 test("tombol floating chat admin terpasang di layout", async () => {
   const layout = await read("src/app/layout.tsx");
   const float = await read("src/components/layout/whatsapp-float.tsx");
+  const css = await read("src/app/globals.css");
   assert.match(layout, /<WhatsappFloat \/>/);
   assert.match(float, /adminWhatsappUrl\(/);
-  assert.match(float, /fixed bottom-/);
+  // Offset vertikal ditetapkan .fab-wa agar tidak menumpuk FAB chat.
+  assert.match(float, /fab-wa fixed right-4/);
+  assert.match(css, /\.fab-wa\s*\{[^}]*bottom:/);
 });
 
 test("notifikasi WhatsApp dikirim ke lawan saat host menantang", async () => {

@@ -60,13 +60,13 @@ test("scheduler memakai pemain terdaftar, total match, dan submit skor langsung"
   assert.match(scheduler, /Tambah Match/);
   assert.match(scheduler, /Buat Ulang Jadwal/);
   assert.match(scheduler, /generateSchedule/);
-  assert.match(scheduler, /Catat Hasil/);
+  assert.match(scheduler, /Aturan Pertandingan/);
   assert.doesNotMatch(scheduler, /Presisi/);
   assert.match(scheduler, /Simpan Semua Skor/);
   assert.equal(
-    scheduler.indexOf("Catat Hasil") < scheduler.indexOf("Tambah Match"),
+    scheduler.indexOf("Aturan Pertandingan") < scheduler.indexOf("Tambah Match"),
     true,
-    "tombol Tambah Match harus berada di dalam bagian Catat Hasil"
+    "tombol Tambah Match harus berada di dalam bagian Aturan Pertandingan"
   );
   assert.doesNotMatch(scheduler, /MatchRankBadge/);
   assert.match(scheduler, /form\.set\("source", "mexicano"\)/);
