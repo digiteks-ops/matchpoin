@@ -133,24 +133,25 @@ Ini yang paling penting untuk agent berikutnya. Jangan klaim bagian ini beres.
 
 ---
 
-## 5. Sisa risiko / temuan audit yang belum diperbaiki
+## 5. Temuan audit dan keputusan produk
 
-Urut dari paling penting. Saya **tidak** mengubahnya karena butuh keputusan produk.
+Temuan 1–3 sudah diputuskan dan diterapkan. Temuan 4–5 tetap catatan teknis.
 
-1. **Auto-join lewat tautan share tanpa konfirmasi pengguna** (penting).
-   `matchSharePath` menambahkan `?join=1`, dan `MatchDetailClient` langsung memanggil
-   `POST /api/matches/[id]/join` untuk setiap pengunjung yang login dan belum menjadi
-   peserta. Efeknya: siapa pun yang membuka tautan WhatsApp otomatis **mengajukan**
-   bergabung ke laga. Ini disengaja menurut komentar kode, tetapi berarti membuka
-   tautan = tindakan. Pertimbangkan tombol "Gabung" eksplisit, atau batasi auto-join
-   hanya pada tautan referral `/r/`.
-2. **`GET /r/<kode>` melakukan efek samping** (nit/desain). Halaman referral
-   memanggil `requestJoinCommunity` saat dirender, sehingga prefetch tautan oleh
-   browser/klien bisa membuat permintaan bergabung tanpa klik nyata. Pertimbangkan
-   memindahkannya ke Server Action/POST.
-3. **`resolveMatchShareReferralCode` mengutamakan komunitas milik pembagi tautan**
-   (perilaku baru). Bila yang membagikan bukan host komunitas laga, atribusi referral
-   berpindah ke komunitas si pembagi. Pastikan ini memang yang diinginkan bisnis.
+1. **Tautan share pertandingan = auto request, bukan auto join.** ✅
+   `matchSharePath` tetap membawa `?join=1`, dan `MatchDetailClient` memanggil
+   `POST /api/matches/[id]/join` yang membuat baris pending. Penerima tidak langsung
+   menjadi peserta; host tetap menyetujui. Prop klien diganti menjadi `autoRequest`
+   agar maksudnya eksplisit.
+2. **Auto-join komunitas hanya dari tautan host, tanpa efek samping GET.** ✅
+   Tautan yang dibuat dasbor host membawa `?autoJoin=1`. Halaman `/r/<kode>` tidak
+   menulis apa pun saat dirender; komponen klien memanggil
+   `POST /api/communities/referral-join` setelah halaman benar-benar dibuka. Tautan
+   tanpa `autoJoin=1` hanya mencatat referral lalu diarahkan ke halaman komunitas,
+   tanpa auto-join. Prefetch tidak memicu keanggotaan.
+3. **Atribusi referral tautan pertandingan.** ✅
+   `resolveMatchShareReferralCode` tidak lagi mengutamakan komunitas pembagi tautan.
+   Atribusi selalu ke komunitas laga atau komunitas penyelenggara, sehingga pemain
+   lain yang membagikan tautan tidak mengalihkan referral ke komunitasnya.
 4. **Fallback `total_exp` hanya sekali** (nit). Bila migrasi 00073 belum jalan *dan*
    `last_seen_at` juga tidak ada, rantai fallback tidak mencakup kombinasi itu.
    Saat ini tidak relevan karena 00073 sudah terpasang di live.
