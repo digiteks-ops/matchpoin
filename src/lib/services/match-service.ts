@@ -1587,10 +1587,17 @@ export async function addCommunityPlayersToMatch(
     throw new Error("Sebagian pemain sudah terdaftar atau sedang menunggu di pertandingan ini.");
   }
 
-  // Slot awal hanya patokan: host tetap boleh menambah lebih banyak (atau
-  // lebih sedikit) pemain komunitas. Kapasitas pertandingan diperluas otomatis
-  // agar seluruh pemain yang dipilih tetap masuk.
-  const targetCapacity = Math.max(context.capacity, context.confirmedCount + requested.length);
+  // Jumlah slot dikunci saat pertandingan dibuat. Menambah pemain komunitas
+  // tidak boleh memperluas kapasitas; sisa slot yang tersedia menjadi batas.
+  const availableSlots = Math.max(0, context.capacity - context.confirmedCount);
+  if (requested.length > availableSlots) {
+    throw new Error(
+      availableSlots === 0
+        ? "Slot pertandingan sudah penuh."
+        : `Slot tersisa ${availableSlots}. Kurangi jumlah pemain yang dipilih.`
+    );
+  }
+  const targetCapacity = context.capacity;
 
   const { data: profiles, error: profileError } = await supabase
     .from("public_players")
@@ -1705,23 +1712,6 @@ export async function addCommunityPlayersToMatch(
       });
       if (error) throw error;
     }
-  }
-
-  // Perluas kapasitas bila host menambah melebihi slot yang dibuka.
-  if (targetCapacity > context.capacity) {
-    const hostRows = context.hasHostRow ? 1 : 0;
-    const declaredSlots = Number(context.meta.open_slots);
-    const nextOpenSlots = Math.max(
-      Number.isFinite(declaredSlots) ? declaredSlots : 0,
-      Math.max(1, targetCapacity - hostRows)
-    );
-    await supabase
-      .from("matches")
-      .update({
-        max_players: targetCapacity,
-        metadata: { ...context.meta, open_slots: nextOpenSlots },
-      })
-      .eq("id", matchId);
   }
 
   await resyncPlayerCount(supabase, matchId);

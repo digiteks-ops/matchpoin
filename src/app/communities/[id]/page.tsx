@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/card";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { CommunityMembershipActions } from "@/components/community/community-membership-actions";
+import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/errors";
 import {
@@ -24,19 +25,25 @@ import {
   type CommunityWithMeta,
 } from "@/lib/supabase/community-service";
 import type { CommunityLeague } from "@/lib/community/community-league-core.mjs";
-import { formatIndonesianDate } from "@/lib/utils";
+import {
+  clampPage,
+  pageOffset,
+  parsePageParam,
+  totalPagesFor,
+} from "@/lib/players/pagination";
 import { MapPin, MessageCircle, Trophy, Users } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-function initialOf(value: string): string {
-  return value.trim().charAt(0).toUpperCase() || "P";
-}
+/** Liga Komunitas menampilkan maksimal 15 pemain per halaman. */
+const LEAGUE_PAGE_SIZE = 15;
 
 export default async function CommunityPage({
   params,
+  searchParams,
 }: {
   params: { id: string };
+  searchParams?: { page?: string };
 }) {
   let community: CommunityWithMeta | null = null;
   try {
@@ -62,6 +69,11 @@ export default async function CommunityPage({
   }
 
   const chatUrl = whatsappChatUrl(community.admin_phone);
+
+  const leagueTotalPages = totalPagesFor(league.rows.length, LEAGUE_PAGE_SIZE);
+  const leaguePage = clampPage(parsePageParam(searchParams?.page), leagueTotalPages);
+  const leagueStart = pageOffset(leaguePage, LEAGUE_PAGE_SIZE);
+  const leagueRows = league.rows.slice(leagueStart, leagueStart + LEAGUE_PAGE_SIZE);
 
   const supabase = createClient();
   const {
@@ -212,7 +224,7 @@ export default async function CommunityPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {league.rows.map((row) => (
+                    {leagueRows.map((row) => (
                       <tr
                         key={row.userId}
                         className="border-b border-slate-50 last:border-0"
@@ -243,63 +255,22 @@ export default async function CommunityPage({
                 </table>
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-slate-200">
-          <CardHeader>
-            <CardTitle className="text-base">Anggota Komunitas</CardTitle>
-            <CardDescription className="text-xs">
-              {community.member_count} pemain disetujui. Admin komunitas tampil
-              terpisah dan tidak dihitung sebagai anggota.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              <li className="flex items-center gap-3 rounded-xl border border-matchpoin-navy/20 bg-matchpoin-navy/5 p-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-matchpoin-navy text-xs font-bold text-matchpoin-tennis">
-                  {initialOf(community.admin_name || "Admin")}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold text-slate-800">
-                    {community.admin_name || "Admin komunitas"}
-                  </span>
-                  <span className="block text-[10px] text-slate-500">
-                    Admin komunitas
-                  </span>
-                </span>
-              </li>
-              {members.map((member) => {
-                const name = member.display_name || member.full_name || "Pemain";
-                return (
-                  <li
-                    key={member.id}
-                    className="flex items-center gap-3 rounded-xl border border-slate-100 p-3"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-matchpoin-navy text-xs font-bold text-matchpoin-tennis">
-                      {initialOf(name)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-semibold text-slate-800">
-                        {name}
-                      </span>
-                      <span className="block text-[10px] text-slate-400">
-                        {member.role === "host" ? "Host" : "Pemain"} · Bergabung{" "}
-                        {formatIndonesianDate(member.joined_at, {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            {members.length === 0 && (
-              <p className="mt-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
-                Belum ada pemain yang bergabung.
-              </p>
+            {league.rows.length > 0 && (
+              <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                <p className="text-center text-[11px] text-slate-500">
+                  Menampilkan {leagueStart + 1}–{leagueStart + leagueRows.length} dari{" "}
+                  {league.rows.length} pemain
+                </p>
+                <Pagination
+                  page={leaguePage}
+                  totalPages={leagueTotalPages}
+                  hrefForPage={(page) =>
+                    page <= 1
+                      ? `/communities/${community.id}`
+                      : `/communities/${community.id}?page=${page}`
+                  }
+                />
+              </div>
             )}
           </CardContent>
         </Card>
