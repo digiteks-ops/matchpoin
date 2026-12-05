@@ -132,9 +132,6 @@ export function LeagueQualificationLeaderboard() {
               {QUALIFICATION_SLOTS} besar Intermediate setiap kategori.
             </CardDescription>
           </div>
-          <Badge variant="outline" className="text-[10px] font-semibold">
-            Main Event
-          </Badge>
         </div>
       </CardHeader>
 
