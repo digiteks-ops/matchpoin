@@ -489,29 +489,15 @@ export async function getCommunityLeague(
 /**
  * Kode referral yang dipakai saat membagikan tautan pertandingan.
  *
- * Utamakan komunitas milik pengguna yang membagikan tautan agar atribusi
- * referral mengarah ke pembagi tautan bila ia host komunitas; bila tidak ada,
- * pakai komunitas laga lalu komunitas penyelenggara.
+ * Atribusi selalu mengarah ke komunitas laga atau komunitas penyelenggara,
+ * bukan komunitas orang yang membagikan tautan. Dengan begitu tautan yang
+ * dibagikan pemain lain tidak mengalihkan referral ke komunitasnya sendiri.
  */
 export async function resolveMatchShareReferralCode(input: {
-  sharerId?: string | null;
   communityId?: string | null;
   organizerId?: string | null;
 }): Promise<string | null> {
   const supabase = createClient();
-
-  if (input.sharerId) {
-    const { data } = await supabase
-      .from("communities")
-      .select("referral_code")
-      .eq("admin_id", input.sharerId)
-      .order("created_at", { ascending: true })
-      .limit(1);
-    const sharerCode = Array.isArray(data) ? data[0]?.referral_code : null;
-    if (typeof sharerCode === "string" && sharerCode) {
-      return sharerCode;
-    }
-  }
 
   if (input.communityId && isCommunityId(input.communityId)) {
     const { data } = await supabase

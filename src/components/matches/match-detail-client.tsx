@@ -89,8 +89,8 @@ interface MatchDetailClientProps {
   hostCommunities?: CommunityOption[];
   /** Kode referral host/komunitas yang ikut di tautan berbagi pertandingan. */
   shareReferralCode?: string | null;
-  /** Datang dari tautan share: penonton yang memenuhi syarat otomatis mengajukan bergabung. */
-  autoJoin?: boolean;
+  /** Datang dari tautan share: penonton yang memenuhi syarat otomatis mengajukan permohonan bergabung. */
+  autoRequest?: boolean;
 }
 
 const RESULT_STATUS_LABEL: Record<MatchResultView["status"], string> = {
@@ -119,11 +119,11 @@ export function MatchDetailClient({
   justCreated = false,
   hostCommunities = [],
   shareReferralCode = null,
-  autoJoin = false,
+  autoRequest = false,
 }: MatchDetailClientProps) {
   const router = useRouter();
   const busyRef = useRef(false);
-  const autoJoinHandled = useRef(false);
+  const autoRequestHandled = useRef(false);
   const [result, setResult] = useState<MatchResultView | null>(initialResult);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +145,7 @@ export function MatchDetailClient({
   const shareRef = normalizeReferralCode(shareReferralCode);
   const shareUrl = matchShareUrl(shareOrigin, match.id, shareRef);
   const sharePath = matchSharePath(match.id, shareRef);
-  const nextPath = autoJoin ? sharePath : `/matches/${match.id}`;
+  const nextPath = autoRequest ? sharePath : `/matches/${match.id}`;
   const loginHref = `/login?redirectTo=${encodeURIComponent(nextPath)}${
     shareRef ? `&ref=${encodeURIComponent(shareRef)}` : ""
   }`;
@@ -454,10 +454,11 @@ export function MatchDetailClient({
 
   /**
    * Tautan share pertandingan membawa `join=1`. Penerima yang sudah masuk dan
-   * memenuhi syarat langsung mengajukan bergabung tanpa menekan tombol lagi;
-   * tamu diarahkan masuk/daftar dulu lalu kembali ke halaman ini.
+   * memenuhi syarat langsung mengajukan permohonan bergabung (status pending,
+   * bukan menjadi peserta otomatis); tamu diarahkan masuk/daftar dulu lalu
+   * kembali ke halaman ini.
    */
-  const handleAutoJoin = useCallback(async () => {
+  const handleAutoRequest = useCallback(async () => {
     const json = await callApi(`/api/matches/${match.id}/join`);
     if (json) {
       setNotice("Permohonan bergabung otomatis terkirim dari tautan share.");
@@ -466,8 +467,8 @@ export function MatchDetailClient({
   }, [callApi, match.id, router]);
 
   useEffect(() => {
-    if (!autoJoin || autoJoinHandled.current) return;
-    autoJoinHandled.current = true;
+    if (!autoRequest || autoRequestHandled.current) return;
+    autoRequestHandled.current = true;
 
     if (!viewer.id) {
       router.replace(loginHref);
@@ -483,8 +484,8 @@ export function MatchDetailClient({
     }
     if (match.status !== "open" || isFull) return;
 
-    void handleAutoJoin();
-  }, [autoJoin, handleAutoJoin, isFull, loginHref, match.status, router, viewer]);
+    void handleAutoRequest();
+  }, [autoRequest, handleAutoRequest, isFull, loginHref, match.status, router, viewer]);
 
   const handleCancelRequest = async () => {
     if (!window.confirm("Batalkan permohonan slot Anda? Host tidak akan melihat permohonan ini lagi.")) return;
