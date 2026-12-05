@@ -60,6 +60,7 @@ const config: Config = {
         ball: "#A6FF00",
         line: "rgba(11, 31, 68, 0.12)",
         win: "#0E7C4A",
+        "win-tint": "#E7F6EE",
         warn: "#B45309",
         danger: "#B42318",
         // MATCHPOIN Brand Palette
