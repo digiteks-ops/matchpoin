@@ -4,8 +4,8 @@
  */
 export const PLAYERS_PAGE_SIZE = 21;
 
-/** `/leaderboard` menampilkan 20 pemain per halaman. */
-export const LEADERBOARD_PAGE_SIZE = 20;
+/** `/leaderboard` menampilkan 15 pemain per halaman. */
+export const LEADERBOARD_PAGE_SIZE = 15;
 
 /** Batas atas `?limit=` yang diterima API (bukan ukuran halaman default). */
 export const PLAYERS_MAX_PAGE_SIZE = 500;
