@@ -52,3 +52,9 @@ test-results/
 
 # Local database backups (contain personal data)
 backups/
+.vercel
+
+# Local video/capture scratch space (multi-GB ffmpeg frames, never shipped)
+.video-build/
+# Rendered promo video from .video-build; not referenced by the app.
+public/matchpoin-promo-9x16.mp4
