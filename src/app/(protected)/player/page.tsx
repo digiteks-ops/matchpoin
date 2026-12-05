@@ -7,6 +7,8 @@ import { InviteActions } from "@/components/dashboard/invite-actions";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { PlayerName } from "@/components/players/player-name";
 import { CalibrationBadge, CalibrationNote } from "@/components/players/calibration-badge";
+import { LevelBadge } from "@/components/players/level-badge";
+import { ExpProgress } from "@/components/players/exp-progress";
 import { createClient } from "@/lib/supabase/server";
 import {
   countPendingJoinRequests,
@@ -104,10 +106,11 @@ export default async function PlayerDashboardPage() {
   const isHostAccount = roles.includes("host");
   if (isAdminAccount) redirect("/admin");
 
-  const [userResult, profileResult, ratingResult] = await Promise.all([
+  const [userResult, profileResult, ratingResult, expResult] = await Promise.all([
     supabase.from("users").select("full_name, email, avatar_url").eq("id", authUser.id).maybeSingle(),
     supabase.from("player_profiles").select("display_name, completion_score").eq("user_id", authUser.id).maybeSingle(),
     supabase.from("player_ratings").select("current_rating, peak_rating, matches_played, wins, losses, valid_match_count").eq("user_id", authUser.id).maybeSingle(),
+    supabase.from("player_exp").select("total_exp").eq("user_id", authUser.id).maybeSingle(),
   ]);
 
   const [stats, myMatches, invites, myCommunities] = await Promise.all([
@@ -139,6 +142,7 @@ export default async function PlayerDashboardPage() {
 
   const currentRating = Number(rating?.current_rating ?? MPR_STARTING_RATING);
   const validMatches = Number(rating?.valid_match_count ?? 0);
+  const totalExp = Number((expResult.data as { total_exp?: number | string | null } | null)?.total_exp ?? 0);
   const matchesPlayed = rating?.matches_played ?? stats?.totalMatches ?? 0;
   const matchesWon = rating?.wins ?? stats?.wins ?? 0;
   const winRate = matchesPlayed > 0 ? Math.round((matchesWon / matchesPlayed) * 100) : 0;
@@ -152,6 +156,7 @@ export default async function PlayerDashboardPage() {
           <div>
             <h1 className="flex items-center gap-2 text-xl sm:text-2xl font-extrabold font-heading text-ink">
               Halo, <PlayerName name={displayName} rating={currentRating} ratingClassName="font-medium text-slate-500" />
+              <LevelBadge totalExp={totalExp} className="text-[10px] px-1.5" />
               <CalibrationBadge validMatchCount={validMatches} className="text-[10px] px-1.5" />
             </h1>
             <p className="text-slate-500 text-xs sm:text-sm mt-0.5">
@@ -198,7 +203,7 @@ export default async function PlayerDashboardPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <Card className="border-slate-200">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
@@ -219,6 +224,15 @@ export default async function PlayerDashboardPage() {
                 {mprCategoryLabel(currentRating)} · {validMatches} laga valid
               </p>
               <CalibrationNote validMatchCount={validMatches} className="mt-1" />
+            </CardContent>
+          </Card>
+
+          <Card className="border-slate-200">
+            <CardContent className="p-4">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                Level Pemain (EXP)
+              </span>
+              <ExpProgress totalExp={totalExp} className="mt-1" />
             </CardContent>
           </Card>
 

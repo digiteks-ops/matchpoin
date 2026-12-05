@@ -127,6 +127,8 @@ export interface MatchParticipantInfo {
   gender: string | null;
   rating: number;
   showRating?: boolean;
+  /** Total EXP pemain (Player EXP & Level, terpisah dari MPR). */
+  totalExp?: number | null;
   isOrganizer: boolean;
   status: "confirmed" | "pending" | "rejected" | "invited" | "declined" | "cancelled";
   team?: 1 | 2;
@@ -145,6 +147,8 @@ export interface OpenMatchDetail {
   organizerName: string;
   /** Rating MPR penyelenggara; null bila tidak diketahui. */
   organizerRating?: number | null;
+  /** Total EXP penyelenggara (Player EXP & Level, terpisah dari MPR). */
+  organizerTotalExp?: number | null;
   organizerAvatarUrl?: string | null;
   communityId?: string | null;
   communityName?: string | null;

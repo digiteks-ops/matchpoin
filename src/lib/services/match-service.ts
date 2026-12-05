@@ -354,24 +354,37 @@ async function getProfilesForUsers(userIds: string[]) {
   const unique = Array.from(new Set(userIds.filter(Boolean)));
   const profileMap = new Map<
     string,
-    { full_name: string | null; avatar_url: string | null; gender: string | null; rating: number }
+    { full_name: string | null; avatar_url: string | null; gender: string | null; rating: number; total_exp: number }
   >();
   if (unique.length === 0) return profileMap;
 
   // Single batched lookup for every card: `public_players` is a view that joins
   // users + player_profiles + player_ratings, so one query returns name, avatar
   // and rating for all organizers/participants. No per-card query (no N+1).
-  const { data: publicRows } = await supabase
+  const { data: publicRows, error: publicError } = await supabase
     .from("public_players")
-    .select("user_id, full_name, display_name, avatar_url, current_rating")
+    .select("user_id, full_name, display_name, avatar_url, current_rating, total_exp")
     .in("user_id", unique);
 
-  (publicRows ?? []).forEach((row) => {
+  // Sebelum migration 00073 kolom `total_exp` belum ada di view: ulangi tanpa
+  // kolom tersebut (EXP dianggap 0) supaya halaman match tetap tampil.
+  const expMissing = Boolean(publicError?.message?.includes("total_exp"));
+  const rows = expMissing
+    ? (
+        await supabase
+          .from("public_players")
+          .select("user_id, full_name, display_name, avatar_url, current_rating")
+          .in("user_id", unique)
+      ).data ?? []
+    : publicRows ?? [];
+
+  rows.forEach((row) => {
     profileMap.set(row.user_id, {
       full_name: row.full_name ?? row.display_name ?? "Pemain",
       avatar_url: row.avatar_url ?? null,
       gender: null,
       rating: Number(row.current_rating ?? MPR_STARTING_RATING),
+      total_exp: Number((row as { total_exp?: number | string | null }).total_exp ?? 0),
     });
   });
 
@@ -379,18 +392,22 @@ async function getProfilesForUsers(userIds: string[]) {
   // those few ids with one extra batched query so names still resolve.
   const missing = unique.filter((id) => !profileMap.has(id));
   if (missing.length > 0) {
-    const [{ data: usersData }, { data: ratings }] = await Promise.all([
+    const [{ data: usersData }, { data: ratings }, { data: expRows }] = await Promise.all([
       supabase.from("users").select("id, full_name, avatar_url").in("id", missing),
       supabase.from("player_ratings").select("user_id, current_rating").in("user_id", missing),
+      supabase.from("player_exp").select("user_id, total_exp").in("user_id", missing),
     ]);
     const ratingMap = new Map<string, number>();
     (ratings ?? []).forEach((r) => ratingMap.set(r.user_id, Number(r.current_rating ?? MPR_STARTING_RATING)));
+    const expMap = new Map<string, number>();
+    (expRows ?? []).forEach((e) => expMap.set(e.user_id, Number(e.total_exp ?? 0)));
     (usersData ?? []).forEach((u) => {
       profileMap.set(u.id, {
         full_name: u.full_name ?? "Pemain",
         avatar_url: u.avatar_url ?? null,
         gender: null,
         rating: ratingMap.get(u.id) ?? MPR_STARTING_RATING,
+        total_exp: expMap.get(u.id) ?? 0,
       });
     });
   }
@@ -2653,7 +2670,7 @@ type ParticipantRow = {
   left_at?: string | null;
 };
 
-type ProfileMap = Map<string, { full_name: string | null; avatar_url: string | null; gender: string | null; rating: number }>;
+type ProfileMap = Map<string, { full_name: string | null; avatar_url: string | null; gender: string | null; rating: number; total_exp: number }>;
 
 function buildMatchDetail(
   match: MatchRow,
@@ -2687,6 +2704,7 @@ function buildMatchDetail(
         avatarUrl: profile?.avatar_url ?? null,
         gender: profile?.gender ?? null,
         rating: profile?.rating ?? MPR_STARTING_RATING,
+        totalExp: profile?.total_exp ?? 0,
         isOrganizer,
         status:
           participantMeta.status === "pending"
@@ -2744,6 +2762,8 @@ function buildMatchDetail(
   const organizerName = resolvedOrganizerName;
   const organizerRating =
     organizerParticipant?.rating ?? organizerProfile?.rating ?? null;
+  const organizerTotalExp =
+    organizerParticipant?.totalExp ?? organizerProfile?.total_exp ?? null;
   const organizerAvatarUrl =
     organizerParticipant?.avatarUrl ?? organizerProfile?.avatar_url ?? null;
 
@@ -2802,6 +2822,7 @@ function buildMatchDetail(
     organizerId: match.organizer_id,
     organizerName,
     organizerRating,
+    organizerTotalExp,
     organizerAvatarUrl,
     communityId: community?.id ?? null,
     communityName: community?.name ?? null,

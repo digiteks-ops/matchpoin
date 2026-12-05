@@ -357,4 +357,6 @@ export interface FullPlayerProfile {
   showRating?: boolean;
   /** Waktu login terakhir (ISO 8601); null bila belum pernah tercatat. */
   lastSeenAt?: string | null;
+  /** Total EXP pemain (Player EXP & Level, terpisah dari MPR). */
+  totalExp?: number | null;
 }

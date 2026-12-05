@@ -367,7 +367,7 @@ export function MatchDetailClient({
       busyRef.current = false;
       setIsBusy(false);
     }
-  };
+  }, []);
 
   const handleMovePlayer = async (participantUserId: string, team: 1 | 2) => {
     if (lineupBusyUserId) return;
@@ -817,7 +817,7 @@ export function MatchDetailClient({
               <div className="flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-slate-400" />
                 <span>
-                  Penyelenggara (Host): <strong className="text-slate-800"><PlayerName name={match.organizerName} rating={match.organizerRating} /></strong>
+                  Penyelenggara (Host): <strong className="text-slate-800"><PlayerName name={match.organizerName} rating={match.organizerRating} totalExp={match.organizerTotalExp} /></strong>
                   {match.communityName ? (
                     <span className="text-slate-500"> · {match.communityName}</span>
                   ) : null}
@@ -916,6 +916,7 @@ export function MatchDetailClient({
                                   <PlayerName
                                     name={participant.fullName}
                                     rating={participant.rating}
+                                    totalExp={participant.totalExp}
                                     ratingClassName="font-medium text-[10px] text-slate-500"
                                   />
                                   {isHostRow && (
@@ -983,7 +984,7 @@ export function MatchDetailClient({
                               </div>
                               <div className="min-w-0 flex-1">
                                 <p className="break-words text-xs font-semibold text-slate-800">
-                                  <PlayerName name={participant.fullName} rating={participant.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                                  <PlayerName name={participant.fullName} rating={participant.rating} totalExp={participant.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
                                 </p>
                                 <p className="mt-0.5 text-[10px] text-slate-400">
                                   {participant.userId === hostId || participant.isOrganizer ? "Host / Organizer" : team === 1 ? "Host's Partner" : isSinglesMatch ? "Lawan" : "Opponent Side"}
@@ -1070,7 +1071,7 @@ export function MatchDetailClient({
                     <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-slate-800 truncate">
-                          <PlayerName name={p.fullName} rating={p.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                          <PlayerName name={p.fullName} rating={p.rating} totalExp={p.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
                         </p>
                         <p className="text-[10px] text-slate-400">
                           {p.team === 2 ? "Tim Lawan" : "Tim Host"}
@@ -1121,7 +1122,7 @@ export function MatchDetailClient({
                     <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-slate-800 truncate">
-                          <PlayerName name={p.fullName} rating={p.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                          <PlayerName name={p.fullName} rating={p.rating} totalExp={p.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
                         </p>
                       </div>
                       <Button
@@ -1144,7 +1145,8 @@ export function MatchDetailClient({
               </Card>
             )}
 
-            {viewer.isOrganizer &&
+            {!isRotation &&
+              viewer.isOrganizer &&
               match.status === "open" &&
               !match.communityId &&
               !match.isChallenge &&
@@ -1499,7 +1501,7 @@ export function MatchDetailClient({
                           <ul className="text-[11px] text-slate-600 list-disc list-inside">
                             {finalTeam1.map((m) => (
                               <li key={m.userId}>
-                                <PlayerName name={m.fullName} rating={m.rating} ratingClassName="font-medium text-slate-500" />
+                                <PlayerName name={m.fullName} rating={m.rating} totalExp={m.totalExp} ratingClassName="font-medium text-slate-500" />
                                 {m.userId === hostId || m.isOrganizer ? " (Host)" : ""}
                               </li>
                             ))}
@@ -1523,7 +1525,7 @@ export function MatchDetailClient({
                           <ul className="text-[11px] text-slate-600 list-disc list-inside">
                             {finalTeam2.map((m) => (
                               <li key={m.userId}>
-                                <PlayerName name={m.fullName} rating={m.rating} ratingClassName="font-medium text-slate-500" />
+                                <PlayerName name={m.fullName} rating={m.rating} totalExp={m.totalExp} ratingClassName="font-medium text-slate-500" />
                               </li>
                             ))}
                           </ul>
@@ -1605,10 +1607,10 @@ export function MatchDetailClient({
           </div>
 
           <div className="space-y-4">
-            {viewer.isOrganizer && (
+            {viewer.id && (
               <Card
                 className={
-                  justCreated
+                  viewer.isOrganizer && justCreated
                     ? "border-emerald-300 bg-emerald-50/40"
                     : "border-slate-200"
                 }
@@ -1619,9 +1621,9 @@ export function MatchDetailClient({
                     Bagikan Tautan Pertandingan
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    {justCreated
+                    {viewer.isOrganizer && justCreated
                       ? "Pertandingan berhasil dibuat. Bagikan tautan ini agar pemain bisa mendaftar."
-                      : "Semua pengguna yang memiliki tautan ini dan sudah masuk dapat mendaftar, termasuk di luar komunitas."}
+                      : "Penerima tautan akan otomatis mengajukan bergabung ke pertandingan dan tercatat sebagai referral Anda."}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2.5 text-xs">
