@@ -131,6 +131,20 @@ async function checkSmtp() {
       `${json.smtp_host}:${json.smtp_port ?? "-"} sebagai ${json.smtp_user} ` +
         `(pengirim ${json.smtp_admin_email ?? "-"})`
     );
+
+    // SMTP kustom tidak otomatis menaikkan kuota. Selama rate limit masih 2/jam,
+    // email verifikasi ke-3 di jam yang sama tetap ditolak 429.
+    const emailRateLimit = Number(json.rate_limit_email_sent ?? 0);
+    if (emailRateLimit <= 2) {
+      fail(
+        "Batas email auth",
+        `${emailRateLimit} email/jam — terlalu rendah meski SMTP aktif. ` +
+          "Pendaftaran ke-3 di jam yang sama gagal 429 tanpa email terkirim. " +
+          "Jalankan: npm run setup:smtp"
+      );
+    } else {
+      ok("Batas email auth", `${emailRateLimit} email/jam`);
+    }
   } else {
     fail(
       "SMTP pengiriman email",

@@ -28,16 +28,39 @@ export function referralSignupUrl(origin, code) {
 }
 
 /**
+ * Tautan referral komunitas. Hanya tautan yang dibuat dari dasbor host yang
+ * membawa `autoJoin=1`; tautan tanpa penanda itu tetap mencatat referral tetapi
+ * tidak menggabungkan penerimanya secara otomatis.
+ *
+ * Halaman `/r/<kode>` tidak lagi melakukan efek samping saat dirender. Aksi
+ * bergabung dijalankan lewat POST dari komponen klien setelah halaman benar-
+ * benar dibuka, sehingga prefetch tautan tidak pernah membuat keanggotaan.
+ */
+export function referralJoinPath(code, options = {}) {
+  const normalized = normalizeReferralCode(code);
+  if (!normalized) return "/communities";
+  const path = `/r/${encodeURIComponent(normalized)}`;
+  return options.autoJoin ? `${path}?autoJoin=1` : path;
+}
+
+/** URL lengkap tautan referral komunitas. */
+export function referralJoinUrl(origin, code, options = {}) {
+  const base = typeof origin === "string" ? origin.replace(/\/+$/, "") : "";
+  return `${base}${referralJoinPath(code, options)}`;
+}
+
+/**
  * Tautan berbagi pertandingan yang sekaligus membawa kode referral host.
- * Pemain baru yang mendaftar lewat tautan ini otomatis tercatat sebagai
- * referral komunitas host, tanpa menghilangkan tujuan awal (detail laga).
+ * `join=1` membuat penerima tautan otomatis mengajukan permohonan bergabung ke
+ * laga (status pending, bukan langsung menjadi peserta); `ref` mencatat
+ * komunitas penyelenggara laga, bukan komunitas orang yang membagikan tautan.
  */
 export function matchSharePath(matchId, code) {
   const id = typeof matchId === "string" ? matchId.trim() : "";
   if (!id) return "";
-  const path = `/matches/${encodeURIComponent(id)}`;
+  const path = `/matches/${encodeURIComponent(id)}?join=1`;
   const normalized = normalizeReferralCode(code);
-  return normalized ? `${path}?ref=${encodeURIComponent(normalized)}` : path;
+  return normalized ? `${path}&ref=${encodeURIComponent(normalized)}` : path;
 }
 
 /** URL lengkap berbagi pertandingan (dipakai tombol Salin/WhatsApp). */

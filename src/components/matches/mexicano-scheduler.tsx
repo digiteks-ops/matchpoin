@@ -24,7 +24,6 @@ import {
   scoreButtonLabel,
 } from "@/lib/matches/score-edit-core.mjs";
 import {
-  MATCH_CATEGORY_LABELS,
   VALID_CATEGORIES,
   type MatchCategory,
 } from "@/lib/matches/constants";
@@ -201,7 +200,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   const [scores, setScores] = useState<Record<string, MatchScoreDraft>>({});
   const [scoreCategory, setScoreCategory] = useState<MatchCategory>("mens_doubles");
   const [hasSavedScore, setHasSavedScore] = useState(false);
-  const [categoryTouched, setCategoryTouched] = useState(false);
   const [sessionId, setSessionId] = useState("");
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -287,14 +285,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     return floor;
   }, [flatMatches, savedMatchIds]);
 
-  const scoreCategoryOptions = useMemo(
-    () =>
-      VALID_CATEGORIES.filter((value) =>
-        mode === "singles" ? value.includes("singles") : value.includes("doubles")
-      ).map((value) => ({ value, label: MATCH_CATEGORY_LABELS[value] })),
-    [mode]
-  );
-
   const categoryLocked = hasAnySavedScore || hasSavedScore;
 
   const ratingById = useMemo(() => {
@@ -332,11 +322,12 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     if (matchCount > maxMatches) setMatchCount(maxMatches);
   }, [canGenerate, maxMatches, matchCount]);
 
+  // Kategori skor diturunkan otomatis dari mode dan susunan pemain, karena
+  // rating Mexicano dihitung per individu. Host tidak perlu memilih manual.
   useEffect(() => {
-    if (categoryLocked || categoryTouched) return;
-    const suggested = suggestedCategory(mode, players);
-    if (suggested) setScoreCategory(suggested);
-  }, [categoryLocked, categoryTouched, mode, players]);
+    if (categoryLocked) return;
+    setScoreCategory(suggestedCategory(mode, players) ?? defaultCategory(mode));
+  }, [categoryLocked, mode, players]);
 
   useEffect(() => {
     let restoredSessionId = createSessionId();
@@ -353,7 +344,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
           scores?: Record<string, MatchScoreDraft>;
           scoreCategory?: MatchCategory;
           hasSavedScore?: boolean;
-          categoryTouched?: boolean;
           sessionId?: string;
         };
         if (typeof parsed.sessionId === "string" && parsed.sessionId) {
@@ -412,7 +402,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                     isScoreLocked(draft.status)
                   )
             );
-            setCategoryTouched(parsed.categoryTouched === true);
           }
         }
 
@@ -447,7 +436,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
           scores,
           scoreCategory,
           hasSavedScore,
-          categoryTouched,
           sessionId,
         })
       );
@@ -465,7 +453,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     scores,
     scoreCategory,
     hasSavedScore,
-    categoryTouched,
     sessionId,
   ]);
 
@@ -772,7 +759,6 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     setMeta(null);
     setScores({});
     setHasSavedScore(false);
-    setCategoryTouched(false);
     setMode("doubles");
     setScoreCategory(defaultCategory("doubles"));
     setMatchCount(STARTING_MATCHES);
@@ -1472,74 +1458,48 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
                       <ClipboardCheck className="h-4 w-4 text-matchpoin-tennis" />
-                      Catat Hasil
+                      Aturan Pertandingan
                     </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      Saran format: Race to {RACE_TO}. Skor bebas dan tidak boleh seri.
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      Saran format di bawah ini tidak mengikat. Host bebas memakai format lain; skor tidak memengaruhi MPR.
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="gap-1.5 text-xs"
+                      className="h-9 shrink-0 gap-1.5 text-xs"
                       disabled={matchCount >= maxMatches}
                       onClick={addMatch}
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Tambah Match
                     </Button>
-                    <Button
-                      type="button"
-                      variant="tennis"
-                      size="sm"
-                      className="gap-1.5 font-bold text-matchpoin-navy"
-                      disabled={bulkSaving}
-                      onClick={() => void submitAllScores()}
-                    >
-                      {bulkSaving ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Save className="h-3.5 w-3.5" />
-                      )}
-                      {bulkSaving ? "Menyimpan semua..." : "Simpan Semua"}
-                    </Button>
                   </div>
                 </div>
-                <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-slate-200/70 pt-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="mexicano-score-category" className="text-[11px]">
-                      Kategori Skor
-                    </Label>
-                    <select
-                      id="mexicano-score-category"
-                      value={scoreCategory}
-                      disabled={categoryLocked || bulkSaving}
-                      onChange={(event) =>
-                        setScoreCategory(event.target.value as MatchCategory)
-                      }
-                      className={cn(
-                        "h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis",
-                        (categoryLocked || bulkSaving) &&
-                          "cursor-not-allowed bg-slate-100 text-slate-500"
-                      )}
-                    >
-                      {scoreCategoryOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <p className="pb-1.5 text-[11px] text-slate-500">
-                    {savedCount} dari {flatMatches.length} match tersimpan.
-                  </p>
-                </div>
+                <ul className="mt-3 space-y-1.5 border-t border-slate-200/70 pt-3 text-[11px] leading-relaxed text-slate-600">
+                  <li>
+                    <span className="font-semibold text-slate-700">Game scoring:</span>{" "}
+                    15–30–40–Game.
+                  </li>
+                  <li>
+                    <span className="font-semibold text-slate-700">No deuce:</span>{" "}
+                    Tidak ada advantage/deuce. Jika skor 40–40, poin berikutnya menentukan pemenang game.
+                  </li>
+                  <li>
+                    <span className="font-semibold text-slate-700">Format:</span>{" "}
+                    Race to {RACE_TO} poin (tidak wajib).
+                  </li>
+                  <li>
+                    <span className="font-semibold text-slate-700">Court change:</span>{" "}
+                    Bertukar sisi lapangan saat salah satu pihak mencapai 3 poin (tidak wajib).
+                  </li>
+                </ul>
               </div>
               <div className="space-y-2.5">
                 {flatMatches.map((match, index) => {

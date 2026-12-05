@@ -15,8 +15,9 @@ test("/matches menampilkan aktivitas pertandingan terbaru untuk semua pemain", (
   assert.match(matchesPage, /getRecentMatchActivity/);
   assert.match(matchesPage, /Aktivitas Pertandingan Terbaru/);
   assert.match(matchesPage, /Terbuka untuk\s+dilihat semua pemain/);
-  // Pemain dan hasil ikut ditampilkan.
-  assert.match(matchesPage, /ActivityTeamLine/);
+  // Pemain dan hasil ikut ditampilkan pada grid yang sama untuk host & lawan.
+  assert.match(matchesPage, /ActivityScoreLine/);
+  assert.match(matchesPage, /grid-cols-\[2\.5rem_minmax\(0,1fr\)_2rem\]/);
   assert.match(matchesPage, /entry\.teams/);
 });
 

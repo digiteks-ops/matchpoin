@@ -20,18 +20,48 @@ import { ratingRangeLabel } from "@/lib/matches/challenge-core.mjs";
 
 export const dynamic = "force-dynamic";
 
-function ActivityTeamLine({ entry, team }: { entry: MatchActivityEntry; team: 1 | 2 }) {
+/**
+ * Papan skor host vs lawan untuk satu pertandingan selesai.
+ *
+ * Kedua baris memakai template grid yang sama dan kolom skor selebar tetap di
+ * kanan, jadi nama pemain selalu mulai di sumbu yang sama dan angka host/lawan
+ * rata pada satu garis. Pemenang ditandai warna, ketebalan, dan ikon sekaligus
+ * (ikon selalu memesan ruang walau tak terlihat), sehingga penanda pemenang
+ * tidak menggeser isi baris.
+ */
+function ActivityScoreLine({
+  entry,
+  team,
+}: {
+  entry: MatchActivityEntry;
+  team: 1 | 2;
+}) {
   const side = entry.teams[team === 1 ? 0 : 1];
+  const hasScore = side.score !== null;
 
   return (
     <div
-      className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs ${
-        side.isWinner ? "bg-emerald-50 text-emerald-900" : "text-slate-700"
+      className={`grid grid-cols-[2.5rem_minmax(0,1fr)_2rem] items-center gap-x-2 px-3 py-2.5 ${
+        side.isWinner ? "bg-emerald-50" : "bg-paper"
       }`}
     >
-      <span className="flex min-w-0 items-center gap-1.5">
-        {side.isWinner && <Trophy className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}
-        <span className={`truncate ${side.isWinner ? "font-bold" : "font-medium"}`}>
+      <span
+        className={`text-[10px] font-bold uppercase tracking-wide ${
+          side.isWinner ? "text-emerald-700" : "text-slate-400"
+        }`}
+      >
+        {team === 1 ? "Host" : "Lawan"}
+      </span>
+      <span className="flex min-w-0 items-center gap-1">
+        <Trophy
+          aria-hidden
+          className={`h-3.5 w-3.5 shrink-0 ${side.isWinner ? "text-emerald-600" : "invisible"}`}
+        />
+        <span
+          className={`min-w-0 truncate text-xs leading-5 ${
+            side.isWinner ? "font-bold text-emerald-900" : "font-medium text-slate-700"
+          }`}
+        >
           {side.players.length > 0
             ? side.players.map((player, index) => (
                 <span key={player.userId}>
@@ -42,8 +72,12 @@ function ActivityTeamLine({ entry, team }: { entry: MatchActivityEntry; team: 1 
             : "Pemain belum tercatat"}
         </span>
       </span>
-      <span className="shrink-0 font-heading text-sm font-extrabold tabular-nums">
-        {side.score ?? "-"}
+      <span
+        className={`stat-num text-right text-sm leading-5 ${
+          !hasScore ? "text-slate-300" : side.isWinner ? "text-emerald-700" : "text-ink"
+        }`}
+      >
+        {hasScore ? side.score : "–"}
       </span>
     </div>
   );
@@ -341,14 +375,21 @@ export default async function MatchesPage({
                     </div>
                   </div>
 
-                  <div className="mt-3 space-y-1">
-                    <ActivityTeamLine entry={entry} team={1} />
-                    <div className="flex items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      <span className="h-px flex-1 bg-slate-100" />
-                      vs
-                      <span className="h-px flex-1 bg-slate-100" />
+                  <div className="mt-3 divide-y divide-slate-100 overflow-hidden rounded-xl border border-line">
+                    <ActivityScoreLine entry={entry} team={1} />
+                    <div
+                      aria-hidden
+                      className="grid grid-cols-[2.5rem_minmax(0,1fr)_2rem] items-center gap-x-2 bg-paper px-3 py-1"
+                    >
+                      <span />
+                      <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        <span className="h-px flex-1 bg-slate-200" />
+                        vs
+                        <span className="h-px flex-1 bg-slate-200" />
+                      </span>
+                      <span />
                     </div>
-                    <ActivityTeamLine entry={entry} team={2} />
+                    <ActivityScoreLine entry={entry} team={2} />
                   </div>
 
                   <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-[11px] text-slate-500">

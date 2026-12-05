@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const source = await readFile(
-  new URL("../../src/components/matches/match-detail-client.tsx", import.meta.url),
-  "utf8"
-);
+const source = (
+  await readFile(
+    new URL("../../src/components/matches/match-detail-client.tsx", import.meta.url),
+    "utf8"
+  )
+).replace(/\r\n/g, "\n");
 
 test("aturan pertandingan tampil di sidebar tepat di atas alur verifikasi", () => {
   const actionsCard = source.indexOf('>Aksi</CardTitle>');
@@ -44,17 +46,19 @@ test("kartu Aksi mobile tampil paling atas, sebelum kartu detail pertandingan", 
 });
 
 test("kartu daftar pertandingan, aktivitas, dan komunitas memakai min-w-0 agar tidak melebar di mobile", async () => {
-  const matchesPage = await readFile(
-    new URL("../../src/app/matches/page.tsx", import.meta.url),
-    "utf8"
-  );
-  const communitiesPage = await readFile(
-    new URL("../../src/app/communities/page.tsx", import.meta.url),
-    "utf8"
-  );
+  const matchesPage = (
+    await readFile(new URL("../../src/app/matches/page.tsx", import.meta.url), "utf8")
+  ).replace(/\r\n/g, "\n");
+  const communitiesPage = (
+    await readFile(new URL("../../src/app/communities/page.tsx", import.meta.url), "utf8")
+  ).replace(/\r\n/g, "\n");
   // Grid item tanpa min-w-0 melebar mengikuti min-content sehingga halaman
-  // bisa di-scroll horizontal di layar sempit.
-  assert.match(matchesPage, /group flex h-full min-w-0 flex-col rounded-2xl/);
-  assert.match(matchesPage, /group flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4/);
-  assert.match(communitiesPage, /flex h-full min-w-0 flex-col border-slate-200/);
+  // bisa di-scroll horizontal di layar sempit. Radius kartu boleh berubah
+  // mengikuti tema, jadi yang diuji hanya jaminan min-w-0-nya.
+  assert.match(matchesPage, /group flex h-full min-w-0 flex-col rounded-\w+/);
+  assert.match(
+    matchesPage,
+    /group flex h-full min-w-0 flex-col rounded-\w+ border border-line bg-paper p-4/
+  );
+  assert.match(communitiesPage, /flex h-full min-w-0 flex-col/);
 });

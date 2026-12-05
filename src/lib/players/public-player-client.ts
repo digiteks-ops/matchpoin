@@ -31,6 +31,8 @@ export interface SupabasePublicPlayer {
   isVerifiedPlayer: boolean;
   /** Waktu login terakhir (ISO 8601); null bila belum pernah tercatat. */
   lastSeenAt: string | null;
+  /** Total EXP pemain (level diturunkan di sisi klien); null bila view lama. */
+  totalExp?: number | null;
 }
 
 export interface SupabasePlayerCity {

@@ -40,7 +40,7 @@ export default async function MatchDetailPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams?: { created?: string; ref?: string };
+  searchParams?: { created?: string; ref?: string; join?: string };
 }) {
   const supabase = createClient();
   const {
@@ -144,9 +144,9 @@ export default async function MatchDetailPage({
     }
   }
 
-  // Tautan berbagi pertandingan sekaligus membawa referral host. Kode dari
-  // komunitas laga/host diutamakan; bila tidak ada, pertahankan kode yang
-  // sudah terbawa di URL agar atribusi tidak hilang saat tautan diteruskan.
+  // Tautan berbagi pertandingan membawa referral komunitas penyelenggara.
+  // Kode yang sudah terbawa di URL dipertahankan bila laga belum punya
+  // komunitas, supaya atribusi tidak hilang saat tautan diteruskan.
   let shareReferralCode: string | null = null;
   try {
     shareReferralCode = await resolveMatchShareReferralCode({
@@ -170,6 +170,7 @@ export default async function MatchDetailPage({
       justCreated={searchParams?.created === "1"}
       hostCommunities={hostCommunities}
       shareReferralCode={shareReferralCode}
+      autoRequest={searchParams?.join === "1"}
     />
   );
 }

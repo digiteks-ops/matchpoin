@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PlayerName } from "@/components/players/player-name";
 import { CalibrationBadge } from "@/components/players/calibration-badge";
+import { LevelBadge } from "@/components/players/level-badge";
 import { MapPin, Loader2, Clock } from "lucide-react";
 import type { FullPlayerProfile } from "@/types/database.types";
 import {
@@ -52,7 +53,7 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
                   alt={player.displayName}
                   width={48}
                   height={48}
-                  className="rounded-full object-cover border-2 border-white shadow-sm"
+                  className="h-12 w-12 shrink-0 rounded-full object-cover border-2 border-white shadow-sm"
                 />
               ) : (
                 <div className="w-12 h-12 rounded-full bg-matchpoin-navy text-white flex items-center justify-center font-bold font-heading text-lg shadow-sm">
@@ -69,6 +70,7 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
                 >
                   <PlayerName name={player.displayName} />
                 </Link>
+                <LevelBadge totalExp={player.totalExp ?? 0} />
                 <CalibrationBadge validMatchCount={player.validMatchCount} />
               </div>
               <div className="flex items-center gap-1.5 text-xs text-slate-500">

@@ -46,6 +46,8 @@ export interface PublicPlayer {
    * Null bila pemain belum pernah login sejak pencatatan ini ada.
    */
   lastSeenAt: string | null;
+  /** Total EXP pemain (migration 00073); level diturunkan di sisi klien. */
+  totalExp: number;
 }
 
 export interface PlayerCity {
@@ -84,6 +86,7 @@ interface PublicPlayerRow {
   draws: number | null;
   is_verified_player: boolean | null;
   last_seen_at: string | null;
+  total_exp: number | string | null;
 }
 
 interface OrderClause {
@@ -163,14 +166,18 @@ function mapPublicPlayer(row: PublicPlayerRow): PublicPlayer {
     showRating: true,
     isVerifiedPlayer: Boolean(row.is_verified_player),
     lastSeenAt: row.last_seen_at ?? null,
+    totalExp: Number(row.total_exp ?? 0),
   };
 }
 
-const PUBLIC_PLAYER_COLUMNS =
+const PUBLIC_PLAYER_COLUMNS_BASE =
   "user_id, display_name, full_name, avatar_url, gender, city_id, city_name, province, bio, preferred_hand, backhand, play_frequency, preferred_categories, preferred_times, self_assessed_level, playing_since, completion_score, allow_invites, show_rating, current_rating, peak_rating, matches_played, valid_match_count, wins, losses, draws, is_verified_player, last_seen_at";
 
+/** Sejak migration 00073 view `public_players` juga memuat `total_exp`. */
+const PUBLIC_PLAYER_COLUMNS = `${PUBLIC_PLAYER_COLUMNS_BASE}, total_exp`;
+
 /** Sama seperti di atas tanpa `last_seen_at` (sebelum migration 00035). */
-const PUBLIC_PLAYER_COLUMNS_LEGACY = PUBLIC_PLAYER_COLUMNS.replace(", last_seen_at", "");
+const PUBLIC_PLAYER_COLUMNS_LEGACY = PUBLIC_PLAYER_COLUMNS_BASE.replace(", last_seen_at", "");
 
 /**
  * True bila error muncul karena `last_seen_at` belum ada di view, yaitu ketika
@@ -179,6 +186,14 @@ const PUBLIC_PLAYER_COLUMNS_LEGACY = PUBLIC_PLAYER_COLUMNS.replace(", last_seen_
  */
 function isMissingLastSeenColumn(error: { message?: string } | null): boolean {
   return Boolean(error?.message && error.message.includes("last_seen_at"));
+}
+
+/**
+ * True bila error muncul karena `total_exp` belum ada di view, yaitu ketika
+ * migration 00073 belum dijalankan.
+ */
+function isMissingTotalExpColumn(error: { message?: string } | null): boolean {
+  return Boolean(error?.message && error.message.includes("total_exp"));
 }
 
 function client() {
@@ -342,6 +357,15 @@ export async function queryPublicPlayerPage(
       options.order
     ).range(from, to);
 
+    // Sebelum migration 00073, kolom `total_exp` belum ada: ulangi tanpa kolom
+    // tersebut supaya halaman tetap tampil.
+    if (isMissingTotalExpColumn(result.error)) {
+      result = await applyOrdering(
+        applyPublicPlayerFilters(client().from("public_players").select(PUBLIC_PLAYER_COLUMNS_BASE), filters),
+        options.order
+      ).range(from, to);
+    }
+
     // Sebelum migration 00035, kolom `last_seen_at` belum ada: ulangi tanpa
     // kolom tersebut (dan tanpa urutan login) supaya halaman tetap tampil.
     if (isMissingLastSeenColumn(result.error)) {
@@ -397,6 +421,14 @@ export async function getPublicPlayer(userId: string): Promise<PublicPlayer | nu
     .select(PUBLIC_PLAYER_COLUMNS)
     .eq("user_id", userId)
     .maybeSingle();
+
+  if (isMissingTotalExpColumn(error)) {
+    ({ data, error } = await client()
+      .from("public_players")
+      .select(PUBLIC_PLAYER_COLUMNS_BASE)
+      .eq("user_id", userId)
+      .maybeSingle());
+  }
 
   if (isMissingLastSeenColumn(error)) {
     ({ data, error } = await client()

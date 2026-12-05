@@ -81,6 +81,7 @@ function mapPublicPlayer(player: SupabasePublicPlayer): FullPlayerProfile {
     allowInvites: player.allowInvites,
     showRating: true,
     lastSeenAt: player.lastSeenAt ?? null,
+    totalExp: player.totalExp ?? 0,
   };
 }
 

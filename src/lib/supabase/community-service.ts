@@ -489,9 +489,9 @@ export async function getCommunityLeague(
 /**
  * Kode referral yang dipakai saat membagikan tautan pertandingan.
  *
- * Utamakan komunitas yang benar-benar terpasang pada pertandingan, lalu
- * komunitas milik penyelenggara. Dengan begitu pemain baru yang mendaftar dari
- * tautan laga tetap tercatat sebagai referral host/komunitas yang tepat.
+ * Atribusi selalu mengarah ke komunitas laga atau komunitas penyelenggara,
+ * bukan komunitas orang yang membagikan tautan. Dengan begitu tautan yang
+ * dibagikan pemain lain tidak mengalihkan referral ke komunitasnya sendiri.
  */
 export async function resolveMatchShareReferralCode(input: {
   communityId?: string | null;

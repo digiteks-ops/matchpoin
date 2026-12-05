@@ -43,7 +43,6 @@ import {
 } from "@/lib/matches/constants";
 import {
   defaultOpenSlotsForKind,
-  logicalPlayersForKind,
   minOpenSlotsForKind,
   minimumPlayersForKind,
   type MatchFormat,
@@ -83,7 +82,7 @@ const STEPS = [
   { id: 2, title: "Mode & Pemain", hint: "Open Match / Tantang, slot & pemain" },
   { id: 3, title: "Jadwal & Lokasi", hint: "Tanggal, jam, durasi, lapangan" },
   { id: 4, title: "Peserta", hint: "Privasi, gender, rentang MPR" },
-  { id: 5, title: "Pengulangan & Host", hint: "Jadwal berulang dan peran host" },
+  { id: 5, title: "Pengulangan", hint: "Jadwal berulang dan Carikan Lawan" },
 ] as const;
 
 const MATCH_KIND_OPTIONS: Array<{ id: MatchKind; desc: string; comingSoon?: boolean }> = [
@@ -181,7 +180,6 @@ export function MatchWizard({
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([]);
   const [occurrences, setOccurrences] = useState(4);
   const [hostRole, setHostRole] = useState<HostRole>("host_and_play");
-  const [matchFormat, setMatchFormat] = useState<MatchFormat>("standard");
   const [matchFinder, setMatchFinder] = useState(false);
 
   // Tantang & Admin state
@@ -297,15 +295,13 @@ export function MatchWizard({
   const isChallengeMatch = !isAdmin && createMode === "challenge";
   const canAttachCommunity = !isAdmin && isHost && communities.length > 0;
 
-  const corePlayers = logicalPlayersForKind(matchKind);
   const slotsLocked = matchKind === "coaching";
   const minSlots = minOpenSlotsForKind(matchKind, hostRole);
   const minTotalPlayers = minimumPlayersForKind(matchKind);
-  // Format otomatis: lebih dari 4 pemain tidak lagi cocok untuk format standar,
-  // jadi rotasi Mexicano dipakai supaya semua pemain kebagian bermain.
-  const totalPlayersForFormat = (hostRole === "host_only" ? 0 : 1) + (Number(openSlots) || 0);
-  const autoMexicano = !isChallengeMatch && !isAdmin && totalPlayersForFormat > 4;
-  const effectiveFormat: MatchFormat = autoMexicano ? "mexicano" : matchFormat;
+  // Open Match selalu memakai rotasi Mexicano. Mode Tantang tetap memakai
+  // format standar karena lawannya sudah ditentukan saat pembuatan.
+  const effectiveFormat: MatchFormat =
+    isChallengeMatch || isAdmin ? "standard" : "mexicano";
 
   const autoTitle = useMemo(() => {
     const kindLabel = MATCH_KIND_LABELS[matchKind].split(" (")[0];
@@ -1236,6 +1232,34 @@ export function MatchWizard({
                 </div>
               ) : (
                 <div className="space-y-3">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold text-slate-700">
+                      Host Ikut Bermain?
+                    </Label>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {(["host_and_play", "host_only"] as HostRole[]).map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => changeHostRole(option)}
+                          disabled={matchKind === "coaching"}
+                          className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all disabled:opacity-60 ${
+                            hostRole === option
+                              ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                          }`}
+                        >
+                          <span className="text-xs font-bold">{HOST_ROLE_LABELS[option]}</span>
+                          <span className="text-[10px] text-slate-400">
+                            {option === "host_and_play"
+                              ? "Host menempati satu slot pemain."
+                              : "Host hanya mengatur jadwal dan menyetujui permohonan."}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <Label htmlFor="openSlots" className="text-xs font-semibold text-slate-700">
                     Jumlah Slot Pemain yang Dibuka
                   </Label>
@@ -1262,57 +1286,12 @@ export function MatchWizard({
                     Ketik jumlah slot yang ingin dibuka; tidak ada batas maksimum.
                   </p>
 
-                  <div className="space-y-2 pt-1">
-                    <Label className="text-xs font-semibold text-slate-700">
-                      Format Pertandingan
-                    </Label>
-                    {autoMexicano ? (
-                      <div className="flex items-start gap-2 rounded-xl border border-matchpoin-navy/30 bg-matchpoin-navy/[0.04] p-3 text-[11px] leading-relaxed text-slate-600">
-                        <Repeat className="mt-0.5 h-3.5 w-3.5 shrink-0 text-matchpoin-tennis" />
-                        <span>
-                          <strong className="text-matchpoin-navy">Mexicano otomatis.</strong> Total{" "}
-                          {totalPlayersForFormat} pemain lebih dari 4, jadi pertandingan memakai
-                          rotasi pasangan supaya semua pemain kebagian bermain.
-                        </span>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {[
-                            {
-                              id: "standard" as MatchFormat,
-                              label: "Standar",
-                              desc: `${corePlayers} pemain inti, ${MATCH_KIND_LABELS[matchKind]}.`,
-                            },
-                            {
-                              id: "mexicano" as MatchFormat,
-                              label: "Mexicano",
-                              desc: "Rotasi pasangan; pemain boleh lebih dari pemain inti.",
-                            },
-                          ].map((option) => (
-                            <button
-                              key={option.id}
-                              type="button"
-                              onClick={() => setMatchFormat(option.id)}
-                              className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
-                                matchFormat === option.id
-                                  ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
-                                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                              }`}
-                            >
-                              <span className="flex items-center gap-1.5 text-xs font-bold">
-                                <Repeat className="h-3 w-3" />
-                                {option.label}
-                              </span>
-                              <span className="text-[10px] text-slate-400">{option.desc}</span>
-                            </button>
-                          ))}
-                        </div>
-                        <p className="text-[11px] text-slate-500">
-                          Lebih dari 4 pemain akan otomatis memakai format Mexicano.
-                        </p>
-                      </>
-                    )}
+                  <div className="flex items-start gap-2 rounded-xl border border-matchpoin-navy/30 bg-matchpoin-navy/[0.04] p-3 text-[11px] leading-relaxed text-slate-600">
+                    <Repeat className="mt-0.5 h-3.5 w-3.5 shrink-0 text-matchpoin-tennis" />
+                    <span>
+                      <strong className="text-matchpoin-navy">Format Mexicano otomatis.</strong>{" "}
+                      Open Match memakai rotasi pasangan agar semua pemain kebagian bermain.
+                    </span>
                   </div>
                 </div>
               )}
@@ -1492,31 +1471,6 @@ export function MatchWizard({
 
           {step === 5 && (
             <div className="space-y-4">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {(["host_and_play", "host_only"] as HostRole[]).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => changeHostRole(option)}
-                    disabled={
-                      matchKind === "coaching" ||
-                      ((isChallengeMatch || isAdmin) && option === "host_only")
-                    }
-                    className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all disabled:opacity-60 ${
-                      hostRole === option
-                        ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
-                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                    }`}
-                  >
-                    <span className="text-xs font-bold">{HOST_ROLE_LABELS[option]}</span>
-                    <span className="text-[10px] text-slate-400">
-                      {option === "host_and_play"
-                        ? "Host menempati satu slot pemain."
-                        : "Host hanya mengatur jadwal dan menyetujui permohonan."}
-                    </span>
-                  </button>
-                ))}
-              </div>
               {(isChallengeMatch || isAdmin) && (
                 <p className="text-[11px] text-slate-500">
                   Tantangan pribadi mengharuskan pembuat ikut bermain.

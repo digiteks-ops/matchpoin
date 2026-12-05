@@ -205,7 +205,9 @@ Selesai. SMTP kustom aktif — tautan verifikasi dan reset kata sandi kini dikir
 ```
 
 Skrip ini menulis konfigurasi lewat Management API, jadi **tidak perlu membuka
-dashboard Supabase**. Aman dijalankan berulang.
+dashboard Supabase**. Aman dijalankan berulang. Selain kredensial SMTP, skrip
+juga menaikkan batas kirim email auth dari 2 menjadi **30 email/jam** — tanpa
+ini, SMTP kustom tetap dibatasi 2 email/jam dan pendaftaran ramai gagal 429.
 
 Cek statusnya kapan saja:
 
@@ -273,7 +275,7 @@ berhasil — ulangi Langkah 6.
 | Resend tetap `Pending` > 2 jam | Record ditambahkan di registrar, bukan di nameserver semutssh | Pindahkan record ke panel DNS semutssh |
 | `setup:smtp` bilang "Gagal menyimpan (HTTP 401)" | `SUPABASE_ACCESS_TOKEN` salah atau kedaluwarsa | Buat token baru di halaman Account Tokens |
 | Email terkirim tapi ditolak (`550`) | Domain belum `Verified` di Resend | Selesaikan Langkah 4 |
-| Masih "Terlalu banyak percobaan" | Kuota mailer bawaan masih terpakai | Pastikan Langkah 8 menunjukkan SMTP `OK`, lalu tunggu 1 jam |
+| Masih "Terlalu banyak percobaan" | Batas email auth masih 2/jam | Jalankan `npm run setup:smtp` lalu pastikan `--check` menampilkan `batas email : 30 per jam` |
 | Tautan membuka "Tautan Tidak Valid" | Tautan dibuka di browser berbeda, atau sudah kedaluwarsa | Buka di browser yang sama saat mendaftar, atau minta tautan baru |
 | Pemain bilang email tidak ada, padahal terkirim | Masuk folder Spam/Promosi | Tambahkan record DMARC di atas, minta pemain menandai "Bukan spam" |
 

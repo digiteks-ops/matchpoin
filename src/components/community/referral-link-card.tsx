@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { SITE_URL } from "@/lib/site-config";
 import {
   isReferralCode,
-  referralSignupPath,
-  referralSignupUrl,
+  referralJoinPath,
+  referralJoinUrl,
   resolveReferralOrigin,
 } from "@/lib/referral/referral-core.mjs";
 import { Check, Copy, Download, Link2, MessageCircle, Users } from "lucide-react";
@@ -52,10 +52,10 @@ export function ReferralLinkCard({
   // localhost atau domain preview deployment.
   const origin = resolveReferralOrigin(SITE_URL, "");
   const validCode = Boolean(code && isReferralCode(code));
-  const path = referralSignupPath(code);
+  const path = referralJoinPath(code, { autoJoin: true });
 
   const fullUrl = validCode
-    ? referralSignupUrl(origin, code) || path
+    ? referralJoinUrl(origin, code, { autoJoin: true }) || path
     : path;
 
   // QR memakai string yang sama persis dengan tautan di atas (tanpa parameter
@@ -114,7 +114,7 @@ export function ReferralLinkCard({
   };
 
   const shareMessage = validCode
-    ? `Ayo daftar sekarang gratis, tracking kemampuan tenismu di MatchPoin! Daftar lewat tautan komunitas kami: ${fullUrl}`
+    ? `Ayo daftar sekarang gratis, tracking kemampuan tenismu di MatchPoin! Buka tautan komunitas kami untuk langsung bergabung${fullUrl ? `: ${fullUrl}` : "."}`
     : "";
 
   return (
@@ -193,8 +193,9 @@ export function ReferralLinkCard({
             </div>
           </div>
           <p className="mt-2 text-[11px] leading-snug text-slate-500">
-            Setiap pemain yang mendaftar lewat tautan ini tercatat sebagai
-            pendaftar komunitas Anda.
+            Tautan ini dibuat dari dasbor host, jadi pemain yang membukanya
+            langsung bergabung ke komunitas Anda. Pemain baru mendaftar lebih
+            dulu, lalu otomatis menjadi anggota komunitas.
           </p>
           <div className="mt-3 border-t border-slate-200/80 pt-3">
             <div className="mb-2 flex items-center justify-between gap-2">

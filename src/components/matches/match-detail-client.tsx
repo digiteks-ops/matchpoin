@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,6 +26,7 @@ import { PlayerName } from "@/components/players/player-name";
 import { openChatWidget } from "@/components/chat/floating-chat-events";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import {
+  matchSharePath,
   matchShareUrl,
   normalizeReferralCode,
   resolveReferralOrigin,
@@ -88,6 +89,8 @@ interface MatchDetailClientProps {
   hostCommunities?: CommunityOption[];
   /** Kode referral host/komunitas yang ikut di tautan berbagi pertandingan. */
   shareReferralCode?: string | null;
+  /** Datang dari tautan share: penonton yang memenuhi syarat otomatis mengajukan permohonan bergabung. */
+  autoRequest?: boolean;
 }
 
 const RESULT_STATUS_LABEL: Record<MatchResultView["status"], string> = {
@@ -116,9 +119,11 @@ export function MatchDetailClient({
   justCreated = false,
   hostCommunities = [],
   shareReferralCode = null,
+  autoRequest = false,
 }: MatchDetailClientProps) {
   const router = useRouter();
   const busyRef = useRef(false);
+  const autoRequestHandled = useRef(false);
   const [result, setResult] = useState<MatchResultView | null>(initialResult);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,11 +144,13 @@ export function MatchDetailClient({
   const shareOrigin = resolveReferralOrigin(SITE_URL, "");
   const shareRef = normalizeReferralCode(shareReferralCode);
   const shareUrl = matchShareUrl(shareOrigin, match.id, shareRef);
-  const loginHref = `/login?redirectTo=${encodeURIComponent(`/matches/${match.id}`)}${
+  const sharePath = matchSharePath(match.id, shareRef);
+  const nextPath = autoRequest ? sharePath : `/matches/${match.id}`;
+  const loginHref = `/login?redirectTo=${encodeURIComponent(nextPath)}${
     shareRef ? `&ref=${encodeURIComponent(shareRef)}` : ""
   }`;
-  const shareWhatsappText = `Ayo gabung pertandingan "${match.title}" (${formatIndonesianDate(match.matchDate)}, ${formatIndonesianTime(match.startTime)}) di ${match.courtName}. Daftar lewat tautan ini${
-    shareRef ? " (otomatis terhubung ke komunitas host)" : ""
+  const shareWhatsappText = `Ayo gabung pertandingan "${match.title}" (${formatIndonesianDate(match.matchDate)}, ${formatIndonesianTime(match.startTime)}) di ${match.courtName}. Buka tautan ini untuk otomatis mengajukan bergabung${
+    shareRef ? " dan terhubung ke komunitas host" : ""
   }: ${shareUrl}`;
 
   const copyShareLink = async () => {
@@ -336,7 +343,7 @@ export function MatchDetailClient({
   const resultPhotos = result?.signedPhotoUrls ?? result?.photoUrls ?? [];
   const activeRatingChanges = ratingChanges.filter((change) => !change.reversed);
 
-  const callApi = async (
+  const callApi = useCallback(async (
     url: string,
     body?: unknown
   ): Promise<Record<string, unknown> | null> => {
@@ -367,7 +374,7 @@ export function MatchDetailClient({
       busyRef.current = false;
       setIsBusy(false);
     }
-  };
+  }, []);
 
   const handleMovePlayer = async (participantUserId: string, team: 1 | 2) => {
     if (lineupBusyUserId) return;
@@ -444,6 +451,41 @@ export function MatchDetailClient({
       router.refresh();
     }
   };
+
+  /**
+   * Tautan share pertandingan membawa `join=1`. Penerima yang sudah masuk dan
+   * memenuhi syarat langsung mengajukan permohonan bergabung (status pending,
+   * bukan menjadi peserta otomatis); tamu diarahkan masuk/daftar dulu lalu
+   * kembali ke halaman ini.
+   */
+  const handleAutoRequest = useCallback(async () => {
+    const json = await callApi(`/api/matches/${match.id}/join`);
+    if (json) {
+      setNotice("Permohonan bergabung otomatis terkirim dari tautan share.");
+      router.refresh();
+    }
+  }, [callApi, match.id, router]);
+
+  useEffect(() => {
+    if (!autoRequest || autoRequestHandled.current) return;
+    autoRequestHandled.current = true;
+
+    if (!viewer.id) {
+      router.replace(loginHref);
+      return;
+    }
+    if (
+      viewer.isOrganizer ||
+      viewer.isParticipant ||
+      viewer.isPending ||
+      viewer.isInvited
+    ) {
+      return;
+    }
+    if (match.status !== "open" || isFull) return;
+
+    void handleAutoRequest();
+  }, [autoRequest, handleAutoRequest, isFull, loginHref, match.status, router, viewer]);
 
   const handleCancelRequest = async () => {
     if (!window.confirm("Batalkan permohonan slot Anda? Host tidak akan melihat permohonan ini lagi.")) return;
@@ -817,7 +859,7 @@ export function MatchDetailClient({
               <div className="flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-slate-400" />
                 <span>
-                  Penyelenggara (Host): <strong className="text-slate-800"><PlayerName name={match.organizerName} rating={match.organizerRating} /></strong>
+                  Penyelenggara (Host): <strong className="text-slate-800"><PlayerName name={match.organizerName} rating={match.organizerRating} totalExp={match.organizerTotalExp} /></strong>
                   {match.communityName ? (
                     <span className="text-slate-500"> · {match.communityName}</span>
                   ) : null}
@@ -895,6 +937,7 @@ export function MatchDetailClient({
                       hostId={match.organizerId}
                       category={match.category}
                       participants={match.participants}
+                      maxPlayers={match.maxPlayers}
                       mode={isSinglesMatch ? "singles" : "doubles"}
                       canManage={canManageRotation}
                     />
@@ -916,6 +959,7 @@ export function MatchDetailClient({
                                   <PlayerName
                                     name={participant.fullName}
                                     rating={participant.rating}
+                                    totalExp={participant.totalExp}
                                     ratingClassName="font-medium text-[10px] text-slate-500"
                                   />
                                   {isHostRow && (
@@ -950,6 +994,27 @@ export function MatchDetailClient({
                         </p>
                       </div>
                     )}
+
+                    {/* Setelah jumlah pemain diubah dan masih ada slot kosong,
+                        host dapat langsung mengisi dari komunitas yang dikelola. */}
+                    {viewer.isOrganizer &&
+                      match.status === "open" &&
+                      match.availableSlots > 0 &&
+                      (match.communityId ? (
+                        <MatchCommunityAddPanel
+                          matchId={match.id}
+                          availableSlots={match.availableSlots}
+                          playersPerTeam={isSinglesMatch ? 1 : playersPerTeam}
+                          team1Count={team1Players}
+                          team2Count={team2Players}
+                          autoTeam={isSinglesMatch ? "opponent" : "balanced"}
+                        />
+                      ) : hostCommunities.length > 0 ? (
+                        <MatchCommunityAttachPanel
+                          matchId={match.id}
+                          communities={hostCommunities}
+                        />
+                      ) : null)}
                   </>
                 ) : (
                   [1, 2].map((teamNumber) => {
@@ -983,7 +1048,7 @@ export function MatchDetailClient({
                               </div>
                               <div className="min-w-0 flex-1">
                                 <p className="break-words text-xs font-semibold text-slate-800">
-                                  <PlayerName name={participant.fullName} rating={participant.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                                  <PlayerName name={participant.fullName} rating={participant.rating} totalExp={participant.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
                                 </p>
                                 <p className="mt-0.5 text-[10px] text-slate-400">
                                   {participant.userId === hostId || participant.isOrganizer ? "Host / Organizer" : team === 1 ? "Host's Partner" : isSinglesMatch ? "Lawan" : "Opponent Side"}
@@ -1070,7 +1135,7 @@ export function MatchDetailClient({
                     <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-slate-800 truncate">
-                          <PlayerName name={p.fullName} rating={p.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                          <PlayerName name={p.fullName} rating={p.rating} totalExp={p.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
                         </p>
                         <p className="text-[10px] text-slate-400">
                           {p.team === 2 ? "Tim Lawan" : "Tim Host"}
@@ -1121,7 +1186,7 @@ export function MatchDetailClient({
                     <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-slate-800 truncate">
-                          <PlayerName name={p.fullName} rating={p.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                          <PlayerName name={p.fullName} rating={p.rating} totalExp={p.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
                         </p>
                       </div>
                       <Button
@@ -1144,7 +1209,8 @@ export function MatchDetailClient({
               </Card>
             )}
 
-            {viewer.isOrganizer &&
+            {!isRotation &&
+              viewer.isOrganizer &&
               match.status === "open" &&
               !match.communityId &&
               !match.isChallenge &&
@@ -1156,7 +1222,8 @@ export function MatchDetailClient({
                 />
               )}
 
-            {viewer.isOrganizer &&
+            {!isRotation &&
+              viewer.isOrganizer &&
               match.status === "open" &&
               match.communityId &&
               match.availableSlots > 0 && (
@@ -1499,7 +1566,7 @@ export function MatchDetailClient({
                           <ul className="text-[11px] text-slate-600 list-disc list-inside">
                             {finalTeam1.map((m) => (
                               <li key={m.userId}>
-                                <PlayerName name={m.fullName} rating={m.rating} ratingClassName="font-medium text-slate-500" />
+                                <PlayerName name={m.fullName} rating={m.rating} totalExp={m.totalExp} ratingClassName="font-medium text-slate-500" />
                                 {m.userId === hostId || m.isOrganizer ? " (Host)" : ""}
                               </li>
                             ))}
@@ -1523,7 +1590,7 @@ export function MatchDetailClient({
                           <ul className="text-[11px] text-slate-600 list-disc list-inside">
                             {finalTeam2.map((m) => (
                               <li key={m.userId}>
-                                <PlayerName name={m.fullName} rating={m.rating} ratingClassName="font-medium text-slate-500" />
+                                <PlayerName name={m.fullName} rating={m.rating} totalExp={m.totalExp} ratingClassName="font-medium text-slate-500" />
                               </li>
                             ))}
                           </ul>
@@ -1605,10 +1672,10 @@ export function MatchDetailClient({
           </div>
 
           <div className="space-y-4">
-            {viewer.isOrganizer && (
+            {viewer.id && (
               <Card
                 className={
-                  justCreated
+                  viewer.isOrganizer && justCreated
                     ? "border-emerald-300 bg-emerald-50/40"
                     : "border-slate-200"
                 }
@@ -1619,9 +1686,9 @@ export function MatchDetailClient({
                     Bagikan Tautan Pertandingan
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    {justCreated
+                    {viewer.isOrganizer && justCreated
                       ? "Pertandingan berhasil dibuat. Bagikan tautan ini agar pemain bisa mendaftar."
-                      : "Semua pengguna yang memiliki tautan ini dan sudah masuk dapat mendaftar, termasuk di luar komunitas."}
+                      : "Penerima tautan akan otomatis mengajukan bergabung ke pertandingan dan tercatat sebagai referral Anda."}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2.5 text-xs">

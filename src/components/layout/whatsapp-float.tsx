@@ -28,7 +28,7 @@ export function WhatsappFloat() {
       rel="noopener noreferrer"
       aria-label="Chat Admin lewat WhatsApp"
       title={`Chat Admin WhatsApp (+${ADMIN_WHATSAPP_NUMBER})`}
-      className="fab-wa fixed right-4 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#0E7C4A] text-white ring-1 ring-white/40 transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 md:right-6 md:h-14 md:w-14"
+      className="fab-wa fixed right-4 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-win text-white ring-1 ring-white/40 transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 md:right-6 md:h-14 md:w-14"
     >
       <MessageCircle className="h-5 w-5 md:h-6 md:w-6" />
     </a>

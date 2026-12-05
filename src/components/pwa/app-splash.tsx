@@ -42,7 +42,7 @@ export function AppSplash() {
   return (
     <div
       aria-hidden="true"
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0B1F44] px-6 text-center transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-ink px-6 text-center transition-opacity duration-300 ${
         phase === "fading" ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >
@@ -73,7 +73,7 @@ export function AppSplash() {
       </div>
       <div className="flex flex-col items-center text-center">
         <h1 className="font-heading text-2xl font-extrabold tracking-tight text-white">
-          MATCH<span className="text-[#A6FF00]">POIN</span>
+          MATCH<span className="text-ball">POIN</span>
         </h1>
         <p className="mt-1.5 text-xs font-medium tracking-wide text-slate-300">
           Matchmaking and Rating

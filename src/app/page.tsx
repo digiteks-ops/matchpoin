@@ -55,7 +55,7 @@ function ScheduleRow({ card }: { card: ScheduleCard }) {
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
-                card.tone === "closed" ? "bg-slate-100 text-slate-600" : "bg-[#E7F6EE] text-win"
+                card.tone === "closed" ? "bg-slate-100 text-slate-600" : "bg-win-tint text-win"
               }`}
             >
               {card.tag}
@@ -225,7 +225,7 @@ export default async function HomePage() {
                     <span className="stat-num text-4xl font-bold text-ink">0–4.999</span>
                   </div>
                 </div>
-                <span className="rounded bg-[#E7F6EE] px-2.5 py-1 text-xs font-bold text-win">
+                <span className="rounded bg-win-tint px-2.5 py-1 text-xs font-bold text-win">
                   5 Divisi
                 </span>
               </div>
@@ -269,7 +269,7 @@ export default async function HomePage() {
               <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <h2 className="flex items-center gap-2 font-display text-sm font-extrabold uppercase tracking-[0.08em] text-ink">
                   <span className="h-2 w-2 rounded-full bg-win" />
-                  Format Papan Skor &amp; Jadwal
+                  Jadwal Pertandingan Terdekat
                 </h2>
                 <Link href="/matches" className="text-xs font-bold text-ink-2 hover:underline">
                   Buka Semua Laga →
@@ -318,16 +318,17 @@ export default async function HomePage() {
                     );
                   })}
                 </div>
-                {/* Ajakan daftar menutup kartu di bagian bawah. */}
+                {/* Langkah 1 adalah mencari lawan, jadi ajakannya menuju
+                    direktori pemain, bukan ke formulir pendaftaran. */}
                 <div className="border-t border-line p-4 sm:p-5">
-                  <Link href="/register" className="block">
+                  <Link href="/players" className="block">
                     <Button variant="tennis" size="sm" className="w-full gap-1.5 font-bold">
                       <UserPlus className="h-4 w-4" aria-hidden />
                       Mulai dari Langkah 1
                     </Button>
                   </Link>
                   <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-500">
-                    Gratis, cukup daftar sekali.
+                    Cari pemain sesuai level MPR Anda.
                   </p>
                 </div>
               </div>

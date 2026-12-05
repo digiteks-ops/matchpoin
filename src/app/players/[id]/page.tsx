@@ -9,6 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { GuestModal } from "@/components/ui/guest-modal";
 import { PlayerName } from "@/components/players/player-name";
 import { CalibrationBadge, CalibrationNote } from "@/components/players/calibration-badge";
+import { LevelBadge } from "@/components/players/level-badge";
+import { ExpProgress } from "@/components/players/exp-progress";
+import { expLevelInfo } from "@/lib/players/exp-level-core.mjs";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -61,6 +64,7 @@ export default function PublicPlayerProfilePage() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<PublicPlayerProfile | null>(null);
   const [rating, setRating] = useState<PublicPlayerRating | null>(null);
+  const [totalExp, setTotalExp] = useState<number>(0);
   const [locationLabel, setLocationLabel] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -72,6 +76,7 @@ export default function PublicPlayerProfilePage() {
       try {
         if (isMySqlPublicPlayerReads()) {
           setCurrentUser(null);
+          setTotalExp(0);
           const publicPlayer = await fetchMySqlPublicPlayer(playerId);
           if (!publicPlayer) {
             setNotFound(true);
@@ -120,6 +125,8 @@ export default function PublicPlayerProfilePage() {
           setNotFound(true);
           return;
         }
+
+        setTotalExp(Number(publicPlayer.total_exp ?? 0));
 
         setProfile({
           display_name: publicPlayer.display_name,
@@ -241,6 +248,7 @@ export default function PublicPlayerProfilePage() {
                   </Badge>
                 )}
                 <CalibrationBadge validMatchCount={validMatches} className="text-[10px] px-1.5" />
+                <LevelBadge totalExp={totalExp} className="text-[10px] px-1.5" />
               </div>
               <p className="text-xs sm:text-sm text-slate-500 flex items-center gap-1.5">
                 <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
@@ -317,6 +325,25 @@ export default function PublicPlayerProfilePage() {
                   </div>
                 </CardContent>
               </Card>
+
+            <Card className="border-slate-200">
+              <CardHeader className="pb-2">
+                <CardDescription className="text-xs uppercase font-bold text-slate-500">
+                  Level Pemain (EXP)
+                </CardDescription>
+                <div className="flex items-baseline justify-between mt-1">
+                  <div className="text-4xl font-extrabold font-heading text-matchpoin-navy">
+                    Lv. {expLevelInfo(totalExp).level}
+                  </div>
+                  <Badge variant="outline" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-200 font-bold">
+                    {totalExp.toLocaleString("id-ID")} EXP
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-3">
+                <ExpProgress totalExp={totalExp} />
+              </CardContent>
+            </Card>
 
             <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2 text-xs">
               <div className="flex items-center gap-2 text-slate-800 font-bold">

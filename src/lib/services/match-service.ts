@@ -83,6 +83,13 @@ const VALID_STATUSES: MatchStatus[] = [
 ];
 
 /**
+ * Batas aman jumlah pemain Open Match setelah dibuat. Slot awal di wizard
+ * tidak dibatasi angka ini; batas ini hanya mencegah nilai kapasitas tak wajar
+ * saat host mengubahnya dari halaman pertandingan.
+ */
+const MAX_OPEN_MATCH_CAPACITY = 200;
+
+/**
  * Jeda minimum antar sapuan tantangan kedaluwarsa dari jalur baca.
  * Cron tetap menyapu sesuai jadwal lewat `syncExpiredChallenges(limit, { force: true })`.
  */
@@ -354,24 +361,37 @@ async function getProfilesForUsers(userIds: string[]) {
   const unique = Array.from(new Set(userIds.filter(Boolean)));
   const profileMap = new Map<
     string,
-    { full_name: string | null; avatar_url: string | null; gender: string | null; rating: number }
+    { full_name: string | null; avatar_url: string | null; gender: string | null; rating: number; total_exp: number }
   >();
   if (unique.length === 0) return profileMap;
 
   // Single batched lookup for every card: `public_players` is a view that joins
   // users + player_profiles + player_ratings, so one query returns name, avatar
   // and rating for all organizers/participants. No per-card query (no N+1).
-  const { data: publicRows } = await supabase
+  const { data: publicRows, error: publicError } = await supabase
     .from("public_players")
-    .select("user_id, full_name, display_name, avatar_url, current_rating")
+    .select("user_id, full_name, display_name, avatar_url, current_rating, total_exp")
     .in("user_id", unique);
 
-  (publicRows ?? []).forEach((row) => {
+  // Sebelum migration 00073 kolom `total_exp` belum ada di view: ulangi tanpa
+  // kolom tersebut (EXP dianggap 0) supaya halaman match tetap tampil.
+  const expMissing = Boolean(publicError?.message?.includes("total_exp"));
+  const rows = expMissing
+    ? (
+        await supabase
+          .from("public_players")
+          .select("user_id, full_name, display_name, avatar_url, current_rating")
+          .in("user_id", unique)
+      ).data ?? []
+    : publicRows ?? [];
+
+  rows.forEach((row) => {
     profileMap.set(row.user_id, {
       full_name: row.full_name ?? row.display_name ?? "Pemain",
       avatar_url: row.avatar_url ?? null,
       gender: null,
       rating: Number(row.current_rating ?? MPR_STARTING_RATING),
+      total_exp: Number((row as { total_exp?: number | string | null }).total_exp ?? 0),
     });
   });
 
@@ -379,18 +399,22 @@ async function getProfilesForUsers(userIds: string[]) {
   // those few ids with one extra batched query so names still resolve.
   const missing = unique.filter((id) => !profileMap.has(id));
   if (missing.length > 0) {
-    const [{ data: usersData }, { data: ratings }] = await Promise.all([
+    const [{ data: usersData }, { data: ratings }, { data: expRows }] = await Promise.all([
       supabase.from("users").select("id, full_name, avatar_url").in("id", missing),
       supabase.from("player_ratings").select("user_id, current_rating").in("user_id", missing),
+      supabase.from("player_exp").select("user_id, total_exp").in("user_id", missing),
     ]);
     const ratingMap = new Map<string, number>();
     (ratings ?? []).forEach((r) => ratingMap.set(r.user_id, Number(r.current_rating ?? MPR_STARTING_RATING)));
+    const expMap = new Map<string, number>();
+    (expRows ?? []).forEach((e) => expMap.set(e.user_id, Number(e.total_exp ?? 0)));
     (usersData ?? []).forEach((u) => {
       profileMap.set(u.id, {
         full_name: u.full_name ?? "Pemain",
         avatar_url: u.avatar_url ?? null,
         gender: null,
         rating: ratingMap.get(u.id) ?? MPR_STARTING_RATING,
+        total_exp: expMap.get(u.id) ?? 0,
       });
     });
   }
@@ -1563,10 +1587,17 @@ export async function addCommunityPlayersToMatch(
     throw new Error("Sebagian pemain sudah terdaftar atau sedang menunggu di pertandingan ini.");
   }
 
-  // Slot awal hanya patokan: host tetap boleh menambah lebih banyak (atau
-  // lebih sedikit) pemain komunitas. Kapasitas pertandingan diperluas otomatis
-  // agar seluruh pemain yang dipilih tetap masuk.
-  const targetCapacity = Math.max(context.capacity, context.confirmedCount + requested.length);
+  // Jumlah slot dikunci saat pertandingan dibuat. Menambah pemain komunitas
+  // tidak boleh memperluas kapasitas; sisa slot yang tersedia menjadi batas.
+  const availableSlots = Math.max(0, context.capacity - context.confirmedCount);
+  if (requested.length > availableSlots) {
+    throw new Error(
+      availableSlots === 0
+        ? "Slot pertandingan sudah penuh."
+        : `Slot tersisa ${availableSlots}. Kurangi jumlah pemain yang dipilih.`
+    );
+  }
+  const targetCapacity = context.capacity;
 
   const { data: profiles, error: profileError } = await supabase
     .from("public_players")
@@ -1681,23 +1712,6 @@ export async function addCommunityPlayersToMatch(
       });
       if (error) throw error;
     }
-  }
-
-  // Perluas kapasitas bila host menambah melebihi slot yang dibuka.
-  if (targetCapacity > context.capacity) {
-    const hostRows = context.hasHostRow ? 1 : 0;
-    const declaredSlots = Number(context.meta.open_slots);
-    const nextOpenSlots = Math.max(
-      Number.isFinite(declaredSlots) ? declaredSlots : 0,
-      Math.max(1, targetCapacity - hostRows)
-    );
-    await supabase
-      .from("matches")
-      .update({
-        max_players: targetCapacity,
-        metadata: { ...context.meta, open_slots: nextOpenSlots },
-      })
-      .eq("id", matchId);
   }
 
   await resyncPlayerCount(supabase, matchId);
@@ -1824,6 +1838,85 @@ export async function updateMatchLineup(
   }
 
   return { updated: assignments.length };
+}
+
+/**
+ * Mengubah jumlah pemain (kapasitas) Open Match setelah pertandingan dibuat.
+ *
+ * Hanya penyelenggara, hanya selama pendaftaran masih dibuka, dan tidak boleh
+ * lebih kecil dari jumlah baris peserta aktif (terkonfirmasi, menunggu, atau
+ * diundang) agar tidak ada slot yang tiba-tiba hilang. Kapasitas baru langsung
+ * dipakai RPC join dan panel pemain komunitas.
+ */
+export async function updateMatchCapacity(
+  matchId: string,
+  organizerUserId: string,
+  requestedCapacity: number
+): Promise<{ maxPlayers: number; openSlots: number }> {
+  const capacity = Math.trunc(Number(requestedCapacity));
+  if (!Number.isFinite(capacity) || capacity < 1) {
+    throw new Error("Jumlah pemain tidak valid.");
+  }
+  if (capacity > MAX_OPEN_MATCH_CAPACITY) {
+    throw new Error(`Jumlah pemain maksimal ${MAX_OPEN_MATCH_CAPACITY}.`);
+  }
+
+  const supabase = await assertOrganizer(matchId, organizerUserId);
+
+  const { data: match } = await supabase
+    .from("matches")
+    .select("id, organizer_id, status, max_players, metadata, match_kind, is_challenge, is_private")
+    .eq("id", matchId)
+    .maybeSingle();
+  if (!match) throw new Error("Pertandingan tidak ditemukan.");
+  if (match.status !== "open" && match.status !== "full") {
+    throw new Error("Jumlah pemain hanya dapat diubah selama pendaftaran masih dibuka.");
+  }
+  const meta = asMetadata(match.metadata);
+  if (match.is_challenge || match.is_private || meta.match_type === "private") {
+    throw new Error("Jumlah pemain hanya dapat diubah pada Open Match.");
+  }
+
+  const category = normalizeCategory(meta.category ?? "mens_singles");
+  const minimum = Math.max(
+    logicalPlayerCap(meta, category, match.match_kind),
+    1
+  );
+
+  const { data: roster, error } = await supabase
+    .from("match_participants")
+    .select("user_id, is_organizer, metadata, left_at")
+    .eq("match_id", matchId);
+  if (error) throw error;
+
+  const activeRows = ((roster ?? []) as Array<{
+    user_id: string;
+    is_organizer: boolean | null;
+    metadata: unknown;
+    left_at: string | null;
+  }>).filter((row) => row.left_at === null);
+
+  const floor = Math.max(minimum, activeRows.length);
+  if (capacity < floor) {
+    throw new Error(`Jumlah pemain minimal ${floor} untuk pertandingan ini.`);
+  }
+
+  const hostRows = activeRows.filter((row) => row.is_organizer).length;
+  const confirmed = activeRows.filter(
+    (row) => row.is_organizer || asParticipantMetadata(row.metadata).status === "confirmed"
+  ).length;
+
+  const { error: updateError } = await supabase
+    .from("matches")
+    .update({
+      max_players: capacity,
+      metadata: { ...meta, open_slots: Math.max(1, capacity - hostRows) },
+      status: confirmed >= capacity ? "full" : "open",
+    })
+    .eq("id", matchId);
+  if (updateError) throw updateError;
+
+  return { maxPlayers: capacity, openSlots: Math.max(1, capacity - hostRows) };
 }
 
 /**
@@ -2653,7 +2746,7 @@ type ParticipantRow = {
   left_at?: string | null;
 };
 
-type ProfileMap = Map<string, { full_name: string | null; avatar_url: string | null; gender: string | null; rating: number }>;
+type ProfileMap = Map<string, { full_name: string | null; avatar_url: string | null; gender: string | null; rating: number; total_exp: number }>;
 
 function buildMatchDetail(
   match: MatchRow,
@@ -2687,6 +2780,7 @@ function buildMatchDetail(
         avatarUrl: profile?.avatar_url ?? null,
         gender: profile?.gender ?? null,
         rating: profile?.rating ?? MPR_STARTING_RATING,
+        totalExp: profile?.total_exp ?? 0,
         isOrganizer,
         status:
           participantMeta.status === "pending"
@@ -2744,6 +2838,8 @@ function buildMatchDetail(
   const organizerName = resolvedOrganizerName;
   const organizerRating =
     organizerParticipant?.rating ?? organizerProfile?.rating ?? null;
+  const organizerTotalExp =
+    organizerParticipant?.totalExp ?? organizerProfile?.total_exp ?? null;
   const organizerAvatarUrl =
     organizerParticipant?.avatarUrl ?? organizerProfile?.avatar_url ?? null;
 
@@ -2802,6 +2898,7 @@ function buildMatchDetail(
     organizerId: match.organizer_id,
     organizerName,
     organizerRating,
+    organizerTotalExp,
     organizerAvatarUrl,
     communityId: community?.id ?? null,
     communityName: community?.name ?? null,
