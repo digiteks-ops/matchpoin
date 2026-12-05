@@ -28,26 +28,32 @@ export function referralSignupUrl(origin, code) {
 }
 
 /**
- * Tautan referral yang dibagikan host. Halaman `/r/<kode>` menangani dua
- * keadaan: pemain yang sudah punya akun langsung mengajukan bergabung ke
- * komunitas host, sedangkan pemain baru diarahkan mendaftar lebih dulu lalu
- * otomatis menjadi anggota komunitas lewat kode referral.
+ * Tautan referral komunitas. Hanya tautan yang dibuat dari dasbor host yang
+ * membawa `autoJoin=1`; tautan tanpa penanda itu tetap mencatat referral tetapi
+ * tidak menggabungkan penerimanya secara otomatis.
+ *
+ * Halaman `/r/<kode>` tidak lagi melakukan efek samping saat dirender. Aksi
+ * bergabung dijalankan lewat POST dari komponen klien setelah halaman benar-
+ * benar dibuka, sehingga prefetch tautan tidak pernah membuat keanggotaan.
  */
-export function referralJoinPath(code) {
+export function referralJoinPath(code, options = {}) {
   const normalized = normalizeReferralCode(code);
-  return normalized ? `/r/${encodeURIComponent(normalized)}` : "/communities";
+  if (!normalized) return "/communities";
+  const path = `/r/${encodeURIComponent(normalized)}`;
+  return options.autoJoin ? `${path}?autoJoin=1` : path;
 }
 
-/** URL lengkap tautan referral yang dibagikan host. */
-export function referralJoinUrl(origin, code) {
+/** URL lengkap tautan referral komunitas. */
+export function referralJoinUrl(origin, code, options = {}) {
   const base = typeof origin === "string" ? origin.replace(/\/+$/, "") : "";
-  return `${base}${referralJoinPath(code)}`;
+  return `${base}${referralJoinPath(code, options)}`;
 }
 
 /**
  * Tautan berbagi pertandingan yang sekaligus membawa kode referral host.
- * `join=1` membuat penerima tautan otomatis mengajukan bergabung ke laga
- * setelah masuk/daftar; `ref` mencatat host yang membagikan tautan.
+ * `join=1` membuat penerima tautan otomatis mengajukan permohonan bergabung ke
+ * laga (status pending, bukan langsung menjadi peserta); `ref` mencatat
+ * komunitas penyelenggara laga, bukan komunitas orang yang membagikan tautan.
  */
 export function matchSharePath(matchId, code) {
   const id = typeof matchId === "string" ? matchId.trim() : "";
