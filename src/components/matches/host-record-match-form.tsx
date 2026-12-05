@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,7 @@ import {
   type MatchCategory,
 } from "@/lib/matches/constants";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
-import { AlertCircle, Camera, CheckCircle2, Loader2, Trophy, Users, X } from "lucide-react";
+import { AlertCircle, Camera, CheckCircle2, Loader2, Plus, Trophy, Users, X } from "lucide-react";
 
 export interface HostRecordCandidate {
   userId: string;
@@ -45,7 +45,6 @@ function todayValue(): string {
 }
 
 export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormProps) {
-  const router = useRouter();
   const busyRef = useRef(false);
   const previewsRef = useRef<string[]>([]);
   const [matchDate, setMatchDate] = useState(todayValue);
@@ -59,6 +58,9 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // ID pertandingan yang baru saja dicatat: menampilkan tombol "+1 Match" agar
+  // host bisa langsung mencatat pertandingan berikutnya tanpa berpindah halaman.
+  const [savedMatchId, setSavedMatchId] = useState<string | null>(null);
 
   const playersPerTeam = category.includes("singles") ? 1 : 2;
 
@@ -143,6 +145,24 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
     setPhotos((current) => current.filter((photo) => photo.preview !== preview));
   };
 
+  /**
+   * Mengosongkan form untuk mencatat pertandingan berikutnya. Tanggal dan
+   * kategori dipertahankan karena host biasanya mencatat beberapa laga pada
+   * hari dan format yang sama.
+   */
+  const resetForm = () => {
+    previewsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    previewsRef.current = [];
+    setTeam1(Array.from({ length: playersPerTeam }, () => ""));
+    setTeam2(Array.from({ length: playersPerTeam }, () => ""));
+    setTeam1Score("");
+    setTeam2Score("");
+    setPhotos([]);
+    setError(null);
+    setNotice(null);
+    setSavedMatchId(null);
+  };
+
   const validate = (): string | null => {
     if (!matchDate) return "Tanggal pertandingan wajib diisi.";
     if (matchDate > todayValue()) return "Tanggal pertandingan tidak boleh di masa depan.";
@@ -214,7 +234,10 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
       }
 
       setNotice(payload.message || "Hasil pertandingan dicatat.");
-      router.push(`/matches/${payload.matchId}`);
+      setSavedMatchId(payload.matchId);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Hasil pertandingan gagal dicatat.");
     } finally {
@@ -226,6 +249,31 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
+      {savedMatchId && (
+        <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            {notice || "Hasil pertandingan dicatat."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="tennis"
+              onClick={resetForm}
+              className="gap-1.5 font-bold text-matchpoin-navy"
+            >
+              <Plus className="h-4 w-4" />
+              Tambah +1 Match
+            </Button>
+            <Link href={`/matches/${savedMatchId}`}>
+              <Button type="button" variant="outline" className="gap-1.5">
+                Lihat Pertandingan
+              </Button>
+            </Link>
+          </div>
+        </div>
+      )}
+
       <Card className="border-slate-200">
         <CardHeader>
           <CardTitle className="text-base">Detail Pertandingan</CardTitle>
@@ -426,11 +474,6 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
         <p className="flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
-        </p>
-      )}
-      {notice && (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">
-          {notice}
         </p>
       )}
       {progress && (
