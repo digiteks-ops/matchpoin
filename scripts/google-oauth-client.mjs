@@ -14,7 +14,7 @@
  *   NEXT_PUBLIC_SUPABASE_URL      — untuk menurunkan project ref
  *   SUPABASE_ACCESS_TOKEN         — personal access token (sbp_...)
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 function loadEnv(file) {
   if (!existsSync(file)) return;
@@ -122,8 +122,53 @@ async function check([expected]) {
   }
 }
 
+/**
+ * `backup` — menyimpan client ID + secret yang sedang aktif ke
+ * `backups/google-oauth-client-backup.json` (folder ini di-gitignore).
+ * Jalankan SEBELUM `set` supaya bisa `restore` bila login jadi bermasalah.
+ */
+async function backup() {
+  const res = await fetch(endpoint, { headers });
+  if (!res.ok) throw new Error(`GET ${res.status}: ${await res.text()}`);
+  const cfg = await res.json();
+  const dir = "backups";
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  const file = `${dir}/google-oauth-client-backup.json`;
+  const payload = {
+    savedAt: new Date().toISOString(),
+    projectRef: ref,
+    external_google_enabled: cfg.external_google_enabled,
+    external_google_client_id: cfg.external_google_client_id,
+    external_google_secret: cfg.external_google_secret,
+  };
+  writeFileSync(file, JSON.stringify(payload, null, 2), "utf8");
+  console.log(`Backup tersimpan: ${file}`);
+  console.log(`  client id : ${payload.external_google_client_id}`);
+  console.log(`  (folder backups/ di-gitignore — secret tidak ikut ter-commit)`);
+}
+
+/** `restore` — mengembalikan client ID + secret dari file backup. */
+async function restore() {
+  const file = "backups/google-oauth-client-backup.json";
+  if (!existsSync(file)) throw new Error(`Backup tidak ada: ${file}`);
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  if (!saved.external_google_client_id || !saved.external_google_secret) {
+    throw new Error("File backup tidak berisi client id/secret.");
+  }
+  console.log(`Mengembalikan client dari backup (${saved.savedAt})…`);
+  await set([saved.external_google_client_id, saved.external_google_secret]);
+}
+
 const run =
-  command === "set" ? set(args) : command === "check" ? check(args) : show();
+  command === "set"
+    ? set(args)
+    : command === "check"
+      ? check(args)
+      : command === "backup"
+        ? backup()
+        : command === "restore"
+          ? restore()
+          : show();
 run.catch((error) => {
   console.error(error.message);
   process.exit(1);
