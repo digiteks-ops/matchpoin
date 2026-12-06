@@ -67,12 +67,14 @@ export default async function ReferralJoinPage({
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (membership?.status === "approved" || membership?.status === "pending") {
+  if (membership?.status === "approved") {
     redirect(`/communities/${community.id}`);
   }
 
   // Hanya tautan yang dibuat host yang auto-join. Tautan lain cukup diarahkan
   // ke halaman komunitas; pemain dapat mengajukan bergabung secara manual.
+  // Anggota yang masih `pending` (atau pernah ditolak) tetap diproses oleh
+  // tautan host: komponen klien akan menaikkannya menjadi approved lewat RPC.
   if (!autoJoin) {
     redirect(`/communities/${community.id}`);
   }

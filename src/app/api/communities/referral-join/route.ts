@@ -75,7 +75,7 @@ export async function POST(request: Request) {
 
   // Host tidak perlu menjadi anggota barisnya sendiri.
   if (community.admin_id === user.id) {
-    return NextResponse.json({ success: true, communityId: community.id });
+    return NextResponse.json({ success: true, communityId: community.id, joined: false });
   }
 
   const { data: existing, error: membershipError } = await supabase
@@ -98,7 +98,7 @@ export async function POST(request: Request) {
   }
 
   if (existing?.status === "approved") {
-    return NextResponse.json({ success: true, communityId: community.id });
+    return NextResponse.json({ success: true, communityId: community.id, joined: false });
   }
 
   // Permintaan lama yang masih pending atau pernah ditolak diganti oleh
@@ -140,5 +140,5 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({ success: true, communityId: community.id });
+  return NextResponse.json({ success: true, communityId: community.id, joined: true });
 }

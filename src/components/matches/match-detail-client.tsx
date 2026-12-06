@@ -89,7 +89,11 @@ interface MatchDetailClientProps {
   hostCommunities?: CommunityOption[];
   /** Kode referral host/komunitas yang ikut di tautan berbagi pertandingan. */
   shareReferralCode?: string | null;
-  /** Datang dari tautan share: penonton yang memenuhi syarat otomatis mengajukan permohonan bergabung. */
+  /**
+   * Datang dari tautan share: penerima otomatis mengajukan permohonan bergabung
+   * dan (bila tautan membawa kode referral) otomatis bergabung ke komunitas
+   * penyelenggara.
+   */
   autoRequest?: boolean;
 }
 
@@ -453,18 +457,54 @@ export function MatchDetailClient({
   };
 
   /**
-   * Tautan share pertandingan membawa `join=1`. Penerima yang sudah masuk dan
-   * memenuhi syarat langsung mengajukan permohonan bergabung (status pending,
-   * bukan menjadi peserta otomatis); tamu diarahkan masuk/daftar dulu lalu
-   * kembali ke halaman ini.
+   * Tautan share pertandingan membawa `join=1` dan kode referral komunitas
+   * penyelenggara.
+   *
+   * Penerima yang sudah masuk otomatis mengajukan permohonan bergabung (status
+   * pending, bukan menjadi peserta otomatis) dan otomatis menjadi anggota
+   * komunitas penyelenggara. Tamu diarahkan masuk/daftar dulu lalu kembali ke
+   * halaman ini sehingga kedua aksi tetap berjalan setelah sesi aktif.
    */
-  const handleAutoRequest = useCallback(async () => {
-    const json = await callApi(`/api/matches/${match.id}/join`);
-    if (json) {
-      setNotice("Permohonan bergabung otomatis terkirim dari tautan share.");
+  const handleShareLinkActions = useCallback(async () => {
+    const messages: string[] = [];
+
+    if (shareRef) {
+      // Auto-join komunitas bersifat best effort: kegagalannya tidak boleh
+      // memblokir permohonan bergabung ke pertandingan.
+      try {
+        const res = await fetch("/api/communities/referral-join", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: shareRef }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { joined?: boolean };
+        if (res.ok && json.joined) {
+          messages.push("Anda otomatis bergabung ke komunitas penyelenggara.");
+        }
+      } catch (err) {
+        logError("match.share.community", err, { matchId: match.id, code: shareRef });
+      }
+    }
+
+    const canRequest =
+      !viewer.isOrganizer &&
+      !viewer.isParticipant &&
+      !viewer.isPending &&
+      !viewer.isInvited &&
+      match.status === "open" &&
+      !isFull;
+    if (canRequest) {
+      const json = await callApi(`/api/matches/${match.id}/join`);
+      if (json) {
+        messages.push("Permohonan bergabung otomatis terkirim dari tautan share.");
+      }
+    }
+
+    if (messages.length > 0) {
+      setNotice(messages.join(" "));
       router.refresh();
     }
-  }, [callApi, match.id, router]);
+  }, [callApi, isFull, match.id, match.status, router, shareRef, viewer]);
 
   useEffect(() => {
     if (!autoRequest || autoRequestHandled.current) return;
@@ -474,18 +514,8 @@ export function MatchDetailClient({
       router.replace(loginHref);
       return;
     }
-    if (
-      viewer.isOrganizer ||
-      viewer.isParticipant ||
-      viewer.isPending ||
-      viewer.isInvited
-    ) {
-      return;
-    }
-    if (match.status !== "open" || isFull) return;
-
-    void handleAutoRequest();
-  }, [autoRequest, handleAutoRequest, isFull, loginHref, match.status, router, viewer]);
+    void handleShareLinkActions();
+  }, [autoRequest, handleShareLinkActions, loginHref, router, viewer.id]);
 
   const handleCancelRequest = async () => {
     if (!window.confirm("Batalkan permohonan slot Anda? Host tidak akan melihat permohonan ini lagi.")) return;

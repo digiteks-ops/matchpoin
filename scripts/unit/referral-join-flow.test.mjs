@@ -43,12 +43,31 @@ test("tautan referral host membawa penanda auto-join", async () => {
   assert.match(card, /referralJoinUrl\(origin,\s*code,\s*\{\s*autoJoin:\s*true\s*\}\)/);
 });
 
-test("tautan pertandingan hanya mengajukan permohonan, bukan join langsung", async () => {
+test("tautan pertandingan mengajukan permohonan dan ikut komunitas host", async () => {
   const detail = await read("src/components/matches/match-detail-client.tsx");
   assert.match(detail, /autoRequest/);
-  assert.doesNotMatch(detail, /autoJoin/);
-  // Endpoint /join membuat baris pending dan menunggu persetujuan host.
+  // Permohonan bergabung tetap pending dan menunggu persetujuan host.
   assert.match(detail, /\/api\/matches\/\$\{match\.id\}\/join/);
+  // Tautan share juga menggabungkan pemain ke komunitas penyelenggara.
+  assert.match(detail, /\/api\/communities\/referral-join/);
+  assert.match(detail, /code: shareRef/);
+});
+
+test("route referral-join menandai keanggotaan yang baru dibuat", async () => {
+  const route = await read("src/app/api/communities/referral-join/route.ts");
+  assert.match(route, /joined:\s*true/);
+  assert.match(route, /joined:\s*false/);
+});
+
+test("tautan referral host menaikkan permohonan pending menjadi anggota", async () => {
+  const page = await read("src/app/r/[code]/page.tsx");
+
+  // Approved boleh langsung diarahkan ke komunitas.
+  assert.match(page, /membership\?\.status === "approved"/);
+  // Pending tidak lagi dianggap selesai: tautan auto-join harus memprosesnya
+  // lewat komponen klien agar RPC menaikkannya menjadi approved.
+  assert.doesNotMatch(page, /status === "approved" \|\| membership\?\.status === "pending"/);
+  assert.match(page, /if \(!autoJoin\)/);
 });
 
 test("atribusi tautan pertandingan tidak memakai komunitas pembagi", async () => {
