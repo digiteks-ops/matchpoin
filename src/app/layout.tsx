@@ -47,6 +47,13 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
+  // Verifikasi kepemilikan domain untuk Google Search Console. Dipakai untuk
+  // membuktikan ownership matchpoin.web.id, syarat "Authorized domain" pada
+  // OAuth consent screen Google (branding "Lanjutkan ke MatchPoin").
+  // Lihat docs/GOOGLE_OAUTH_BRANDING.md.
+  verification: {
+    google: "qhu2nLCcvz68RFvbA9U-OwUsFnEQepvmMORkiM7ewBo",
+  },
   keywords: [
     "tennis",
     "makassar",
