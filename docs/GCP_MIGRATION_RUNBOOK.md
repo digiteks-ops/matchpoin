@@ -126,6 +126,7 @@ mengaitkan pengecekan *authorized domain* ke akun yang mengajukan branding.
 Meta tag sudah live di produksi:
 
 ```html
+<meta name="google-site-verification" content="X9Nrx5IK8PJd4P0Rd3nVWnSBM7EQ4vnTTXQ69IC-BkI"/>
 <meta name="google-site-verification" content="qhu2nLCcvz68RFvbA9U-OwUsFnEQepvmMORkiM7ewBo"/>
 ```
 
