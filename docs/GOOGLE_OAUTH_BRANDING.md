@@ -41,15 +41,27 @@ dan tidak bisa diganti**. Yang diperbaiki adalah branding OAuth-nya.
 
 Wajib, karena Google hanya menerima *authorized domain* yang sudah diverifikasi.
 
-1. Buka <https://search.google.com/search-console>
-2. **Add property** → **Domain** → `matchpoin.web.id`
-3. Google memberi **TXT record**, contoh: `google-site-verification=xxxxxxxx`
-4. Tambahkan TXT tersebut di DNS `matchpoin.web.id`, lalu **Verify**
+### Status: meta tag sudah live ✅
 
-Alternatif (tanpa akses DNS): pilih **URL prefix** →
-`https://matchpoin.web.id`, unduh file `googleXXXXXXXX.html`, lalu letakkan di
-`public/` repo ini dan deploy. File akan tersedia di
-`https://matchpoin.web.id/googleXXXXXXXX.html`.
+Token `qhu2nLCcvz68RFvbA9U-OwUsFnEQepvmMORkiM7ewBo` sudah ditanam di
+`src/app/layout.tsx` (`metadata.verification.google`) dan sudah ter-deploy ke
+produksi. Terverifikasi live di <https://matchpoin.web.id>:
+
+```html
+<meta name="google-site-verification" content="qhu2nLCcvz68RFvbA9U-OwUsFnEQepvmMORkiM7ewBo"/>
+```
+
+Karena itu gunakan metode **HTML tag** (bukan DNS TXT):
+
+1. Buka <https://search.google.com/search-console>
+2. **Add property** → **URL prefix** → `https://matchpoin.web.id`
+3. Pilih metode **HTML tag** → Google akan mendeteksi meta tag di atas otomatis
+4. Klik **Verify**
+
+> Catatan: properti bertipe **Domain** hanya bisa diverifikasi lewat DNS TXT.
+> Kalau Google menolak URL prefix untuk *authorized domain*, tambahkan TXT
+> `google-site-verification=qhu2nLCcvz68RFvbA9U-OwUsFnEQepvmMORkiM7ewBo`
+> di panel DNS (nameserver `*.semutssh.com`), lalu verifikasi properti Domain.
 
 Cek TXT yang sudah ada:
 
