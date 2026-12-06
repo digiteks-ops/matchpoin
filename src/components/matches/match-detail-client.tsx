@@ -663,6 +663,68 @@ export function MatchDetailClient({
     }
   };
 
+  /**
+   * Card permohonan bergabung dirender dua kali karena posisinya berbeda per
+   * breakpoint: di sidebar (setelah "Bagikan Tautan Pertandingan", sebelum
+   * "Aksi") pada desktop, dan di atas "Susunan pemain" pada mobile. Grid 1
+   * kolom di mobile menaruh sidebar di bawah kolom utama, jadi urutan itu
+   * tidak bisa dicapai dengan CSS order saja. Pola render ganda ini sama
+   * dengan card "Aksi" di file ini.
+   */
+  const showPendingRequests =
+    viewer.isOrganizer && match.pendingRequests.length > 0 && match.status === "open";
+
+  const pendingRequestsCard = (
+    <Card className="border-slate-200">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Permohonan Bergabung</CardTitle>
+        <CardDescription className="text-xs">Terima atau tolak pemain yang mengajukan slot.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {match.pendingRequests.map((p) => (
+          <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-slate-800 truncate">
+                <PlayerName name={p.fullName} rating={p.rating} totalExp={p.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
+              </p>
+              <p className="text-[10px] text-slate-400">
+                {p.team === 2 ? "Tim Lawan" : "Tim Host"}
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="tennis"
+              className="text-matchpoin-navy text-[11px]"
+              disabled={isBusy}
+              onClick={() => handleAccept(p.userId)}
+            >
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+              ) : (
+                <Check className="w-3.5 h-3.5 mr-1" />
+              )}
+              Terima
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-[11px]"
+              disabled={isBusy}
+              onClick={() => handleReject(p.userId)}
+            >
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+              ) : (
+                <XCircle className="w-3.5 h-3.5 mr-1" />
+              )}
+              Tolak
+            </Button>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
       <div className="page-shell space-y-6">
@@ -896,6 +958,10 @@ export function MatchDetailClient({
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
+            {/* Mobile: permohonan tampil di atas "Susunan pemain" agar host
+                langsung melihatnya tanpa menggulir. Versi desktop ada di sidebar. */}
+            {showPendingRequests && <div className="lg:hidden">{pendingRequestsCard}</div>}
+
             <Card className="border-slate-200">
               <CardHeader className="gap-1 p-5 pb-3 sm:p-6 sm:pb-3">
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -1123,57 +1189,6 @@ export function MatchDetailClient({
               photoUrl={match.groupPhotoUrl ?? null}
               canManage={Boolean(viewer.id && (viewer.isOrganizer || viewer.isParticipant))}
             />
-
-            {viewer.isOrganizer && match.pendingRequests.length > 0 && match.status === "open" && (
-              <Card className="border-slate-200">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Permohonan Bergabung</CardTitle>
-                  <CardDescription className="text-xs">Terima atau tolak pemain yang mengajukan slot.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {match.pendingRequests.map((p) => (
-                    <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-slate-800 truncate">
-                          <PlayerName name={p.fullName} rating={p.rating} totalExp={p.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
-                        </p>
-                        <p className="text-[10px] text-slate-400">
-                          {p.team === 2 ? "Tim Lawan" : "Tim Host"}
-                        </p>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="tennis"
-                        className="text-matchpoin-navy text-[11px]"
-                        disabled={isBusy}
-                        onClick={() => handleAccept(p.userId)}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                        ) : (
-                          <Check className="w-3.5 h-3.5 mr-1" />
-                        )}
-                        Terima
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="text-[11px]"
-                        disabled={isBusy}
-                        onClick={() => handleReject(p.userId)}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                        ) : (
-                          <XCircle className="w-3.5 h-3.5 mr-1" />
-                        )}
-                        Tolak
-                      </Button>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
 
             {viewer.isOrganizer && match.invitedPlayers.length > 0 && match.status === "open" && (
               <Card className="border-slate-200">
@@ -1723,6 +1738,10 @@ export function MatchDetailClient({
                 </CardContent>
               </Card>
             )}
+
+            {/* Desktop: permohonan menempel di sidebar, tepat setelah tautan
+                bagikan dan sebelum "Aksi". */}
+            {showPendingRequests && <div className="hidden lg:block">{pendingRequestsCard}</div>}
 
             <Card className="hidden lg:block border-slate-200">
               <CardHeader className="pb-2">
