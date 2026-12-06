@@ -6,6 +6,7 @@ import {
   COMMUNITY_LOGO_MAX_DIMENSION,
 } from "@/lib/community/logo-core.mjs";
 import { readImageDimensions } from "./image-dimensions.mjs";
+import { normalizeAvatarUrl } from "@/lib/profile/avatar-core.mjs";
 
 const SIGNED_UPLOAD_TTL_SECONDS = 300;
 const SIGNED_READ_TTL_SECONDS = 3600;
@@ -340,7 +341,7 @@ export async function signAvatarUrls(
 ): Promise<Array<string | null>> {
   const results: Array<string | null> = keys.map((key) => {
     if (!key) return null;
-    if (/^https?:\/\//i.test(key)) return key;
+    if (/^https?:\/\//i.test(key)) return normalizeAvatarUrl(key);
     return null;
   });
 
@@ -384,7 +385,7 @@ export async function signAvatarUrls(
 
 export async function signAvatarUrl(key: string | null): Promise<string | null> {
   if (!key) return null;
-  if (/^https?:\/\//i.test(key)) return key;
+  if (/^https?:\/\//i.test(key)) return normalizeAvatarUrl(key);
   if (!key.startsWith("avatars/") || key.includes("..")) return null;
   return signAssetReadUrl(key);
 }

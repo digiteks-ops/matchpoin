@@ -74,6 +74,9 @@ export default function ProfilePage() {
     communityName: string;
   } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  /** Foto dari metadata OAuth; dipakai bila `users.avatar_url` kosong/gagal. */
+  const [oauthAvatarUrl, setOauthAvatarUrl] = useState<string | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   useEffect(() => {
     async function loadData() {
@@ -87,6 +90,13 @@ export default function ProfilePage() {
           router.push("/login?redirectTo=/profile");
           return;
         }
+
+        // Foto dari penyedia OAuth adalah cadangan bila baris `users` belum
+        // menyimpan foto (akun lama yang mendaftar lewat Google).
+        const metadata = (authUser.user_metadata ?? {}) as Record<string, unknown>;
+        setOauthAvatarUrl(
+          normalizeAvatarUrl(metadata.picture) ?? normalizeAvatarUrl(metadata.avatar_url)
+        );
 
         // Fetch user from public.users
         const { data: userData } = await supabase
@@ -230,7 +240,13 @@ export default function ProfilePage() {
   }
 
   const completion = calculateProfileCompletion(user, profile);
-  const avatarSrc = normalizeAvatarUrl(user?.avatar_url);
+  // Kandidat berurutan: foto tersimpan lebih diutamakan, foto OAuth menjadi
+  // cadangan. `avatarFailed` maju satu langkah setiap <Image> gagal memuat.
+  const avatarCandidates = [
+    normalizeAvatarUrl(user?.avatar_url),
+    oauthAvatarUrl,
+  ].filter((value): value is string => Boolean(value));
+  const avatarSrc = avatarCandidates[avatarFailed ? 1 : 0] ?? null;
   const currentRating = Number(rating?.current_rating ?? MPR_STARTING_RATING);
   const validMatches = Number(rating?.valid_match_count ?? 0);
 
@@ -252,6 +268,7 @@ export default function ProfilePage() {
                   width={80}
                   height={80}
                   className="h-20 w-20 rounded-full object-cover border-4 border-slate-100 shadow-sm"
+                  onError={() => setAvatarFailed(true)}
                 />
               ) : (
                 <div className="w-20 h-20 rounded-full bg-matchpoin-navy text-white flex items-center justify-center text-2xl font-bold font-heading shadow-sm">

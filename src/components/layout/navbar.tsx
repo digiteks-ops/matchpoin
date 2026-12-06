@@ -47,17 +47,36 @@ function isActivePath(pathname: string, href: string): boolean {
 }
 
 function NavbarAvatar({ user, className }: { user: NavbarUser; className: string }) {
+  // Foto tersimpan di database diutamakan; foto dari metadata OAuth dipakai
+  // sebagai cadangan. Kandidat dicoba berurutan karena URL OAuth pihak ketiga
+  // bisa kedaluwarsa (Facebook `ext`, Google `=s96-c`) dan berkas Storage bisa
+  // hilang. Tanpa rantai cadangan ini, <Image> yang gagal memuat menyisakan
+  // lingkaran kosong; di sini kita akhirnya kembali ke ikon pengguna.
+  const candidates = [user.avatarUrl, user.avatarFallbackUrl].filter(
+    (value): value is string => Boolean(value)
+  );
+  const [failedCount, setFailedCount] = useState(0);
+  const signature = candidates.join("|");
+
+  // Sumber berganti (mis. setelah unggah foto baru) → mulai dari kandidat utama.
+  useEffect(() => {
+    setFailedCount(0);
+  }, [signature]);
+
+  const current = candidates[failedCount] ?? null;
+
   return (
     <span
       className={`flex items-center justify-center overflow-hidden rounded-full bg-ink text-ball ${className}`}
     >
-      {user.avatarUrl ? (
+      {current ? (
         <Image
-          src={user.avatarUrl}
+          src={current}
           alt={user.name || "Foto profil"}
           width={40}
           height={40}
           className="h-full w-full rounded-full object-cover"
+          onError={() => setFailedCount((count) => count + 1)}
         />
       ) : (
         <UserIcon className="h-4 w-4" />
@@ -71,6 +90,8 @@ interface NavbarUser {
   name: string | null;
   email: string | null;
   avatarUrl: string | null;
+  /** Foto dari metadata OAuth, dipakai bila `avatarUrl` gagal dimuat. */
+  avatarFallbackUrl: string | null;
 }
 
 export function Navbar() {
@@ -111,6 +132,7 @@ export function Navbar() {
           name: baseName,
           email: sessionUser.email ?? null,
           avatarUrl: baseAvatar,
+          avatarFallbackUrl: null,
         };
         try {
           const { data } = await supabase
@@ -122,7 +144,10 @@ export function Navbar() {
             profile = {
               ...profile,
               name: data.full_name || profile.name,
+              // Baris profil yang punya foto menjadi kandidat utama; foto OAuth
+              // tetap disimpan sebagai cadangan bila berkasnya gagal dimuat.
               avatarUrl: normalizeAvatarUrl(data.avatar_url) ?? profile.avatarUrl,
+              avatarFallbackUrl: profile.avatarUrl,
             };
           }
         } catch {

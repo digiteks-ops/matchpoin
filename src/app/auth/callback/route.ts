@@ -8,6 +8,7 @@ import {
   normalizeReferralCode,
 } from "@/lib/referral/referral-core.mjs";
 import { normalizeWhatsappNumber } from "@/lib/notifications/whatsapp-core.mjs";
+import { normalizeAvatarUrl } from "@/lib/profile/avatar-core.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +89,35 @@ export async function GET(request: Request) {
     await ensurePlayerRecordsServer(data.user.id, data.user.email, fullName);
   } catch (err) {
     console.error("OAuth player sync error:", err);
+  }
+
+  // Foto dari penyedia OAuth disalin ke `users.avatar_url` bila kolom itu masih
+  // kosong. Tanpa ini, halaman profil (yang hanya membaca tabel `users`) tidak
+  // pernah menampilkan foto akun Google, sementara navbar memakai metadata
+  // sebagai cadangan — tampilan jadi tidak konsisten.
+  try {
+    const admin = createAdminClient();
+    const oauthAvatar =
+      normalizeAvatarUrl(data.user.user_metadata?.picture) ??
+      normalizeAvatarUrl(data.user.user_metadata?.avatar_url);
+    if (admin && oauthAvatar) {
+      const { data: account } = await admin
+        .from("users")
+        .select("avatar_url")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (account && !account.avatar_url) {
+        const { error: avatarError } = await admin
+          .from("users")
+          .update({ avatar_url: oauthAvatar })
+          .eq("id", data.user.id);
+        if (avatarError) {
+          console.error("OAuth avatar sync error:", avatarError.message);
+        }
+      }
+    }
+  } catch (err) {
+    console.error("OAuth avatar sync error:", err);
   }
 
   // OAuth dan tautan verifikasi email tidak melewati formulir pendaftaran lagi

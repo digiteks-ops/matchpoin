@@ -1,6 +1,13 @@
 const DEFAULT_MAX_BYTES = 1024 * 1024; // 1 MB (legacy helper)
 const DEFAULT_MAX_DIMENSION = 1600;
 
+/**
+ * Foto di bawah ukuran ini tidak berguna: berkas rusak atau placeholder 1×1
+ * tetap lolos decode, lalu tersimpan sebagai avatar satu piksel yang tampak
+ * seperti kotak warna kosong di navbar.
+ */
+const MIN_USABLE_DIMENSION = 8;
+
 export const MAX_ORIGINAL_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
@@ -79,6 +86,12 @@ export async function compressImage(
   if (!width || !height) {
     throw new Error("Dimensi gambar tidak valid.");
   }
+  // `naturalWidth` bisa 0 untuk berkas yang gagal decode sebagian, dan sebagian
+  // browser melaporkan 1×1 untuk gambar rusak. Keduanya menghasilkan avatar
+  // kosong, jadi tolak lebih awal dengan pesan yang bisa ditindaklanjuti.
+  if (width < MIN_USABLE_DIMENSION || height < MIN_USABLE_DIMENSION) {
+    throw new Error("Gambar terlalu kecil. Pilih foto minimal 8×8 piksel.");
+  }
 
   const initialScale = Math.min(1, maxDimension / Math.max(width, height));
   width = Math.max(1, Math.round(width * initialScale));
@@ -112,6 +125,12 @@ export async function compressImage(
   }
 
   if (!blob) throw new Error("Gagal mengompres gambar.");
+  // Loop pengecilan bisa berhenti di 1 px bila target ukuran tidak pernah
+  // tercapai. Avatar 1×1 tampak seperti kotak kosong, jadi tolak hasil akhir
+  // yang tidak bisa dipakai — bukan hanya ukuran masukannya.
+  if (width < MIN_USABLE_DIMENSION || height < MIN_USABLE_DIMENSION) {
+    throw new Error("Gambar terlalu kecil setelah dikompres. Pilih foto lain.");
+  }
   if (blob.size > maxBytes) {
     const limitKb = Math.round(maxBytes / 1024);
     throw new Error(`Gambar gagal dikompres di bawah ${limitKb} KB. Silakan pilih gambar lain.`);
