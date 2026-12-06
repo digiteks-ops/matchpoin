@@ -21,7 +21,13 @@ export default async function HostMexicanoPage({
 }: {
   searchParams?: { [key: string]: string | string[] | undefined };
 }) {
-  const session = await requirePageHost("/host/matches/mexicano");
+  // Pertahankan penanda pasangan tetap saat tamu diarahkan login, supaya
+  // tautan langsung /host/matches/mexicano?pairs=1 tetap membuka mode itu
+  // setelah sesi aktif.
+  const fixedPartnerMode = searchParams?.pairs === "1";
+  const session = await requirePageHost(
+    fixedPartnerMode ? "/host/matches/mexicano?pairs=1" : "/host/matches/mexicano"
+  );
   const hostId = session.user.id;
 
   const [community, players] = await Promise.all([
@@ -112,7 +118,7 @@ export default async function HostMexicanoPage({
         <MexicanoScheduler
           candidates={candidates}
           hostId={hostId}
-          initialFixedPartnerMode={searchParams?.pairs === "1"}
+          initialFixedPartnerMode={fixedPartnerMode}
         />
       </div>
     </div>
