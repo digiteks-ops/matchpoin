@@ -51,8 +51,16 @@ export const metadata: Metadata = {
   // membuktikan ownership matchpoin.web.id, syarat "Authorized domain" pada
   // OAuth consent screen Google (branding "Lanjutkan ke MatchPoin").
   // Lihat docs/GOOGLE_OAUTH_BRANDING.md.
+  //
+  // Dua token sengaja dipasang: properti Search Console terikat ke akun Google
+  // yang memverifikasinya, jadi token lama (akun sebelumnya) tetap dibiarkan
+  // agar properti itu tidak kehilangan status verifikasi. Google mencocokkan
+  // token miliknya sendiri di antara beberapa meta tag dengan nama sama.
   verification: {
-    google: "qhu2nLCcvz68RFvbA9U-OwUsFnEQepvmMORkiM7ewBo",
+    google: "X9Nrx5IK8PJd4P0Rd3nVWnSBM7EQ4vnTTXQ69IC-BkI",
+    other: {
+      "google-site-verification": "qhu2nLCcvz68RFvbA9U-OwUsFnEQepvmMORkiM7ewBo",
+    },
   },
   keywords: [
     "tennis",
