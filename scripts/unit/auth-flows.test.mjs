@@ -58,6 +58,15 @@ test("middleware keeps /reset-password reachable while the recovery session exis
   assert.match(page, /updateUser/);
 });
 
+test("middleware preserves the destination query in redirectTo", async () => {
+  const middleware = await read("src/lib/supabase/middleware.ts");
+  // Tautan seperti /host/matches/mexicano?pairs=1 harus kembali ke mode yang
+  // sama setelah login, bukan ke path tanpa query.
+  assert.match(middleware, /redirectTarget = `\$\{pathname\}\$\{request\.nextUrl\.search\}`/);
+  assert.match(middleware, /searchParams\.set\("redirectTo", redirectTarget\)/);
+  assert.doesNotMatch(middleware, /searchParams\.set\("redirectTo", pathname\)/);
+});
+
 test("signup trigger never fails the whole signUp", async () => {
   const sql = await read("supabase/migrations/00037_signup_trigger_safe.sql");
   // Nama dipotong ke batas kolom (VARCHAR(50)).

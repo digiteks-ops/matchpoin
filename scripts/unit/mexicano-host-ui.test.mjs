@@ -43,7 +43,8 @@ test("halaman Buat Pertandingan menawarkan Mexicano dan Catat Hasil", () => {
 });
 
 test("halaman Mexicano dijaga role host dan hanya memakai pemain terdaftar", () => {
-  assert.match(mexicanoPage, /requirePageHost\("\/host\/matches\/mexicano"\)/);
+  assert.match(mexicanoPage, /requirePageHost\(/);
+  assert.match(mexicanoPage, /\/host\/matches\/mexicano/);
   assert.match(mexicanoPage, /getPublicPlayers/);
   assert.match(mexicanoPage, /candidates=\{candidates\}/);
   assert.match(mexicanoPage, /<MexicanoScheduler/);

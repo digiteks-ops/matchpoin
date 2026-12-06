@@ -34,9 +34,12 @@ export async function updateSession(request: NextRequest) {
     const pathname = request.nextUrl.pathname;
     if (isProtectedAppPath(pathname)) {
       const url = request.nextUrl.clone();
+      // Bawa query asli (mis. ?pairs=1 pada tautan pasangan tetap atau filter
+      // daftar) agar tujuan setelah login tidak kehilangan konteks.
+      const redirectTarget = `${pathname}${request.nextUrl.search}`;
       url.pathname = loginPathFor(pathname);
       url.search = "";
-      url.searchParams.set("redirectTo", pathname);
+      url.searchParams.set("redirectTo", redirectTarget);
       return NextResponse.redirect(url);
     }
     return response;
@@ -105,9 +108,11 @@ export async function updateSession(request: NextRequest) {
   // If user is guest and trying to visit protected routes, redirect to login with return URL
   if (!user && isProtectedAppPath(pathname)) {
     const url = request.nextUrl.clone();
+    // Pertahankan query agar konteks halaman (mis. ?pairs=1) tidak hilang.
+    const redirectTarget = `${pathname}${request.nextUrl.search}`;
     url.pathname = loginPathFor(pathname);
     url.search = "";
-    url.searchParams.set("redirectTo", pathname);
+    url.searchParams.set("redirectTo", redirectTarget);
     return NextResponse.redirect(url);
   }
 
