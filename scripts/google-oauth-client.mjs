@@ -84,7 +84,46 @@ async function set([clientId, clientSecret]) {
 }
 
 const [command, ...args] = process.argv.slice(2);
-const run = command === "set" ? set(args) : show();
+
+/**
+ * `check` — memastikan Supabase benar-benar mengirim client_id tertentu ke
+ * Google. Berguna saat branding sudah diisi tapi layar login tidak berubah:
+ * sering kali OAuth client yang dipakai Supabase ternyata milik project
+ * Google Cloud yang lain.
+ */
+async function check([expected]) {
+  const anonKey = env("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+  if (!anonKey) {
+    console.error("Butuh NEXT_PUBLIC_SUPABASE_ANON_KEY untuk memanggil endpoint authorize.");
+    process.exit(1);
+  }
+  const siteUrl = env("NEXT_PUBLIC_SITE_URL") || "https://matchpoin.web.id";
+  const url =
+    `${projectUrl.replace(/\/$/, "")}/auth/v1/authorize?provider=google&redirect_to=` +
+    encodeURIComponent(`${siteUrl}/auth/callback`);
+
+  const res = await fetch(url, { headers: { apikey: anonKey } });
+  const html = await res.text();
+  const ids = [...new Set([...html.matchAll(/client_id=([A-Za-z0-9._-]{20,})/g)].map((m) => m[1]))];
+
+  console.log(`redirect ke Google : ${res.url.split("?")[0]}`);
+  console.log(`client_id dipakai  : ${ids[0] ?? "(tidak terdeteksi)"}`);
+  if (expected) {
+    const ok = ids.includes(expected);
+    console.log(`client_id diharap : ${expected}`);
+    console.log(ok ? "MATCH — branding harusnya diisi di project ini." : "BEDA — branding diisi di project Google Cloud yang salah.");
+  }
+  const projectNumber = ids[0]?.split("-")[0];
+  if (projectNumber) {
+    console.log("");
+    console.log(`Buka branding project INI (bukan yang lain):`);
+    console.log(`  https://console.cloud.google.com/auth/branding?project=${projectNumber}`);
+    console.log(`  https://console.cloud.google.com/auth/clients?project=${projectNumber}`);
+  }
+}
+
+const run =
+  command === "set" ? set(args) : command === "check" ? check(args) : show();
 run.catch((error) => {
   console.error(error.message);
   process.exit(1);

@@ -11,7 +11,7 @@ menjadi
 ## Kenapa muncul domain Supabase?
 
 `flbiltsyobllkxydyufq` adalah **project ref** Supabase, bukan nama aplikasi. Teks pada
-layar persetujuan Google diambil **sepenuhnya** dari konfigurasi
+layar persetujuan Google diambil dari konfigurasi
 **Google Auth Platform (OAuth consent screen)** di Google Cloud project yang memiliki
 OAuth Client ID yang dipakai Supabase.
 
@@ -22,6 +22,32 @@ OAuth Client ID yang dipakai Supabase.
 
 Tidak ada kode aplikasi yang mengatur teks tersebut, jadi **project ref tidak perlu
 dan tidak bisa diganti**. Yang diperbaiki adalah branding OAuth-nya.
+
+### PENTING — mengisi App name saja TIDAK cukup
+
+Google **hanya menampilkan App name + logo setelah brand verification lolos dan
+di-publish**. Selama brand belum terverifikasi, Google menampilkan **domain
+registrable dari redirect URI**, yaitu `flbiltsyobllkxydyufq.supabase.co`
+(registrable domain-nya `supabase.co`).
+
+Sumber:
+
+- Google, *Manage OAuth App Branding* — "Brand verification applies to every app
+  that wants its name and logo shown. Without it, users see only your application
+  domain."
+- Supabase, *Login with Google* — "Verify your application's brand … Brand
+  verification is not automatic and may take a few business days."
+- Google Developer Forums (Brand verification) — untuk app yang belum terverifikasi,
+  string yang tampil diturunkan dari entri *Authorized domains*, bukan dari App name.
+
+Jadi urutan yang benar:
+
+```
+isi Branding → Verify Branding → status "Ready to publish" → Publish branding
+```
+
+Bukan sekadar `Audience → Publish app`. `Publish app` hanya memindahkan status
+Testing → In production; ia **tidak** membuat nama tampil.
 
 ## Nilai yang dipakai
 
@@ -89,12 +115,39 @@ Resolve-DnsName -Name matchpoin.web.id -Type TXT
 Ketiganya **non-sensitive**, jadi tidak perlu review Google. Jangan tambahkan scope
 sensitive (mis. `gmail.readonly`) karena akan memicu verifikasi berhari-hari.
 
-## Langkah 4 — Publish (paling sering terlewat)
+## Langkah 4 — Publish + VERIFY BRANDING (dua langkah berbeda)
 
-**Google Auth Platform → Audience → Publish app**
+Ini bagian yang paling sering salah dipahami. Ada **dua** tombol:
 
-Selama status masih **Testing**, Google sering tetap menampilkan domain mentah dan
-hanya test user yang bisa login. Setelah **In production**, branding langsung tampil.
+| Tombol | Lokasi | Efek |
+|---|---|---|
+| **Publish app** | Audience | Testing → In production (siapa saja boleh login) |
+| **Verify Branding** | Branding | Meminta Google memverifikasi nama + logo |
+| **Publish branding** | Branding | Menampilkan nama + logo ke pengguna |
+
+Urutannya:
+
+1. **Audience → Publish app** → status jadi *In production*
+2. **Branding → Verify Branding** → tunggu status jadi *Ready to publish*
+   (Google menyebut "beberapa menit"; praktiknya bisa sampai beberapa hari kerja)
+3. **Branding → Publish branding** → baru nama `MatchPoin` tampil
+
+Sebelum langkah 3 selesai, layar login **tetap** menampilkan
+`flbiltsyobllkxydyufq.supabase.co`. Ini bukan bug.
+
+### Syarat lolos Verify Branding
+
+- App name **harus sama dengan brand di home page**. Situs menampilkan
+  `MATCHPOIN` dan `MatchPoin`; pakai `MatchPoin` agar cocok.
+- Home page, privacy, terms harus bisa diakses publik → sudah ✅ (HTTP 200).
+- `matchpoin.web.id` harus terverifikasi sebagai pemilik di Search Console → Langkah 1.
+- Logo harus kotak (1:1). `public/icons/icon-512.png` sudah 512×512 ✅.
+- Upload logo baru pada app External yang sudah production **memicu verifikasi ulang**.
+
+### Catatan tentang App name
+
+App name yang dipakai Google adalah nilai di field **Branding → App name**, bukan
+nama project Google Cloud. Mengganti nama project di console tidak berpengaruh.
 
 ## Langkah 5 — Cek OAuth Client
 
