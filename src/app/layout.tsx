@@ -48,9 +48,9 @@ export const metadata: Metadata = {
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
   // Verifikasi kepemilikan domain untuk Google Search Console. Dipakai untuk
-  // membuktikan ownership matchpoin.web.id, syarat "Authorized domain" pada
-  // OAuth consent screen Google (branding "Lanjutkan ke MatchPoin").
-  // Lihat docs/GOOGLE_OAUTH_BRANDING.md.
+  // membuktikan ownership domain produksi (SITE_URL), syarat "Authorized
+  // domain" pada OAuth consent screen Google (branding "Lanjutkan ke
+  // MatchPoin"). Lihat docs/GOOGLE_OAUTH_BRANDING.md.
   //
   // Dua token sengaja dipasang: properti Search Console terikat ke akun Google
   // yang memverifikasinya, jadi token lama (akun sebelumnya) tetap dibiarkan
