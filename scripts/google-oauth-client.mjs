@@ -159,16 +159,84 @@ async function restore() {
   await set([saved.external_google_client_id, saved.external_google_secret]);
 }
 
+/**
+ * `preflight <clientId>` — memeriksa client ID SEBELUM ditukar ke Supabase.
+ * Tanpa ini, client yang salah konfigurasi akan mematikan login Google
+ * seluruh pengguna. Yang diperiksa: apakah Google mengenali client ID-nya,
+ * dan apakah redirect URI Supabase sudah terdaftar di client itu.
+ */
+async function preflight([clientId]) {
+  if (!clientId) {
+    console.error("Usage: node scripts/google-oauth-client.mjs preflight <CLIENT_ID>");
+    process.exit(1);
+  }
+  const redirectUri = `https://${ref}.supabase.co/auth/v1/callback`;
+  const url =
+    "https://accounts.google.com/o/oauth2/v2/auth?client_id=" +
+    encodeURIComponent(clientId) +
+    "&redirect_uri=" +
+    encodeURIComponent(redirectUri) +
+    "&response_type=code&scope=" +
+    encodeURIComponent("openid email profile") +
+    "&prompt=consent";
+
+  const res = await fetch(url, {
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    },
+  });
+  const html = await res.text();
+
+  const checks = [
+    ["client tidak dikenal Google (invalid_client)", /invalid_client|Error 401/i],
+    ["redirect URI belum terdaftar (redirect_uri_mismatch)", /redirect_uri_mismatch|Error 400/i],
+    ["client dinonaktifkan (deleted_client)", /deleted_client|disabled_client/i],
+  ];
+
+  console.log(`client id     : ${clientId}`);
+  console.log(`redirect uri  : ${redirectUri}`);
+  console.log("");
+
+  let failed = false;
+  for (const [label, pattern] of checks) {
+    if (pattern.test(html)) {
+      console.log(`GAGAL — ${label}`);
+      failed = true;
+    }
+  }
+
+  if (!failed) {
+    const reachedSignIn = /accounts\.google\.com\/v3\/signin|Sign in|Choose an account|Pilih akun/i.test(html);
+    if (reachedSignIn) {
+      console.log("LULUS — Google mengenali client ini dan menerima redirect URI.");
+      console.log("Aman untuk ditukar: node scripts/google-oauth-client.mjs set <ID> <SECRET>");
+    } else {
+      console.log(`TIDAK PASTI — respons Google tidak dikenali (HTTP ${res.status}).`);
+      console.log("Buka URL ini di browser dan lihat sendiri:");
+      console.log(`  ${url}`);
+      process.exitCode = 2;
+    }
+  } else {
+    console.log("");
+    console.log("JANGAN ditukar dulu. Perbaiki di Google Cloud Console -> Clients:");
+    console.log(`  Authorized redirect URIs : ${redirectUri}`);
+    process.exitCode = 1;
+  }
+}
+
 const run =
   command === "set"
     ? set(args)
     : command === "check"
       ? check(args)
-      : command === "backup"
-        ? backup()
-        : command === "restore"
-          ? restore()
-          : show();
+      : command === "preflight"
+        ? preflight(args)
+        : command === "backup"
+          ? backup()
+          : command === "restore"
+            ? restore()
+            : show();
 run.catch((error) => {
   console.error(error.message);
   process.exit(1);
