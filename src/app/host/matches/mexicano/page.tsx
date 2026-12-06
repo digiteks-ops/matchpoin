@@ -16,7 +16,11 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-export default async function HostMexicanoPage() {
+export default async function HostMexicanoPage({
+  searchParams,
+}: {
+  searchParams?: { [key: string]: string | string[] | undefined };
+}) {
   const session = await requirePageHost("/host/matches/mexicano");
   const hostId = session.user.id;
 
@@ -105,7 +109,11 @@ export default async function HostMexicanoPage() {
           </p>
         </div>
 
-        <MexicanoScheduler candidates={candidates} hostId={hostId} />
+        <MexicanoScheduler
+          candidates={candidates}
+          hostId={hostId}
+          initialFixedPartnerMode={searchParams?.pairs === "1"}
+        />
       </div>
     </div>
   );

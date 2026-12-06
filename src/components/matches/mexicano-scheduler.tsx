@@ -74,6 +74,13 @@ export interface MexicanoCandidate {
 interface MexicanoSchedulerProps {
   candidates: MexicanoCandidate[];
   hostId: string;
+  /** Aktifkan mode pasangan tetap dari tautan "Buat Daftar Mexicano". */
+  initialFixedPartnerMode?: boolean;
+}
+
+interface PartnerLock {
+  a: string;
+  b: string;
 }
 
 interface SelectedPlayer {
@@ -190,7 +197,11 @@ function restoreScoreDrafts(value: unknown): Record<string, MatchScoreDraft> {
   return restored;
 }
 
-export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps) {
+export function MexicanoScheduler({
+  candidates,
+  hostId,
+  initialFixedPartnerMode = false,
+}: MexicanoSchedulerProps) {
   const [players, setPlayers] = useState<SelectedPlayer[]>([]);
   const [mode, setMode] = useState<MexicanoMode>("doubles");
   const [matchCount, setMatchCount] = useState(STARTING_MATCHES);
@@ -206,6 +217,10 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   const [error, setError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
+  const [fixedPartnerMode, setFixedPartnerMode] = useState(initialFixedPartnerMode);
+  const [partnerLocks, setPartnerLocks] = useState<PartnerLock[]>([]);
+  const [lockA, setLockA] = useState("");
+  const [lockB, setLockB] = useState("");
 
   const selectedIds = useMemo(() => new Set(players.map((player) => player.id)), [players]);
   const nameById = useMemo(
@@ -233,6 +248,17 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
   const canGenerate = players.length >= minPlayers;
   const restCount = canGenerate ? players.length % minPlayers : 0;
   const maxMatches = maxMatchesForRoster(players, mode);
+
+  const lockPairs = useMemo(
+    () => partnerLocks.map((lock) => [lock.a, lock.b] as [string, string]),
+    [partnerLocks]
+  );
+  const lockedIds = useMemo(
+    () => new Set(partnerLocks.flatMap((lock) => [lock.a, lock.b])),
+    [partnerLocks]
+  );
+  // Pasangan hanya berlaku untuk ganda; mode tunggal tidak punya partner.
+  const locksActive = fixedPartnerMode && mode === "doubles" && partnerLocks.length > 0;
 
   const flatMatches = useMemo(
     () => flattenRounds(rounds) as FlatMatch[],
@@ -345,9 +371,14 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
           scoreCategory?: MatchCategory;
           hasSavedScore?: boolean;
           sessionId?: string;
+          fixedPartnerMode?: boolean;
+          partnerLocks?: PartnerLock[];
         };
         if (typeof parsed.sessionId === "string" && parsed.sessionId) {
           restoredSessionId = parsed.sessionId;
+        }
+        if (typeof parsed.fixedPartnerMode === "boolean") {
+          setFixedPartnerMode(parsed.fixedPartnerMode);
         }
 
         if (Array.isArray(parsed.players) && parsed.players.length > 0) {
@@ -365,6 +396,23 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
             });
           }
           setPlayers(restoredPlayers);
+
+          // Locks must point at players that still exist; stale or conflicting
+          // entries are dropped instead of corrupting the rebuilt schedule.
+          if (Array.isArray(parsed.partnerLocks)) {
+            const ids = new Set(restoredPlayers.map((player) => player.id));
+            const used = new Set<string>();
+            const nextLocks: PartnerLock[] = [];
+            for (const lock of parsed.partnerLocks) {
+              if (!lock || typeof lock.a !== "string" || typeof lock.b !== "string") continue;
+              if (!ids.has(lock.a) || !ids.has(lock.b)) continue;
+              if (used.has(lock.a) || used.has(lock.b)) continue;
+              used.add(lock.a);
+              used.add(lock.b);
+              nextLocks.push({ a: lock.a, b: lock.b });
+            }
+            setPartnerLocks(nextLocks);
+          }
 
           const restoredMode: MexicanoMode = parsed.mode === "singles" ? "singles" : "doubles";
           setMode(restoredMode);
@@ -437,6 +485,8 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
           scoreCategory,
           hasSavedScore,
           sessionId,
+          fixedPartnerMode,
+          partnerLocks,
         })
       );
     } catch {
@@ -454,6 +504,8 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     scoreCategory,
     hasSavedScore,
     sessionId,
+    fixedPartnerMode,
+    partnerLocks,
   ]);
 
   const pruneScores = (nextRounds: MexicanoRound[]) => {
@@ -476,7 +528,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     nextMode: MexicanoMode,
     count: number,
     message: string,
-    options?: { seedOrder?: string[] }
+    options?: { seedOrder?: string[]; partnerLocks?: PartnerLock[]; fixedPartnerMode?: boolean }
   ) => {
     if (nextRoster.length < playersPerMatch(nextMode)) {
       setRounds([]);
@@ -507,11 +559,18 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
       rating: player.rating ?? null,
     }));
     const seed = options?.seedOrder ?? nextRoster.map((player) => player.id);
+    const locks = options?.partnerLocks ?? partnerLocks;
+    const useFixedPartners = options?.fixedPartnerMode ?? fixedPartnerMode;
     const limited = generateSchedule({
       players: corePlayers,
       mode: nextMode,
       seedOrder: seed,
       matchCount: safeCount,
+      // Pasangan tetap hanya berlaku untuk ganda; mode tunggal mengabaikannya.
+      partnerLocks:
+        useFixedPartners && nextMode === "doubles"
+          ? locks.map((lock) => [lock.a, lock.b])
+          : [],
     }) as MexicanoRound[];
 
     setRounds(limited);
@@ -527,7 +586,10 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     setNotice(message);
   };
 
-  const syncAfterRosterChange = (nextPlayers: SelectedPlayer[]) => {
+  const syncAfterRosterChange = (
+    nextPlayers: SelectedPlayer[],
+    nextLocks: PartnerLock[] = partnerLocks
+  ) => {
     if (!meta) return;
     if (
       rosterSignature(nextPlayers) === meta.signature &&
@@ -539,7 +601,8 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
       nextPlayers,
       meta.mode,
       meta.count,
-      "Daftar pemain berubah, jadwal dibuat ulang."
+      "Daftar pemain berubah, jadwal dibuat ulang.",
+      { partnerLocks: nextLocks }
     );
   };
 
@@ -581,8 +644,15 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
       return;
     }
     const next = players.filter((player) => player.id !== id);
+    // Pasangan yang kehilangan salah satu anggotanya tidak lagi valid.
+    const nextLocks = partnerLocks.filter((lock) => lock.a !== id && lock.b !== id);
+    if (nextLocks.length !== partnerLocks.length) {
+      setPartnerLocks(nextLocks);
+      setLockA((current) => (current === id ? "" : current));
+      setLockB((current) => (current === id ? "" : current));
+    }
     setPlayers(next);
-    syncAfterRosterChange(next);
+    syncAfterRosterChange(next, nextLocks);
   };
 
   const movePlayer = (index: number, direction: -1 | 1) => {
@@ -630,6 +700,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
           mode: meta?.mode ?? mode,
           seedOrder,
           count: target - current,
+          partnerLocks: locksActive ? lockPairs : [],
         });
         if (next === rounds) {
           setMatchCount(current);
@@ -723,6 +794,7 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
         mode: meta.mode,
         seedOrder,
         count: 1,
+        partnerLocks: locksActive ? lockPairs : [],
       });
       if (next === rounds) {
         setError("Tidak dapat menambah match. Periksa jumlah pemain terkonfirmasi.");
@@ -763,8 +835,94 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
     setScoreCategory(defaultCategory("doubles"));
     setMatchCount(STARTING_MATCHES);
     setSessionId(createSessionId());
+    setPartnerLocks([]);
+    setLockA("");
+    setLockB("");
+    setFixedPartnerMode(initialFixedPartnerMode);
     setError(null);
     setNotice("Sesi baru dimulai. Tambahkan pemain untuk menyusun jadwal berikutnya.");
+  };
+
+  const applyPartnerLocks = (nextLocks: PartnerLock[], message: string) => {
+    setPartnerLocks(nextLocks);
+    if (!meta) return;
+    applySchedule(players, meta.mode, meta.count, message, { partnerLocks: nextLocks });
+  };
+
+  const toggleFixedPartnerMode = () => {
+    if (scheduleLocked) {
+      setError(
+        "Pasangan tetap tidak bisa diubah setelah ada skor tersimpan. Mulai sesi baru untuk mengubahnya."
+      );
+      setNotice(null);
+      return;
+    }
+    const next = !fixedPartnerMode;
+    setFixedPartnerMode(next);
+    setError(null);
+    if (!meta) {
+      setNotice(
+        next
+          ? "Pasangan tetap aktif. Kunci dua pemain agar selalu bermain bersama."
+          : "Pasangan tetap nonaktif."
+      );
+      return;
+    }
+    applySchedule(
+      players,
+      meta.mode,
+      meta.count,
+      next
+        ? "Pasangan tetap aktif, jadwal dibuat ulang."
+        : "Pasangan tetap nonaktif, jadwal dibuat ulang.",
+      { fixedPartnerMode: next }
+    );
+  };
+
+  const addPartnerLock = () => {
+    if (!fixedPartnerMode) return;
+    if (scheduleLocked) {
+      setError(
+        "Pasangan tetap tidak bisa diubah setelah ada skor tersimpan. Mulai sesi baru untuk mengubahnya."
+      );
+      setNotice(null);
+      return;
+    }
+    if (mode !== "doubles") {
+      setError("Pasangan tetap hanya berlaku untuk mode ganda.");
+      setNotice(null);
+      return;
+    }
+    if (!lockA || !lockB || lockA === lockB) {
+      setError("Pilih dua pemain berbeda untuk dijadikan pasangan tetap.");
+      setNotice(null);
+      return;
+    }
+    if (lockedIds.has(lockA) || lockedIds.has(lockB)) {
+      setError("Salah satu pemain sudah memiliki pasangan tetap.");
+      setNotice(null);
+      return;
+    }
+    const nextLocks = [...partnerLocks, { a: lockA, b: lockB }];
+    setLockA("");
+    setLockB("");
+    setError(null);
+    applyPartnerLocks(nextLocks, "Pasangan tetap ditambahkan, jadwal dibuat ulang.");
+  };
+
+  const removePartnerLock = (lock: PartnerLock) => {
+    if (scheduleLocked) {
+      setError(
+        "Pasangan tetap tidak bisa diubah setelah ada skor tersimpan. Mulai sesi baru untuk mengubahnya."
+      );
+      setNotice(null);
+      return;
+    }
+    const nextLocks = partnerLocks.filter(
+      (item) => !(item.a === lock.a && item.b === lock.b)
+    );
+    setError(null);
+    applyPartnerLocks(nextLocks, "Pasangan tetap dilepas, jadwal dibuat ulang.");
   };
 
   const handleSwap = (matchId: string, fromId: string, toId: string) => {
@@ -831,6 +989,9 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
       roundIndex: editedMatch.roundIndex,
       fromId,
       toId,
+      // Match setelah ronde yang diedit dibangun ulang; pasangan tetap harus
+      // ikut dipertahankan agar kunci tidak hilang di sisa jadwal.
+      partnerLocks: locksActive ? lockPairs : [],
     }) as { rounds: MexicanoRound[]; seedOrder: string[] };
     const limited = limitRoundsToMatchCount(result.rounds, flatMatches.length);
 
@@ -1253,6 +1414,127 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
             )}
           </div>
 
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Label className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Pasangan Tetap
+                </Label>
+                <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
+                  Kunci dua pemain agar selalu bermain bersama sepanjang sesi. Pemain tanpa
+                  pasangan tetap ikut rotasi seperti biasa.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant={fixedPartnerMode ? "tennis" : "outline"}
+                className={cn(
+                  "h-8 shrink-0 text-[11px]",
+                  fixedPartnerMode && "font-bold text-matchpoin-navy"
+                )}
+                disabled={scheduleLocked}
+                onClick={toggleFixedPartnerMode}
+              >
+                {fixedPartnerMode ? "Aktif" : "Nonaktif"}
+              </Button>
+            </div>
+
+            {fixedPartnerMode &&
+              (mode !== "doubles" ? (
+                <p className="text-[11px] text-amber-600">
+                  Pasangan tetap hanya berlaku untuk mode ganda.
+                </p>
+              ) : (
+                <>
+                  {partnerLocks.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-500">
+                      Belum ada pasangan dikunci. Pilih dua pemain di bawah.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {partnerLocks.map((lock) => (
+                        <li
+                          key={`${lock.a}-${lock.b}`}
+                          className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5"
+                        >
+                          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-emerald-800">
+                            {nameById.get(lock.a) ?? "Pemain"} +{" "}
+                            {nameById.get(lock.b) ?? "Pemain"}
+                          </span>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 shrink-0 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                            disabled={scheduleLocked}
+                            onClick={() => removePartnerLock(lock)}
+                            aria-label="Lepas pasangan tetap"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                    <select
+                      value={lockA}
+                      onChange={(event) => setLockA(event.target.value)}
+                      disabled={scheduleLocked}
+                      aria-label="Pemain pertama pasangan tetap"
+                      className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                    >
+                      <option value="">Pemain 1</option>
+                      {players
+                        .filter((player) => !lockedIds.has(player.id))
+                        .map((player) => (
+                          <option key={player.id} value={player.id}>
+                            {player.name}
+                          </option>
+                        ))}
+                    </select>
+                    <select
+                      value={lockB}
+                      onChange={(event) => setLockB(event.target.value)}
+                      disabled={scheduleLocked}
+                      aria-label="Pemain kedua pasangan tetap"
+                      className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus-visible:border-matchpoin-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matchpoin-tennis disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                    >
+                      <option value="">Pemain 2</option>
+                      {players
+                        .filter(
+                          (player) => player.id !== lockA && !lockedIds.has(player.id)
+                        )
+                        .map((player) => (
+                          <option key={player.id} value={player.id}>
+                            {player.name}
+                          </option>
+                        ))}
+                    </select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-9 gap-1 text-[11px]"
+                      disabled={scheduleLocked || !lockA || !lockB}
+                      onClick={addPartnerLock}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Kunci
+                    </Button>
+                  </div>
+                  {players.length - lockedIds.size === 1 && (
+                    <p className="text-[10px] leading-relaxed text-amber-600">
+                      Sisa satu pemain tanpa pasangan. Pemain bebas bermain berpasangan
+                      sementara; jika jumlahnya ganjil, satu pemain akan selalu istirahat.
+                    </p>
+                  )}
+                </>
+              ))}
+          </div>
+
           <div className="space-y-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-3">
             <Label htmlFor="mexicano-player-search" className="text-xs font-bold uppercase tracking-wide text-slate-500">
               Tambah Pemain Terdaftar
@@ -1438,6 +1720,14 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                   <Badge variant="secondary" className="text-[10px]">
                     {flatMatches.length} match
                   </Badge>
+                  {locksActive && (
+                    <Badge
+                      variant="outline"
+                      className="border-emerald-200 bg-emerald-50 text-[10px] text-emerald-700"
+                    >
+                      {partnerLocks.length} pasangan tetap
+                    </Badge>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
@@ -1509,7 +1799,11 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                   const isEditing = draft.status === "editing";
                   // Pemain dikunci begitu skor pernah dikirim, termasuk saat
                   // host sedang memperbaiki skor, agar susunan tim tidak berubah.
-                  const lineupLocked = isScoreLocked(draft.status) || isSaving || bulkSaving;
+                  // Pasangan tetap hanya mengunci susunan bila memang ada pasangan
+                  // yang dikunci; menyalakan mode tanpa satu pun kunci tidak boleh
+                  // mematikan dropdown pemain.
+                  const partnerLineupLocked = locksActive;
+                  const lineupLocked = isScoreLocked(draft.status) || isSaving || bulkSaving || partnerLineupLocked;
                   const scoreLocked = !canTypeScore(draft.status) || bulkSaving;
                   const comparison = ratingComparison(match);
                   return (
@@ -1655,7 +1949,11 @@ export function MexicanoScheduler({ candidates, hostId }: MexicanoSchedulerProps
                       )}
                       {lineupLocked && (
                         <p className="mt-1 text-[10px] text-amber-600">
-                          Pemain match ini dikunci karena skornya sudah tersimpan.
+                          {isScoreLocked(draft.status) || isSaving
+                            ? "Pemain match ini dikunci karena skornya sudah tersimpan."
+                            : partnerLineupLocked
+                              ? "Pasangan tetap aktif. Lepas kunci pasangan di daftar pemain untuk mengganti susunan."
+                              : "Pemain dikunci sementara proses penyimpanan berjalan."}
                         </p>
                       )}
 

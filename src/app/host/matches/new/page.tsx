@@ -1,5 +1,5 @@
 ﻿import Link from "next/link";
-import { ArrowLeft, ArrowRight, ClipboardList, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, ClipboardList, Link2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePageHost } from "@/lib/auth/guards";
@@ -102,7 +102,7 @@ export default async function CreateHostMatchPage() {
           <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500">
             Format lain
           </h2>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Card className="flex flex-col border-slate-200">
               <CardHeader className="pb-3">
                 <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-matchpoin-tennis/15">
@@ -128,6 +128,37 @@ export default async function CreateHostMatchPage() {
                 >
                   <Link href="/host/matches/mexicano">
                     Buat Daftar Mexicano
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="flex flex-col border-slate-200">
+              <CardHeader className="pb-3">
+                <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100">
+                  <Link2 className="h-4 w-4 text-emerald-700" />
+                </div>
+                <CardTitle className="text-lg">Mexicano Pasangan Tetap</CardTitle>
+                <CardDescription className="text-xs">
+                  Format ganda dengan pasangan yang dikunci sepanjang sesi. Pemain
+                  tanpa pasangan tetap ikut rotasi seperti biasa.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="mt-auto flex flex-col gap-3">
+                <ul className="space-y-1.5 text-[11px] text-slate-500">
+                  <li>• Kunci dua pemain agar selalu bermain bersama</li>
+                  <li>• Rotasi istirahat tetap adil per pasangan</li>
+                  <li>• Cocok untuk liga pasangan atau sparring rutin</li>
+                </ul>
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="w-full gap-1.5 border-emerald-200 font-bold text-emerald-800 hover:bg-emerald-50"
+                >
+                  <Link href="/host/matches/mexicano?pairs=1">
+                    Buat Pasangan Tetap
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </Button>
