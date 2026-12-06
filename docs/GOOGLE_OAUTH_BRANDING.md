@@ -8,6 +8,34 @@ menjadi
 
 > Lanjutkan ke **MatchPoin**
 
+## JALUR TERCEPAT — baca ini dulu
+
+Kalau akun `digitalteknosolution@gmail.com` **adalah owner project `79069845555`**,
+maka **jangan buat project Google Cloud baru**. Perbaiki branding di project lama.
+Alasannya:
+
+| | Project lama `79069845555` | Project baru |
+|---|---|---|
+| Client ID di Supabase | sudah terpasang & teruji | harus ditukar manual |
+| Risiko login mati | nol | ada (salah redirect URI) |
+| Yang perlu dikerjakan | isi branding + verify | buat project, client, tukar secret, verify |
+| Estimasi | ±15 menit klik | ±45 menit + risiko |
+
+Project baru hanya perlu bila `79069845555` **bukan** milik Anda.
+
+Langkah tercepat (semua dari akun `digitalteknosolution@gmail.com`):
+
+1. **Search Console** → verifikasi `matchpoin.web.id` (meta tag sudah live, tinggal Verify)
+2. **Branding** → isi semua field → **Save**
+3. **Audience** → **Publish app** (bila masih Testing)
+4. **Branding** → **Verify Branding** → tunggu *Ready to publish*
+5. **Branding** → **Publish branding**
+
+> User support email boleh `digitalteknosolution@gmail.com` dulu. Dropdown itu hanya
+> berisi email member project, dan support email **tidak** memengaruhi teks yang
+> tampil. Ganti ke `matchpoin.id@gmail.com` belakangan setelah akun itu ditambahkan
+> sebagai member (lihat `GCP_ACCESS_AND_SUPPORT_EMAIL.md`).
+
 ## Kenapa muncul domain Supabase?
 
 `flbiltsyobllkxydyufq` adalah **project ref** Supabase, bukan nama aplikasi. Teks pada
