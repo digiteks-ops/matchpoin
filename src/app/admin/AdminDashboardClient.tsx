@@ -1,10 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import {
   Users,
@@ -14,8 +16,11 @@ import {
   FlaskConical,
   CheckCircle2,
   XCircle,
+  Clock,
+  Search,
 } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
+import type { AdminActivityItem } from "@/lib/supabase/admin-service";
 
 interface StatCardProps {
   icon: React.ReactNode;
@@ -46,27 +51,17 @@ function StatCard({ icon, label, value, href, color }: StatCardProps) {
   );
 }
 
-interface ActivityItem {
-  id: string;
-  action: string;
-  previousStatus: string;
-  newStatus: string;
-  reason: string | null;
-  createdAt: string;
-  actor: { id: string; name: string | null; email: string };
-  tournamentName: string;
-}
-
 interface AdminDashboardClientProps {
   initialStats: {
     totalUsers: number;
     activePlayers: number;
     totalMatches: number;
   };
-  initialActivity: ActivityItem[];
+  initialActivity: AdminActivityItem[];
   activityPage: number;
   activityPageSize: number;
   activityTotal: number;
+  activityQuery?: string;
   errorMessage?: string | null;
   errorDetail?: string | null;
 }
@@ -77,9 +72,12 @@ export default function AdminDashboardClient({
   activityPage,
   activityPageSize,
   activityTotal,
+  activityQuery = "",
   errorMessage = null,
   errorDetail = null,
 }: AdminDashboardClientProps) {
+  const router = useRouter();
+  const [searchInput, setSearchInput] = useState(activityQuery);
   const stats = initialStats;
   const activity = initialActivity;
   const activityTotalPages = Math.max(
@@ -87,8 +85,8 @@ export default function AdminDashboardClient({
     Math.ceil(activityTotal / Math.max(1, activityPageSize))
   );
 
-  const getStatusBadge = (action: string) => {
-    if (action === "approved") {
+  const getStatusBadge = (status: string) => {
+    if (status === "confirmed") {
       return (
         <Badge variant="success" className="gap-1">
           <CheckCircle2 className="w-3 h-3" />
@@ -96,16 +94,40 @@ export default function AdminDashboardClient({
         </Badge>
       );
     }
+    if (status === "pending" || status === "invited") {
+      return (
+        <Badge variant="secondary" className="gap-1">
+          <Clock className="w-3 h-3" />
+          {status === "invited" ? "Diundang" : "Menunggu"}
+        </Badge>
+      );
+    }
     return (
       <Badge variant="destructive" className="gap-1">
         <XCircle className="w-3 h-3" />
-        Ditolak
+        {status === "cancelled" ? "Dibatalkan" : "Ditolak"}
       </Badge>
     );
   };
 
-  const activityHrefForPage = (target: number) =>
-    target <= 1 ? "/admin" : `/admin?activityPage=${target}`;
+  const activityHrefForPage = (target: number) => {
+    const params = new URLSearchParams();
+    if (activityQuery) params.set("activityQ", activityQuery);
+    if (target > 1) params.set("activityPage", String(target));
+    const qs = params.toString();
+    return qs ? `/admin?${qs}` : "/admin";
+  };
+
+  const handleSearchSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const q = searchInput.trim();
+    router.push(q ? `/admin?activityQ=${encodeURIComponent(q)}` : "/admin");
+  };
+
+  const handleResetSearch = () => {
+    setSearchInput("");
+    router.push("/admin");
+  };
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
@@ -173,15 +195,38 @@ export default function AdminDashboardClient({
 
         <Card className="border-slate-200">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Activity className="w-5 h-5 text-matchpoin-navy" />
-              Aktivitas Persetujuan Terbaru
-            </CardTitle>
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <Activity className="w-5 h-5 text-matchpoin-navy" />
+                Aktivitas Persetujuan Terbaru
+              </CardTitle>
+              <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[240px] flex-1 sm:w-72">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    value={searchInput}
+                    onChange={(event) => setSearchInput(event.target.value)}
+                    placeholder="Cari nama host, nama player, judul..."
+                    className="pl-9 bg-slate-50 border-slate-200 text-sm"
+                  />
+                </div>
+                <Button type="submit" size="sm">
+                  Cari
+                </Button>
+                {activityQuery && (
+                  <Button type="button" variant="outline" size="sm" onClick={handleResetSearch}>
+                    Reset
+                  </Button>
+                )}
+              </form>
+            </div>
           </CardHeader>
           <CardContent>
             {activity.length === 0 ? (
               <p className="py-4 text-sm text-slate-500">
-                Belum ada aktivitas persetujuan turnamen.
+                {activityQuery
+                  ? `Tidak ada aktivitas yang cocok dengan "${activityQuery}".`
+                  : "Belum ada aktivitas permohonan atau persetujuan pertandingan."}
               </p>
             ) : (
               <>
@@ -189,14 +234,35 @@ export default function AdminDashboardClient({
                   {activity.map((item) => (
                     <div
                       key={item.id}
-                      className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between"
                     >
-                      <div className="flex items-center gap-3">
-                        {getStatusBadge(item.action)}
-                        <div>
-                          <p className="font-medium text-slate-900">{item.tournamentName}</p>
+                      <div className="flex items-start gap-3">
+                        <div className="pt-0.5">{getStatusBadge(item.status)}</div>
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              href={`/matches/${item.matchId}`}
+                              className="font-semibold text-slate-900 hover:text-matchpoin-navy hover:underline"
+                            >
+                              {item.matchTitle}
+                            </Link>
+                            <Badge variant="outline" className="text-[10px]">
+                              {item.matchTypeLabel}
+                            </Badge>
+                            <Badge variant="secondary" className="text-[10px]">
+                              {item.matchKindLabel}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-slate-700">
+                            <span className="font-semibold">Pemain:</span>{" "}
+                            {item.player.name || item.player.email || "Pemain"} —{" "}
+                            <span className="font-medium text-matchpoin-navy">
+                              {item.requestSummary}
+                            </span>
+                          </p>
                           <p className="text-xs text-slate-500">
-                            {item.actor.name || item.actor.email} •{" "}
+                            <span className="font-semibold text-slate-600">Host:</span>{" "}
+                            {item.host.name || item.host.email || "Host"} •{" "}
                             {formatIndonesianDate(item.createdAt, {
                               weekday: "short",
                               day: "numeric",
@@ -206,20 +272,11 @@ export default function AdminDashboardClient({
                             {formatIndonesianTime(item.createdAt)} WITA
                           </p>
                           {item.reason && (
-                            <p className="mt-1 text-xs italic text-slate-600">
+                            <p className="text-xs italic text-slate-600">
                               Alasan: {item.reason}
                             </p>
                           )}
                         </div>
-                      </div>
-                      <div className="text-right sm:text-left">
-                        <p className="text-xs text-slate-500">
-                          {item.previousStatus === "pending" && item.newStatus === "confirmed"
-                            ? "Status: Menunggu → Disetujui"
-                            : item.previousStatus === "pending" && item.newStatus === "rejected"
-                              ? "Status: Menunggu → Ditolak"
-                              : `Status: ${item.previousStatus} → ${item.newStatus}`}
-                        </p>
                       </div>
                     </div>
                   ))}
@@ -257,8 +314,8 @@ export default function AdminDashboardClient({
               </Link>
               <Link href="/admin/simulasi" className="p-4 rounded-xl border border-slate-200 hover:border-matchpoin-tense hover:shadow-sm transition-all text-center">
                 <FlaskConical className="w-8 h-8 text-rose-600 mx-auto mb-2" />
-                <p className="font-semibold text-slate-900">Simulasi Kualifikasi</p>
-                <p className="text-xs text-slate-500 mt-1">Prediksi juara &amp; rating</p>
+                <p className="font-semibold text-slate-900">Kalkulator MPR</p>
+                <p className="text-xs text-slate-500 mt-1">Simulasi perubahan rating</p>
               </Link>
             </div>
           </CardContent>

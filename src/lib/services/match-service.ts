@@ -606,6 +606,7 @@ export async function createOpenMatch(
       gender: input.gender,
       hostRole: input.hostRole,
       format: input.format,
+      fixedPartner: input.fixedPartner === true,
       minRating: input.minRating,
       maxRating: input.maxRating,
       openSlots: input.openSlots,
@@ -660,6 +661,14 @@ export async function createOpenMatch(
     } else {
       const isDoublesCategory = input.category.includes("doubles");
       const wantsOpenSingles = !isDoublesCategory && input.matchType === "open";
+      const usesFixedPartner =
+        input.fixedPartner === true &&
+        matchKind === "double" &&
+        hostRole === "host_and_play" &&
+        !inviteOpponent;
+      if (usesFixedPartner && !(input.partnerUserId ?? "").trim()) {
+        throw new Error("Pilih partner tetap untuk mode Fix Partner.");
+      }
       if (!isDoublesCategory && !wantsOpenSingles && !(input.opponentUserId ?? "").trim()) {
         throw new MatchRosterError("Pilih sparring untuk pertandingan tunggal (1 vs 1).");
       }
@@ -670,6 +679,9 @@ export async function createOpenMatch(
         partnerUserId: input.partnerUserId,
         opponentUserId: input.opponentUserId,
         opponentPartnerUserId: input.opponentPartnerUserId,
+        // Open Match ganda boleh mengunci partner host, tetapi pemain lawan
+        // tetap diisi lewat permohonan slot.
+        allowOpenPartner: usesFixedPartner,
       }) as BuiltRoster;
     }
   } catch (error) {
@@ -799,6 +811,10 @@ export async function createOpenMatch(
     gender: hostOptions.gender,
     host_role: hostRole,
     format: hostOptions.format,
+    fixed_partner_user_id:
+      input.fixedPartner === true && matchKind === "double" && hostRole === "host_and_play" && !inviteOpponent
+        ? (input.partnerUserId ?? "").trim() || null
+        : null,
     match_finder: hostOptions.matchFinder,
     repeat: hostOptions.repeat,
     rematch_warning: rematchWarning,
@@ -2932,6 +2948,10 @@ function buildMatchDetail(
         : "any",
     hostRole: meta.host_role === "host_only" ? "host_only" : "host_and_play",
     format: meta.format === "mexicano" ? "mexicano" : "standard",
+    fixedPartnerUserId:
+      typeof meta.fixed_partner_user_id === "string" && meta.fixed_partner_user_id.trim()
+        ? meta.fixed_partner_user_id
+        : null,
     rematchWarning:
       typeof meta.rematch_warning === "string" && meta.rematch_warning.trim()
         ? meta.rematch_warning

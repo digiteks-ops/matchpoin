@@ -69,6 +69,22 @@ test("pilihan host divalidasi sebelum pertandingan dibuat", () => {
   // Slot tidak dibatasi maksimum; hanya minimum pemain inti yang dijaga.
   assert.equal(validateHostMatchOptions({ matchKind: "single", openSlots: 9 }).openSlots, 9);
   assert.equal(validateHostMatchOptions({ matchKind: "double", openSlots: 1 }).openSlots, 3);
+  assert.equal(
+    validateHostMatchOptions({ matchKind: "double", fixedPartner: true, openSlots: 1 }).openSlots,
+    2
+  );
+  assert.equal(
+    validateHostMatchOptions({ matchKind: "double", fixedPartner: true, openSlots: 2 }).format,
+    "standard"
+  );
+  assert.equal(
+    validateHostMatchOptions({ matchKind: "double", fixedPartner: true, openSlots: 4 }).format,
+    "mexicano"
+  );
+  assert.equal(
+    validateHostMatchOptions({ matchKind: "single", fixedPartner: true, openSlots: 1 }).openSlots,
+    1
+  );
   assert.equal(validateHostMatchOptions({ matchKind: "single", openSlots: 1 }).format, "standard");
   assert.equal(
     validateHostMatchOptions({ matchKind: "double", format: "mexicano" }).format,

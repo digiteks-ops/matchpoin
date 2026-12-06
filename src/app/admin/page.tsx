@@ -23,11 +23,13 @@ const EMPTY_STATS: AdminDashboardStats = {
 export default async function AdminDashboardPage({
   searchParams,
 }: {
-  searchParams?: { activityPage?: string };
+  searchParams?: { activityPage?: string; activityQ?: string };
 }) {
   await requirePageRole("admin", "/admin");
 
   const requestedActivityPage = parsePageParam(searchParams?.activityPage);
+  const activityQuery =
+    typeof searchParams?.activityQ === "string" ? searchParams.activityQ.trim() : "";
 
   let stats = EMPTY_STATS;
   let activity: AdminActivityItem[] = [];
@@ -38,7 +40,10 @@ export default async function AdminDashboardPage({
   let loadDetail: string | null = null;
 
   try {
-    const data = await getAdminDashboard({ activityPage: requestedActivityPage });
+    const data = await getAdminDashboard({
+      activityPage: requestedActivityPage,
+      activityQuery,
+    });
     stats = data.stats;
     activity = data.activity;
     activityPage = data.activityPage;
@@ -63,6 +68,7 @@ export default async function AdminDashboardPage({
       activityPage={activityPage}
       activityPageSize={activityPageSize}
       activityTotal={activityTotal}
+      activityQuery={activityQuery}
       errorMessage={loadError}
       errorDetail={loadDetail}
     />

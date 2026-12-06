@@ -45,20 +45,30 @@ export interface AdminDashboardStats {
 
 export interface AdminActivityItem {
   id: string;
-  action: string;
-  previousStatus: string;
-  newStatus: string;
+  matchId: string;
+  matchTitle: string;
+  matchTypeLabel: string;
+  matchKindLabel: string;
+  status: string;
+  requestSummary: string;
   reason: string | null;
   createdAt: string;
-  actor: { id: string; name: string | null; email: string };
-  tournamentName: string;
+  host: { id: string; name: string | null; email: string };
+  player: { id: string; name: string | null; email: string };
 }
 
-export const ADMIN_ACTIVITY_PAGE_SIZE = 15;
+export const ADMIN_ACTIVITY_PAGE_SIZE = 10;
+
+function asMetaRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
 
 export async function getAdminDashboard(options: {
   activityPage?: number;
   activityPageSize?: number;
+  activityQuery?: string;
 } = {}): Promise<{
   stats: AdminDashboardStats;
   activity: AdminActivityItem[];
@@ -94,61 +104,161 @@ export async function getAdminDashboard(options: {
     Math.trunc(options.activityPageSize ?? ADMIN_ACTIVITY_PAGE_SIZE)
   );
   const requestedPage = Math.max(1, Math.trunc(options.activityPage ?? 1));
+  const searchQuery = (options.activityQuery ?? "").trim().toLowerCase();
 
-  const { count: activityCount, error: countError } = await supabase
-    .from("tournament_registration_audit_logs")
-    .select("id", { count: "exact", head: true });
-  if (countError) {
-    // The activity feed is optional; log and show an empty list instead.
-    console.error("admin activity log failed:", countError.message);
-  }
-  const activityTotal = countError ? 0 : activityCount ?? 0;
-  const activityTotalPages = Math.max(1, Math.ceil(activityTotal / pageSize));
-  const activityPage = Math.min(requestedPage, activityTotalPages);
-  const activityFrom = (activityPage - 1) * pageSize;
+  type ParticipantActivityRow = {
+    id: string;
+    match_id: string;
+    user_id: string;
+    team: number | null;
+    metadata: unknown;
+    joined_at: string;
+    confirmed_at: string | null;
+    matches:
+      | {
+          id: string;
+          title: string | null;
+          organizer_id: string;
+          is_challenge: boolean | null;
+          match_kind: string | null;
+          metadata: unknown;
+        }
+      | Array<{
+          id: string;
+          title: string | null;
+          organizer_id: string;
+          is_challenge: boolean | null;
+          match_kind: string | null;
+          metadata: unknown;
+        }>
+      | null;
+  };
 
-  const { data: logs, error } = await supabase
-    .from("tournament_registration_audit_logs")
-    .select("id, action, previous_status, new_status, reason, created_at, actor_id, tournament_id")
-    .order("created_at", { ascending: false })
-    .range(activityFrom, activityFrom + pageSize - 1);
+  const { data: participantRows, error } = await supabase
+    .from("match_participants")
+    .select(
+      "id, match_id, user_id, team, metadata, joined_at, confirmed_at, matches!inner(id, title, organizer_id, is_challenge, match_kind, metadata)"
+    )
+    .eq("is_organizer", false)
+    .order("joined_at", { ascending: false })
+    .limit(500);
+
   if (error) {
     // The activity feed is optional; log and show an empty list instead.
     console.error("admin activity log failed:", error.message);
   }
-  const logRows = error ? [] : logs ?? [];
 
-  const actorIds = Array.from(new Set(logRows.map((row) => row.actor_id).filter(Boolean)));
-  const tournamentIds = Array.from(new Set(logRows.map((row) => row.tournament_id).filter(Boolean)));
+  const rows = error ? [] : ((participantRows ?? []) as unknown as ParticipantActivityRow[]);
 
-  const [{ data: actors }, { data: tournaments }] = await Promise.all([
-    actorIds.length
-      ? supabase.from("users").select("id, full_name, email").in("id", actorIds)
-      : Promise.resolve({ data: [] as Array<{ id: string; full_name: string | null; email: string | null }> }),
-    tournamentIds.length
-      ? supabase.from("tournaments").select("id, name").in("id", tournamentIds)
-      : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
-  ]);
-  const actorById = new Map((actors ?? []).map((actor) => [actor.id, actor]));
-  const tournamentById = new Map((tournaments ?? []).map((tournament) => [tournament.id, tournament]));
+  const userIds = new Set<string>();
+  for (const row of rows) {
+    if (row.user_id) userIds.add(row.user_id);
+    const match = Array.isArray(row.matches) ? row.matches[0] : row.matches;
+    if (match?.organizer_id) userIds.add(match.organizer_id);
+  }
 
-  const activity = logRows.map((row) => {
-    const actor = actorById.get(row.actor_id);
-    return {
-      id: row.id,
-      action: row.action,
-      previousStatus: row.previous_status,
-      newStatus: row.new_status,
-      reason: row.reason,
-      createdAt: row.created_at,
-      actor: {
-        id: row.actor_id,
-        name: actor?.full_name ?? null,
-        email: actor?.email ?? "",
-      },
-      tournamentName: tournamentById.get(row.tournament_id)?.name ?? "Turnamen",
-    };
-  });
+  const { data: usersData } = userIds.size
+    ? await supabase
+        .from("users")
+        .select("id, full_name, email")
+        .in("id", Array.from(userIds))
+    : { data: [] as Array<{ id: string; full_name: string | null; email: string | null }> };
+
+  const userById = new Map((usersData ?? []).map((user) => [user.id, user]));
+
+  const allItems: AdminActivityItem[] = rows
+    .map((row) => {
+      const match = Array.isArray(row.matches) ? row.matches[0] : row.matches;
+      if (!match) return null;
+
+      const partMeta = asMetaRecord(row.metadata);
+      const matchMeta = asMetaRecord(match.metadata);
+      const status = String(partMeta.status ?? "confirmed");
+      const role = typeof partMeta.role === "string" ? partMeta.role : "";
+      const category = typeof matchMeta.category === "string" ? matchMeta.category : "";
+      const kind =
+        match.match_kind ??
+        (typeof matchMeta.match_kind === "string" ? matchMeta.match_kind : "");
+
+      const matchKindLabel =
+        kind === "double" || category.includes("doubles")
+          ? "Double"
+          : kind === "coaching"
+            ? "Coaching"
+            : "Single";
+
+      const matchTypeLabel = match.is_challenge
+        ? "Ajak Sparring"
+        : matchMeta.match_type === "private"
+          ? "Privat"
+          : "Open Match";
+
+      const teamSuffix = row.team === 1 || row.team === 2 ? ` (Tim ${row.team})` : "";
+      let requestSummary = `Bergabung${teamSuffix}`;
+      if (status === "pending") {
+        requestSummary = `Mengajukan bergabung${teamSuffix}`;
+      } else if (status === "confirmed") {
+        requestSummary =
+          role === "host_partner"
+            ? `Partner tetap host${teamSuffix}`
+            : match.is_challenge
+              ? `Menerima ajakan sparring${teamSuffix}`
+              : `Disetujui bergabung${teamSuffix}`;
+      } else if (status === "invited") {
+        requestSummary = `Diundang sparring${teamSuffix}`;
+      } else if (status === "rejected") {
+        requestSummary = `Ditolak host${teamSuffix}`;
+      } else if (status === "cancelled") {
+        requestSummary = `Permohonan dibatalkan${teamSuffix}`;
+      }
+
+      const hostUser = userById.get(match.organizer_id);
+      const playerUser = userById.get(row.user_id);
+
+      return {
+        id: row.id,
+        matchId: match.id,
+        matchTitle: match.title?.trim() || "Pertandingan",
+        matchTypeLabel,
+        matchKindLabel,
+        status,
+        requestSummary,
+        reason: typeof partMeta.reason === "string" ? partMeta.reason : null,
+        createdAt: row.confirmed_at || row.joined_at,
+        host: {
+          id: match.organizer_id,
+          name: hostUser?.full_name ?? null,
+          email: hostUser?.email ?? "",
+        },
+        player: {
+          id: row.user_id,
+          name: playerUser?.full_name ?? null,
+          email: playerUser?.email ?? "",
+        },
+      };
+    })
+    .filter((item): item is AdminActivityItem => item !== null);
+
+  const filteredItems = searchQuery
+    ? allItems.filter((item) => {
+        const haystack = [
+          item.matchTitle,
+          item.host.name ?? "",
+          item.host.email,
+          item.player.name ?? "",
+          item.player.email,
+        ]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(searchQuery);
+      })
+    : allItems;
+
+  const activityTotal = filteredItems.length;
+  const activityTotalPages = Math.max(1, Math.ceil(activityTotal / pageSize));
+  const activityPage = Math.min(requestedPage, activityTotalPages);
+  const activityFrom = (activityPage - 1) * pageSize;
+  const activity = filteredItems.slice(activityFrom, activityFrom + pageSize);
 
   return {
     stats: {

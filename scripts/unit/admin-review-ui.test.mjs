@@ -23,7 +23,7 @@ test("empty state bagian hasil terkonfirmasi memakai jumlah hasil terkonfirmasi"
 test("empty state punya komponen konsisten untuk kedua bagian", () => {
   assert.match(reviewClient, /function EmptyState\(/);
   assert.match(reviewClient, /<EmptyState[\s\S]*?title="Tidak ada sanggahan yang menunggu"/);
-  assert.match(reviewClient, /<EmptyState[\s\S]*?title="Belum ada hasil terkonfirmasi"/);
+  assert.match(reviewClient, /<EmptyState[\s\S]*?title="Belum ada hasil terkonfirmasi dalam 24 jam terakhir"/);
   // Jumlah hasil terkonfirmasi juga ditampilkan di judul bagian.
   assert.match(reviewClient, /queue\.confirmed\.length\}\s*<\/Badge>/);
 });
@@ -35,8 +35,9 @@ test("halaman peninjauan hanya untuk admin dan menampilkan antrean", () => {
 });
 
 test("antrean admin memuat sanggahan dan hasil terkonfirmasi terbaru", () => {
-  assert.match(reviewService, /loadReviewMatches\(\["disputed"\], 50\)/);
-  assert.match(reviewService, /loadReviewMatches\(\["confirmed"\], 30\)/);
+  assert.match(reviewService, /loadReviewMatches\(\["disputed"\], 200\)/);
+  assert.match(reviewService, /loadReviewMatches\(\["confirmed"\], 100\)/);
+  assert.match(reviewService, /CONFIRMED_RECENT_WINDOW_MS/);
   assert.match(reviewService, /\.is\("reversed_at", null\)/);
 });
 

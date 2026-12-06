@@ -122,6 +122,7 @@ export async function POST(request: Request) {
       matchKind,
       gender,
       hostRole,
+      fixedPartner: payload.fixedPartner === true,
       minRating: payload.minRating,
       maxRating: payload.maxRating,
       openSlots: payload.openSlots,
@@ -199,7 +200,11 @@ export async function POST(request: Request) {
       matchFinder: matchTypeForCreate === "open" ? options.matchFinder : false,
       repeat,
       inviteOpponent,
-      partnerUserId: inviteOpponent ? text(payload.partnerUserId) || undefined : undefined,
+      fixedPartner: payload.fixedPartner === true && !inviteOpponent && !usesExplicitTeams,
+      partnerUserId:
+        inviteOpponent || (payload.fixedPartner === true && !usesExplicitTeams)
+          ? text(payload.partnerUserId) || undefined
+          : undefined,
       opponentUserId: inviteOpponent ? text(payload.opponentUserId) || undefined : undefined,
       opponentPartnerUserId: inviteOpponent
         ? text(payload.opponentPartnerUserId) || undefined

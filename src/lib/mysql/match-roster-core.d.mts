@@ -24,6 +24,7 @@ export interface MatchRosterInput {
   partnerUserId?: string | null;
   opponentUserId?: string | null;
   opponentPartnerUserId?: string | null;
+  allowOpenPartner?: boolean;
 }
 
 export interface MatchRoster {

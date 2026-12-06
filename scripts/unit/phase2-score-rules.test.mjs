@@ -33,13 +33,14 @@ test("validasi klien membedakan Tantang Pemain dan Open Match", () => {
   assert.match(detail, /dibutuhkan minimal \$\{requiredPlayersPerTeam\} pemain per tim/);
 });
 
-test("host tidak wajib mengunggah foto saat submit skor", () => {
-  assert.match(detail, /const photoRequired = !viewer\.isOrganizer/);
+test("hanya verified host yang tidak wajib mengunggah foto saat submit skor", () => {
+  assert.match(detail, /const photoRequired = !viewer\.isAdmin && !\(viewer\.isOrganizer && viewer\.isHost\)/);
   assert.match(detail, /photoRequired && photoProofPaths\.length === 0/);
   assert.match(detail, /Opsional untuk host/);
-  assert.match(ratingService, /const photoRequired = !asAdmin && match\.organizer_id !== userId/);
-  assert.match(submitRoute, /const isOrganizer = matchRow\?\.organizer_id === user\.id/);
-  assert.match(submitRoute, /if \(!isOrganizer && photoProofPaths\.length === 0/);
+  assert.match(ratingService, /const photoRequired = !asAdmin && !\(match\.organizer_id === userId && isVerifiedHost\)/);
+  assert.match(submitRoute, /const isVerifiedHost = hasRole\(roles, "host"\)/);
+  assert.match(submitRoute, /const photoRequired = !isAdmin && !\(isOrganizer && isVerifiedHost\)/);
+  assert.match(submitRoute, /if \(photoRequired && photoProofPaths\.length === 0/);
 });
 
 test("host open match memakai submit per card dan tidak menampilkan card hasil utama", () => {

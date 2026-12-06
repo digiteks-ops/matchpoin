@@ -123,6 +123,8 @@ export default function AdminSettingsClient({
   const [players, setPlayers] = useState(initialPlayers);
   const [systemHealth] = useState(initialSystemHealth);
   const [userSearch, setUserSearch] = useState("");
+  const [userPage, setUserPage] = useState(1);
+  const USER_PAGE_SIZE = 20;
 
   // --- Manajemen pertandingan: 20 baris/halaman + pencarian global ---------
   const [matchSearchInput, setMatchSearchInput] = useState("");
@@ -204,6 +206,15 @@ export default function AdminSettingsClient({
       (player?.city_name || "").toLowerCase().includes(search)
     );
   });
+
+  const userTotalPages = Math.max(1, Math.ceil(filteredUsers.length / USER_PAGE_SIZE));
+  const safeUserPage = Math.min(userPage, userTotalPages);
+  const paginatedUsers = filteredUsers.slice(
+    (safeUserPage - 1) * USER_PAGE_SIZE,
+    safeUserPage * USER_PAGE_SIZE
+  );
+  const userRangeStart = filteredUsers.length === 0 ? 0 : (safeUserPage - 1) * USER_PAGE_SIZE + 1;
+  const userRangeEnd = filteredUsers.length === 0 ? 0 : userRangeStart + paginatedUsers.length - 1;
 
   const getRoleBadges = (roles: string) => {
     const roleList = roles.split(",");
@@ -359,7 +370,10 @@ export default function AdminSettingsClient({
                     <Input
                       placeholder="Cari nama, email, role, atau kota..."
                       value={userSearch}
-                      onChange={(e) => setUserSearch(e.target.value)}
+                      onChange={(e) => {
+                        setUserSearch(e.target.value);
+                        setUserPage(1);
+                      }}
                       className="pl-9 bg-slate-50 border-slate-200 text-sm"
                     />
                   </div>
@@ -380,7 +394,7 @@ export default function AdminSettingsClient({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredUsers.map((user) => {
+                      {paginatedUsers.map((user) => {
                         const player = playerById.get(user.id);
                         // MPR setiap pemain terpublish: tidak lagi disembunyikan.
                         const hasRating = player?.current_rating !== null && player !== undefined;
@@ -446,6 +460,75 @@ export default function AdminSettingsClient({
                     <p className="text-center text-slate-500 py-8">Tidak ada pengguna ditemukan.</p>
                   )}
                 </div>
+
+                {filteredUsers.length > 0 && (
+                  <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-slate-500">
+                      Menampilkan {userRangeStart}–{userRangeEnd} dari {filteredUsers.length} pengguna
+                    </p>
+
+                    {userTotalPages > 1 && (
+                      <nav
+                        aria-label="Navigasi halaman pengguna"
+                        className="flex flex-wrap items-center justify-center gap-1.5"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setUserPage((current) => Math.max(1, current - 1))}
+                          disabled={safeUserPage <= 1}
+                          aria-label="Halaman sebelumnya"
+                          className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:border-matchpoin-tennis hover:text-matchpoin-navy disabled:pointer-events-none disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-300"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                          <span className="hidden sm:inline">Sebelumnya</span>
+                        </button>
+
+                        {paginationItems(safeUserPage, userTotalPages).map((item, index) =>
+                          item === "ellipsis" ? (
+                            <span
+                              key={`user-ellipsis-${index}`}
+                              aria-hidden="true"
+                              className="inline-flex h-9 min-w-9 items-center justify-center text-xs font-semibold text-slate-400"
+                            >
+                              …
+                            </span>
+                          ) : item === safeUserPage ? (
+                            <span
+                              key={item}
+                              aria-current="page"
+                              className="inline-flex h-9 min-w-9 items-center justify-center rounded-lg border border-matchpoin-navy bg-matchpoin-navy px-2.5 text-xs font-semibold text-white"
+                            >
+                              {item}
+                            </span>
+                          ) : (
+                            <button
+                              key={item}
+                              type="button"
+                              onClick={() => setUserPage(item)}
+                              aria-label={`Halaman ${item}`}
+                              className="inline-flex h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:border-matchpoin-tennis hover:text-matchpoin-navy"
+                            >
+                              {item}
+                            </button>
+                          )
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUserPage((current) => Math.min(userTotalPages, current + 1))
+                          }
+                          disabled={safeUserPage >= userTotalPages}
+                          aria-label="Halaman berikutnya"
+                          className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:border-matchpoin-tennis hover:text-matchpoin-navy disabled:pointer-events-none disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-300"
+                        >
+                          <span className="hidden sm:inline">Berikutnya</span>
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </nav>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>

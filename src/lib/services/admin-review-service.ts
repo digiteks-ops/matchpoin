@@ -27,6 +27,7 @@ export interface ReviewMatch {
   submittedBy: string | null;
   submittedByName: string | null;
   submittedAt: string | null;
+  confirmedAt: string | null;
   disputeReason: string | null;
   resolutionReason: string | null;
   participants: ReviewParticipant[];
@@ -69,6 +70,7 @@ type ResultRow = {
   status: string | null;
   submitted_by: string | null;
   submitted_at: string | null;
+  confirmed_at: string | null;
   resolution_notes: string | null;
   metadata: unknown;
 };
@@ -79,6 +81,7 @@ type MatchRow = {
   match_date: string;
   start_time: string;
   status: string | null;
+  result_confirmed_at: string | null;
   metadata: unknown;
   match_results: ResultRow[] | ResultRow | null;
   match_participants: ParticipantRow[] | null;
@@ -157,6 +160,7 @@ function mapReviewMatch(row: MatchRow, names: Map<string, string>): ReviewMatch 
       ? names.get(result.submitted_by) ?? "Pemain"
       : null,
     submittedAt: result?.submitted_at ?? null,
+    confirmedAt: row.result_confirmed_at ?? result?.confirmed_at ?? result?.submitted_at ?? null,
     disputeReason:
       (typeof resultMeta.dispute_reason === "string" && resultMeta.dispute_reason) ||
       (typeof meta.status_reason === "string" && meta.status_reason) ||
@@ -175,7 +179,7 @@ async function loadReviewMatches(status: string[], limit: number): Promise<Revie
   const { data, error } = await admin
     .from("matches")
     .select(
-      "id, title, match_date, start_time, status, metadata, match_results(team1_score, team2_score, winner_team, status, submitted_by, submitted_at, resolution_notes, metadata), match_participants(user_id, team, is_organizer, metadata)"
+      "id, title, match_date, start_time, status, result_confirmed_at, metadata, match_results(team1_score, team2_score, winner_team, status, submitted_by, submitted_at, confirmed_at, resolution_notes, metadata), match_participants(user_id, team, is_organizer, metadata)"
     )
     .in("status", status)
     .order("match_date", { ascending: false })
@@ -294,13 +298,23 @@ async function loadRatingJumps(): Promise<RatingJumpFlag[]> {
   }));
 }
 
+const CONFIRMED_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 export async function getAdminReviewQueue(): Promise<AdminReviewQueue> {
-  const [disputed, confirmed, repeatedPairs, ratingJumps] = await Promise.all([
-    loadReviewMatches(["disputed"], 50),
-    loadReviewMatches(["confirmed"], 30),
+  const [disputed, confirmedRaw, repeatedPairs, ratingJumps] = await Promise.all([
+    loadReviewMatches(["disputed"], 200),
+    loadReviewMatches(["confirmed"], 100),
     loadRepeatedPairs(),
     loadRatingJumps(),
   ]);
+
+  const cutoff = Date.now() - CONFIRMED_RECENT_WINDOW_MS;
+  const confirmed = confirmedRaw.filter((match) => {
+    const ts = match.confirmedAt
+      ? Date.parse(match.confirmedAt)
+      : Date.parse(`${match.matchDate}T23:59:59+08:00`);
+    return Number.isFinite(ts) && ts >= cutoff;
+  });
 
   return { disputed, confirmed, repeatedPairs, ratingJumps };
 }

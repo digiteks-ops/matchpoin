@@ -8,7 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert, Trophy } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Loader2, ShieldAlert, Trophy } from "lucide-react";
+import { paginationItems } from "@/lib/players/pagination";
 import { formatIndonesianDate } from "@/lib/utils";
 import type {
   AdminReviewQueue,
@@ -267,6 +268,84 @@ function EmptyState({
   );
 }
 
+const REVIEW_PAGE_SIZE = 20;
+
+function ReviewPagination({
+  page,
+  totalItems,
+  onPageChange,
+  itemLabel,
+}: {
+  page: number;
+  totalItems: number;
+  onPageChange: (nextPage: number) => void;
+  itemLabel: string;
+}) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / REVIEW_PAGE_SIZE));
+  if (totalItems === 0) return null;
+  const safePage = Math.min(page, totalPages);
+  const start = (safePage - 1) * REVIEW_PAGE_SIZE + 1;
+  const end = Math.min(totalItems, safePage * REVIEW_PAGE_SIZE);
+
+  return (
+    <div className="mt-3 flex flex-col gap-2 border-t border-slate-200/70 pt-3 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-[11px] text-slate-600">
+        Menampilkan {start}–{end} dari {totalItems} {itemLabel}
+      </p>
+      {totalPages > 1 && (
+        <nav aria-label={`Navigasi halaman ${itemLabel}`} className="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onPageChange(Math.max(1, safePage - 1))}
+            disabled={safePage <= 1}
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-600 hover:border-matchpoin-tennis hover:text-matchpoin-navy disabled:pointer-events-none disabled:opacity-40"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Sebelumnya</span>
+          </button>
+          {paginationItems(safePage, totalPages).map((item, index) =>
+            item === "ellipsis" ? (
+              <span
+                key={`ellipsis-${index}`}
+                aria-hidden="true"
+                className="inline-flex h-8 min-w-8 items-center justify-center text-xs font-semibold text-slate-400"
+              >
+                …
+              </span>
+            ) : item === safePage ? (
+              <span
+                key={item}
+                aria-current="page"
+                className="inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-matchpoin-navy bg-matchpoin-navy px-2 text-xs font-semibold text-white"
+              >
+                {item}
+              </span>
+            ) : (
+              <button
+                key={item}
+                type="button"
+                onClick={() => onPageChange(item)}
+                className="inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-600 hover:border-matchpoin-tennis hover:text-matchpoin-navy"
+              >
+                {item}
+              </button>
+            )
+          )}
+          <button
+            type="button"
+            onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
+            disabled={safePage >= totalPages}
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-600 hover:border-matchpoin-tennis hover:text-matchpoin-navy disabled:pointer-events-none disabled:opacity-40"
+          >
+            <span className="hidden sm:inline">Berikutnya</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </nav>
+      )}
+    </div>
+  );
+}
+
 function SuspiciousPanel({
   repeatedPairs,
   ratingJumps,
@@ -274,7 +353,22 @@ function SuspiciousPanel({
   repeatedPairs: SuspiciousPair[];
   ratingJumps: RatingJumpFlag[];
 }) {
+  const [pairsPage, setPairsPage] = useState(1);
+  const [jumpsPage, setJumpsPage] = useState(1);
+
   if (repeatedPairs.length === 0 && ratingJumps.length === 0) return null;
+
+  const safePairsPage = Math.min(pairsPage, Math.max(1, Math.ceil(repeatedPairs.length / REVIEW_PAGE_SIZE)));
+  const pagedPairs = repeatedPairs.slice(
+    (safePairsPage - 1) * REVIEW_PAGE_SIZE,
+    safePairsPage * REVIEW_PAGE_SIZE
+  );
+
+  const safeJumpsPage = Math.min(jumpsPage, Math.max(1, Math.ceil(ratingJumps.length / REVIEW_PAGE_SIZE)));
+  const pagedJumps = ratingJumps.slice(
+    (safeJumpsPage - 1) * REVIEW_PAGE_SIZE,
+    safeJumpsPage * REVIEW_PAGE_SIZE
+  );
 
   return (
     <Card className="border-amber-200 bg-amber-50/60">
@@ -289,25 +383,37 @@ function SuspiciousPanel({
           <div>
             <p className="font-bold">Pasangan berulang dalam 7 hari</p>
             <ul className="mt-1 space-y-1">
-              {repeatedPairs.map((pair) => (
+              {pagedPairs.map((pair) => (
                 <li key={pair.key} className="rounded-lg bg-white/70 px-2.5 py-1.5">
                   {pair.names.join(" vs ")} — {pair.count} pertandingan
                 </li>
               ))}
             </ul>
+            <ReviewPagination
+              page={safePairsPage}
+              totalItems={repeatedPairs.length}
+              onPageChange={setPairsPage}
+              itemLabel="pasangan"
+            />
           </div>
         )}
         {ratingJumps.length > 0 && (
           <div>
             <p className="font-bold">Lonjakan MPR ≥ 60 poin (30 hari)</p>
             <ul className="mt-1 space-y-1">
-              {ratingJumps.map((jump) => (
+              {pagedJumps.map((jump) => (
                 <li key={`${jump.matchId}-${jump.userId}`} className="rounded-lg bg-white/70 px-2.5 py-1.5">
                   {jump.name} {jump.delta > 0 ? "+" : ""}
                   {jump.delta} pada &quot;{jump.matchTitle}&quot;
                 </li>
               ))}
             </ul>
+            <ReviewPagination
+              page={safeJumpsPage}
+              totalItems={ratingJumps.length}
+              onPageChange={setJumpsPage}
+              itemLabel="lonjakan MPR"
+            />
           </div>
         )}
       </CardContent>
@@ -320,6 +426,20 @@ export default function AdminReviewClient({ queue }: { queue: AdminReviewQueue }
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [disputedPage, setDisputedPage] = useState(1);
+  const [confirmedPage, setConfirmedPage] = useState(1);
+
+  const safeDisputedPage = Math.min(disputedPage, Math.max(1, Math.ceil(queue.disputed.length / REVIEW_PAGE_SIZE)));
+  const pagedDisputed = queue.disputed.slice(
+    (safeDisputedPage - 1) * REVIEW_PAGE_SIZE,
+    safeDisputedPage * REVIEW_PAGE_SIZE
+  );
+
+  const safeConfirmedPage = Math.min(confirmedPage, Math.max(1, Math.ceil(queue.confirmed.length / REVIEW_PAGE_SIZE)));
+  const pagedConfirmed = queue.confirmed.slice(
+    (safeConfirmedPage - 1) * REVIEW_PAGE_SIZE,
+    safeConfirmedPage * REVIEW_PAGE_SIZE
+  );
 
   const runAction = async (match: ReviewMatch, action: AdminAction, draft: ActionDraft) => {
     setBusyId(match.id);
@@ -393,16 +513,24 @@ export default function AdminReviewClient({ queue }: { queue: AdminReviewQueue }
             description="Semua hasil yang disanggah sudah diputuskan. Sanggahan baru akan muncul di sini secara otomatis."
           />
         ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
-            {queue.disputed.map((match) => (
-              <MatchCard
-                key={match.id}
-                match={match}
-                busy={busyId === match.id}
-                onAction={runAction}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
+              {pagedDisputed.map((match) => (
+                <MatchCard
+                  key={match.id}
+                  match={match}
+                  busy={busyId === match.id}
+                  onAction={runAction}
+                />
+              ))}
+            </div>
+            <ReviewPagination
+              page={safeDisputedPage}
+              totalItems={queue.disputed.length}
+              onPageChange={setDisputedPage}
+              itemLabel="sanggahan"
+            />
+          </>
         )}
       </section>
 
@@ -415,26 +543,34 @@ export default function AdminReviewClient({ queue }: { queue: AdminReviewQueue }
             </Badge>
           </h2>
           <span className="text-xs font-semibold text-slate-400">
-            admin dapat membatalkan atau mengganti pemenang
+            dalam 24 jam terakhir · admin dapat membatalkan atau mengganti pemenang
           </span>
         </div>
         {queue.confirmed.length === 0 ? (
           <EmptyState
             icon={<Trophy className="h-5 w-5" />}
-            title="Belum ada hasil terkonfirmasi"
-            description="Hasil yang sudah dikonfirmasi akan tampil di sini sehingga admin dapat membatalkan (void) atau mengganti pemenangnya."
+            title="Belum ada hasil terkonfirmasi dalam 24 jam terakhir"
+            description="Hasil yang dikonfirmasi dalam 24 jam terakhir akan tampil di sini sehingga admin dapat membatalkan (void) atau mengganti pemenangnya."
           />
         ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
-            {queue.confirmed.map((match) => (
-              <MatchCard
-                key={match.id}
-                match={match}
-                busy={busyId === match.id}
-                onAction={runAction}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
+              {pagedConfirmed.map((match) => (
+                <MatchCard
+                  key={match.id}
+                  match={match}
+                  busy={busyId === match.id}
+                  onAction={runAction}
+                />
+              ))}
+            </div>
+            <ReviewPagination
+              page={safeConfirmedPage}
+              totalItems={queue.confirmed.length}
+              onPageChange={setConfirmedPage}
+              itemLabel="hasil terkonfirmasi"
+            />
+          </>
         )}
       </section>
     </div>

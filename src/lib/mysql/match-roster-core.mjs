@@ -198,10 +198,29 @@ export function buildMatchRoster(input) {
         role: "opponent_partner",
       }
     );
-  } else if (partnerUserId || opponentUserId || opponentPartnerUserId) {
-    throw new MatchRosterError(
-      "Pertandingan ganda terbuka tidak dapat menentukan pemain manual."
-    );
+  } else {
+    const allowOpenPartner = input?.allowOpenPartner === true;
+    if (opponentUserId || opponentPartnerUserId) {
+      throw new MatchRosterError(
+        "Pertandingan ganda terbuka tidak dapat menentukan pemain lawan secara manual."
+      );
+    }
+    if (partnerUserId) {
+      if (!allowOpenPartner) {
+        throw new MatchRosterError(
+          "Pertandingan ganda terbuka tidak dapat menentukan pemain manual."
+        );
+      }
+      if (partnerUserId === organizerId) {
+        throw new MatchRosterError("Partner host harus berbeda dari penyelenggara.");
+      }
+      participants.push({
+        userId: partnerUserId,
+        team: 1,
+        isOrganizer: false,
+        role: "host_partner",
+      });
+    }
   }
 
   const maxPlayers = logicalRosterSize(category);

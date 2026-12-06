@@ -207,7 +207,49 @@ test("open doubles rejects manual players instead of silently dropping them", ()
         organizerId: HOST,
         opponentUserId: OPPONENT,
       }),
-    /tidak dapat menentukan pemain manual/
+    /tidak dapat menentukan pemain lawan secara manual/
+  );
+});
+
+test("open doubles with allowOpenPartner locks host partner while keeping opponent slots open", () => {
+  const roster = buildMatchRoster({
+    category: "mens_doubles",
+    matchType: "open",
+    organizerId: HOST,
+    partnerUserId: PARTNER,
+    allowOpenPartner: true,
+  });
+  assert.equal(roster.currentPlayers, 2);
+  assert.equal(roster.maxPlayers, 4);
+  assert.equal(roster.status, "open");
+  assert.deepEqual(roster.participants, [
+    { userId: HOST, team: 1, isOrganizer: true, role: "organizer" },
+    { userId: PARTNER, team: 1, isOrganizer: false, role: "host_partner" },
+  ]);
+
+  assert.throws(
+    () =>
+      buildMatchRoster({
+        category: "mens_doubles",
+        matchType: "open",
+        organizerId: HOST,
+        partnerUserId: HOST,
+        allowOpenPartner: true,
+      }),
+    /Partner host harus berbeda dari penyelenggara/
+  );
+
+  assert.throws(
+    () =>
+      buildMatchRoster({
+        category: "mens_doubles",
+        matchType: "open",
+        organizerId: HOST,
+        partnerUserId: PARTNER,
+        opponentUserId: OPPONENT,
+        allowOpenPartner: true,
+      }),
+    /tidak dapat menentukan pemain lawan secara manual/
   );
 });
 

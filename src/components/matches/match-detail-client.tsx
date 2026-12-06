@@ -334,9 +334,10 @@ export function MatchDetailClient({
     result?.status === "pending" &&
     (viewer.isParticipant || viewer.isOrganizer) &&
     result?.submittedBy !== viewer.id;
-  // Host tidak wajib mengunggah foto bukti saat mengirim skor. Pemain lain
+  // Hanya verified host (role host) atau admin yang tidak wajib mengunggah foto
+  // bukti saat mengirim skor. Pembuat pertandingan non-host dan pemain lain
   // tetap wajib menyertakan foto agar hasil mudah diverifikasi.
-  const photoRequired = !viewer.isOrganizer;
+  const photoRequired = !viewer.isAdmin && !(viewer.isOrganizer && viewer.isHost);
   const canResolveDispute =
     Boolean(result) &&
     result?.status === "under_review" &&
@@ -882,6 +883,11 @@ export function MatchDetailClient({
                         {HOST_ROLE_LABELS.host_only}
                       </Badge>
                     )}
+                    {match.fixedPartnerUserId && (
+                      <Badge variant="outline" className="text-[10px]">
+                        Partner Tetap
+                      </Badge>
+                    )}
                   </div>
                   {viewer.isAdmin && (
                     <a
@@ -1349,21 +1355,73 @@ export function MatchDetailClient({
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 sm:gap-3">
-                      <div className={`flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center sm:p-4 ${hostSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-100 bg-slate-50"}`}>
-                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Host</span>
-                        <p className="min-h-[2rem] break-words text-xs font-semibold leading-snug text-slate-800" title={team1Label}>{team1Label}</p>
-                        <p className={`font-heading text-4xl font-extrabold leading-none tabular-nums ${hostSideWon ? "text-emerald-700" : "text-matchpoin-navy"}`}>{hostSideScore}</p>
-                        <span className={`text-[10px] font-bold uppercase tracking-wide ${hostSideWon ? "text-emerald-700" : "invisible"}`}>Pemenang</span>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2.5 sm:gap-4">
+                      <div
+                        className={`flex h-full min-w-0 flex-col items-center justify-between gap-2.5 rounded-xl border p-4 text-center sm:p-5 ${
+                          hostSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-200/80 bg-slate-50"
+                        }`}
+                      >
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Host
+                        </span>
+                        <p
+                          className="flex min-h-[2.5rem] w-full items-center justify-center break-words text-xs font-semibold leading-snug text-slate-800 sm:text-sm"
+                          title={team1Label}
+                        >
+                          {team1Label}
+                        </p>
+                        <div className="flex flex-col items-center gap-1.5">
+                          <p
+                            className={`font-heading text-4xl font-extrabold leading-none tabular-nums sm:text-5xl ${
+                              hostSideWon ? "text-emerald-700" : "text-matchpoin-navy"
+                            }`}
+                          >
+                            {hostSideScore}
+                          </p>
+                          <span
+                            className={`inline-flex h-5 items-center rounded-full px-2 text-[10px] font-bold uppercase tracking-wide ${
+                              hostSideWon ? "bg-emerald-100 text-emerald-700" : "invisible"
+                            }`}
+                          >
+                            Pemenang
+                          </span>
+                        </div>
                       </div>
                       <div className="flex items-center justify-center">
-                        <span className="text-[11px] font-bold text-slate-400">VS</span>
+                        <span className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px] font-extrabold tracking-wider text-slate-400">
+                          VS
+                        </span>
                       </div>
-                      <div className={`flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center sm:p-4 ${oppSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-100 bg-slate-50"}`}>
-                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Lawan</span>
-                        <p className="min-h-[2rem] break-words text-xs font-semibold leading-snug text-slate-800" title={team2Label}>{team2Label}</p>
-                        <p className={`font-heading text-4xl font-extrabold leading-none tabular-nums ${oppSideWon ? "text-emerald-700" : "text-matchpoin-navy"}`}>{oppSideScore}</p>
-                        <span className={`text-[10px] font-bold uppercase tracking-wide ${oppSideWon ? "text-emerald-700" : "invisible"}`}>Pemenang</span>
+                      <div
+                        className={`flex h-full min-w-0 flex-col items-center justify-between gap-2.5 rounded-xl border p-4 text-center sm:p-5 ${
+                          oppSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-200/80 bg-slate-50"
+                        }`}
+                      >
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Lawan
+                        </span>
+                        <p
+                          className="flex min-h-[2.5rem] w-full items-center justify-center break-words text-xs font-semibold leading-snug text-slate-800 sm:text-sm"
+                          title={team2Label}
+                        >
+                          {team2Label}
+                        </p>
+                        <div className="flex flex-col items-center gap-1.5">
+                          <p
+                            className={`font-heading text-4xl font-extrabold leading-none tabular-nums sm:text-5xl ${
+                              oppSideWon ? "text-emerald-700" : "text-matchpoin-navy"
+                            }`}
+                          >
+                            {oppSideScore}
+                          </p>
+                          <span
+                            className={`inline-flex h-5 items-center rounded-full px-2 text-[10px] font-bold uppercase tracking-wide ${
+                              oppSideWon ? "bg-emerald-100 text-emerald-700" : "invisible"
+                            }`}
+                          >
+                            Pemenang
+                          </span>
+                        </div>
                       </div>
                     </div>
 

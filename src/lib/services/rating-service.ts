@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
+import { hasRole } from "@/lib/auth/roles";
 import { matchProofObjectExists, signMatchProofUrls } from "@/lib/storage/supabase";
 import {
   notifyResultConfirmed,
@@ -477,7 +479,16 @@ export async function submitMatchResult(
     .map((url) => (typeof url === "string" ? url.trim() : ""))
     .filter((url) => url.length > 0);
 
-  const photoRequired = !asAdmin && match.organizer_id !== userId;
+  let isVerifiedHost = false;
+  if (!asAdmin && match.organizer_id === userId) {
+    try {
+      const roles = await getUserRoles(userId);
+      isVerifiedHost = hasRole(roles, "host");
+    } catch {
+      isVerifiedHost = false;
+    }
+  }
+  const photoRequired = !asAdmin && !(match.organizer_id === userId && isVerifiedHost);
   if (photoRequired) {
     if (proofs.length === 0) {
       throw new Error("Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil.");

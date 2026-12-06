@@ -22,6 +22,8 @@ export const SOCIALS = {
   instagramHandle: "@joinmatchpoin",
   threads: "https://www.threads.com/@joinmatchpoin",
   threadsHandle: "@joinmatchpoin",
+  tiktok: "https://www.tiktok.com/@joinmatchpoin",
+  tiktokHandle: "@joinmatchpoin",
 } as const;
 
 /** Ubah path relatif menjadi URL absolut pada domain publik. */
