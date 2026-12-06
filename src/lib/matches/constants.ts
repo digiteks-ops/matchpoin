@@ -90,9 +90,9 @@ export interface CreateOpenMatchInput {
   /** Number of open slots advertised for an open match. */
   openSlots?: number;
   /**
-   * Tantangan pribadi: lawan yang dipilih tidak otomatis terkonfirmasi, tetapi
+   * Ajakan sparring pribadi: sparring yang dipilih tidak otomatis terkonfirmasi, tetapi
    * menunggu terima/tolak lewat alur undangan yang sudah ada. Default false
-   * (lawan langsung terkonfirmasi) agar alur host lama tidak berubah.
+   * (sparring langsung terkonfirmasi) agar alur host lama tidak berubah.
    */
   inviteOpponent?: boolean;
   /** Komunitas tempat pertandingan dibuat; hanya komunitas yang diikuti pembuat. */
@@ -105,7 +105,7 @@ export interface CreateOpenMatchInput {
   hostRole?: HostRole;
   /** Phase 2: format pertandingan — standar atau mexicano (rotasi). */
   format?: "standard" | "mexicano";
-  /** Phase 2: aktifkan "Carikan Lawan" (undangan otomatis sesuai rentang MPR). */
+  /** Phase 2: aktifkan "Carikan Sparring" (undangan otomatis sesuai rentang MPR). */
   matchFinder?: boolean;
   /** Phase 2: pengulangan jadwal (hari tertentu atau mingguan). */
   repeat?: MatchRepeat;
@@ -168,7 +168,7 @@ export interface OpenMatchDetail {
   hostRole?: HostRole;
   /** Format pertandingan: standar (2 tim) atau mexicano (rotasi). */
   format?: "standard" | "mexicano";
-  /** Peringatan non-blokir, mis. lawan yang sama sudah pernah dipertemukan. */
+  /** Peringatan non-blokir, mis. sparring yang sama sudah pernah dipertemukan. */
   rematchWarning?: string | null;
   umpireOption: UmpirePreference;
   umpireName: string | null;
@@ -181,7 +181,7 @@ export interface OpenMatchDetail {
   isPrivate?: boolean;
   /** Flag lama untuk kompatibilitas data; tidak lagi dipakai untuk MPR/UI. */
   isRanked: boolean;
-  /** True bila pertandingan dibuat sebagai tantangan pribadi ke lawan tertentu. */
+  /** True bila pertandingan dibuat sebagai ajakan sparring pribadi ke sparring tertentu. */
   isChallenge?: boolean;
   participants: MatchParticipantInfo[];
   pendingRequests: MatchParticipantInfo[];

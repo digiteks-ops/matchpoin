@@ -208,7 +208,7 @@ export async function POST(request: Request) {
       team2UserIds: usesExplicitTeams ? explicitTeam2 : undefined,
     });
 
-    // "Carikan Lawan": undang otomatis pemain yang MPR-nya di dalam rentang.
+    // "Carikan Sparring": undang otomatis pemain yang MPR-nya di dalam rentang.
     let invited = 0;
     if (matchTypeForCreate === "open" && options.matchFinder) {
       try {

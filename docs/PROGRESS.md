@@ -498,3 +498,28 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - Tombol **Kirim Hasil** di kartu **Aksi** (sidebar) dihapus; tombol tetap tersedia di kartu **Hasil Pertandingan** di bagian bawah halaman.
 - Saran format pada detail laga diseragamkan ke **Race to 6 poin** (`raceTo` memakai `DEFAULT_RACE_TO_SCORE`), termasuk badge ringkas di header.
 - Verifikasi: `npm run test:unit` **496/496** lulus (termasuk `scripts/unit/match-detail-layout.test.mjs`), `npx tsc --noEmit` bersih, `npm run lint` bersih.
+
+## Phase 5M - Mexicano Pasangan Tetap & Avatar yang Gagal Dimuat (2026-12-06)
+
+### Pasangan tetap di Mexicano
+- Hub `/host/matches/new` mendapat kartu **Mexicano Pasangan Tetap** yang membuka `/host/matches/mexicano?pairs=1`; halaman Mexicano meneruskan `searchParams.pairs === "1"` sebagai `initialFixedPartnerMode`.
+- Panel baru di scheduler (`src/components/matches/mexicano-scheduler.tsx`) memungkinkan host mengunci dua pemain. Kunci disimpan bersama sisa sesi di `localStorage` (`matchpoin.mexicano.v2`) dan dipulihkan hanya untuk pemain yang masih ada di daftar.
+- `src/lib/matches/mexicano-core.mjs` menambah `normalizePartnerLocks()`: kunci yang menunjuk pemain tak dikenal, menduplikasi pemain, atau bertabrakan dibuang, sehingga entri `localStorage` yang basi tidak pernah merusak jadwal.
+- `planLockedRound()` memperlakukan pasangan sebagai satu unit rotasi (selalu bermain atau istirahat bersama) dan tetap menyeimbangkan jumlah main; `buildLockedDoublesMatches()` memasangkan pemain bebas kuat–lemah lalu memilih lawan dengan selisih kekuatan terkecil, memprioritaskan tim yang belum pernah bertemu.
+- `generateSchedule()`, `appendRounds()`, dan `regenerateAfterSwap()` menerima `partnerLocks`, sehingga kunci tetap berlaku saat menambah match maupun saat menukar pemain. Mode tunggal mengabaikan kunci.
+
+### Bug yang ditemukan saat menutup pekerjaan ini
+- `lineupLocked` sempat memakai `fixedPartnerMode && mode === "doubles"`, sehingga menyalakan mode pasangan tanpa satu pun kunci mematikan seluruh dropdown pemain. Sekarang memakai `locksActive` (mode aktif **dan** ada pasangan terkunci).
+- `regenerateAfterSwap()` dipanggil tanpa `partnerLocks` dari scheduler, sehingga menukar satu pemain diam-diam membubarkan pasangan tetap pada ronde-ronde setelahnya.
+- Pesan kunci pada kartu match tidak lagi menampilkan "skor sudah tersimpan" untuk kunci pasangan.
+
+### Avatar yang gagal dimuat
+- `NavbarAvatar` memakai state `broken` + `onError` agar URL OAuth kedaluwarsa atau berkas Storage yang hilang kembali ke ikon pengguna, bukan lingkaran kosong.
+- `signAvatarUrl()`/`signAvatarUrls()` melewati URL `http(s)` lewat `normalizeAvatarUrl()` sehingga garis miring ganda dari env tetap dirapikan.
+- `compressImage()` menolak gambar di bawah 8×8 piksel supaya berkas rusak tidak tersimpan sebagai avatar satu piksel.
+- `PlayerCard` memakai `min-w-0`/`shrink-0` agar nama panjang tidak mendorong badge rating keluar kartu.
+
+### Verifikasi
+- `npm run test:unit` **547/547** lulus, termasuk berkas baru `scripts/unit/mexicano-partner-lock.test.mjs` (9 test) dan tambahan di `scripts/unit/avatar-url.test.mjs`.
+- `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` berhasil.
+- Tidak ada perubahan skema database.

@@ -144,7 +144,7 @@ export function adminWhatsappUrl(message) {
 }
 
 /**
- * Pesan undangan tanding yang dikirim ke lawan lewat WhatsApp.
+ * Pesan ajakan sparring yang dikirim ke sparring lewat WhatsApp.
  * Dijaga tetap pendek: satu paragraf pembuka, detail pertandingan, lalu tautan.
  */
 export function buildChallengeMessage({
@@ -159,9 +159,9 @@ export function buildChallengeMessage({
   groupUrl,
 }) {
   const lines = [];
-  lines.push(`*MATCHPOIN* — Undangan Tanding`);
+  lines.push(`*MATCHPOIN* — Undangan Sparring`);
   lines.push("");
-  lines.push(`${hostName || "Seorang pemain"} menantang Anda bertanding.`);
+  lines.push(`${hostName || "Seorang pemain"} mengajak Anda sparring.`);
   lines.push("");
   if (matchTitle) lines.push(`Pertandingan: ${matchTitle}`);
   if (categoryLabel) lines.push(`Kategori: ${categoryLabel}`);
@@ -172,7 +172,7 @@ export function buildChallengeMessage({
   if (courtName) lines.push(`Lapangan: ${courtName}`);
   lines.push("");
   if (appUrl && matchId) {
-    lines.push(`Terima atau tolak undangan di: ${appUrl.replace(/\/$/, "")}/matches/${matchId}`);
+    lines.push(`Terima atau tolak ajakan sparring di: ${appUrl.replace(/\/$/, "")}/matches/${matchId}`);
   } else if (appUrl) {
     lines.push(`Buka MATCHPOIN: ${appUrl.replace(/\/$/, "")}`);
   }

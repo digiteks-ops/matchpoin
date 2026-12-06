@@ -278,7 +278,7 @@ export default function PublicPlayerProfilePage() {
                 className="w-full sm:w-auto text-matchpoin-navy font-bold gap-2"
               >
                 <Send className="w-4 h-4" />
-                Tantang
+                Ajak Sparring
               </Button>
             )}
           </div>
@@ -423,8 +423,8 @@ export default function PublicPlayerProfilePage() {
       <GuestModal
         isOpen={isGuestModalOpen}
         onClose={() => setIsGuestModalOpen(false)}
-        title="Masuk untuk Menantang Pemain"
-        description={`Untuk menantang ${formatPlayerName(displayName, currentRating)} bertanding, silakan masuk ke akun MATCHPOIN Anda.`}
+        title="Masuk untuk Mengajak Sparring"
+        description={`Untuk mengajak ${formatPlayerName(displayName, currentRating)} sparring, silakan masuk ke akun MATCHPOIN Anda.`}
         actionText="Masuk"
         redirectTo={`/players/${playerId}`}
       />

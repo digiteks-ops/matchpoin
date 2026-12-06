@@ -67,7 +67,7 @@ test("grup WhatsApp liga memakai tautan yang diminta", () => {
   assert.equal(LEAGUE_WHATSAPP_GROUP_URL, "https://chat.whatsapp.com/Lea6qDW5yuNAU5YruHALTV");
 });
 
-test("pesan tantangan memuat lawan, jadwal, dan tautan match", () => {
+test("pesan ajakan sparring memuat sparring, jadwal, dan tautan match", () => {
   const message = buildChallengeMessage({
     hostName: "Andi Pratama",
     matchTitle: "Sparring Sabtu Pagi",
@@ -80,7 +80,7 @@ test("pesan tantangan memuat lawan, jadwal, dan tautan match", () => {
     groupUrl: LEAGUE_WHATSAPP_GROUP_URL,
   });
 
-  assert.match(message, /Andi Pratama menantang Anda/);
+  assert.match(message, /Andi Pratama mengajak Anda sparring/);
   assert.match(message, /Sparring Sabtu Pagi/);
   assert.match(message, /2027-01-09 pukul 07:30/);
   assert.match(message, /Lapangan Banteng/);

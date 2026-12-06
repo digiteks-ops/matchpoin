@@ -249,7 +249,7 @@ export async function previewInvitations(input: {
   targetRating: unknown;
   communityOnly?: boolean;
   /**
-   * Phase 2 "Carikan Lawan": pakai rentang MPR pertandingan (min–max) alih-alih
+   * Phase 2 "Carikan Sparring": pakai rentang MPR pertandingan (min–max) alih-alih
    * target ± 100. Bila diisi, targetRating diabaikan untuk pencarian kandidat.
    */
   minRating?: number | null;
@@ -337,7 +337,7 @@ export async function previewInvitations(input: {
       continue;
     }
     if (communityMembers && !communityMembers.has(userId)) continue;
-    // "Carikan Lawan" menghormati batas gender pertandingan.
+    // "Carikan Sparring" menghormati batas gender pertandingan.
     if (genderFilter && !matchesGender(genderFilter, row.gender)) continue;
     eligible.push({
       userId,

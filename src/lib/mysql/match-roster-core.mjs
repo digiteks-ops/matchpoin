@@ -161,12 +161,12 @@ export function buildMatchRoster(input) {
     }
     if (matchType === "open" && opponentUserId) {
       throw new MatchRosterError(
-        "Pertandingan tunggal terbuka tidak dapat menentukan lawan manual."
+        "Pertandingan tunggal terbuka tidak dapat menentukan sparring manual."
       );
     }
     if (opponentUserId) {
       if (opponentUserId === organizerId) {
-        throw new MatchRosterError("Pemain lawan harus berbeda dari penyelenggara.");
+        throw new MatchRosterError("Pemain sparring harus berbeda dari penyelenggara.");
       }
       participants.push({
         userId: opponentUserId,
@@ -177,7 +177,7 @@ export function buildMatchRoster(input) {
     }
   } else if (matchType === "private") {
     if (!partnerUserId || !opponentUserId || !opponentPartnerUserId) {
-      throw new MatchRosterError("Ganda privat wajib memilih partner dan 2 pemain lawan.");
+      throw new MatchRosterError("Ganda privat wajib memilih partner dan 2 pemain sparring.");
     }
     const uniquePlayers = new Set([
       organizerId,
@@ -186,7 +186,7 @@ export function buildMatchRoster(input) {
       opponentPartnerUserId,
     ]);
     if (uniquePlayers.size !== 4) {
-      throw new MatchRosterError("Host, partner, dan pemain lawan harus berbeda.");
+      throw new MatchRosterError("Host, partner, dan pemain sparring harus berbeda.");
     }
     participants.push(
       { userId: partnerUserId, team: 1, isOrganizer: false, role: "host_partner" },

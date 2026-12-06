@@ -152,7 +152,7 @@ test("batas gender pertandingan disaring di aplikasi", () => {
   assert.equal(matchesGender("male", null), false);
 });
 
-test("Carikan Lawan memilih pemain di dalam rentang MPR dan gender", () => {
+test("Carikan Sparring memilih pemain di dalam rentang MPR dan gender", () => {
   const players = [
     { userId: "a", displayName: "Ani", rating: 1200, gender: "female" },
     { userId: "b", displayName: "Budi", rating: 1300, gender: "male" },
@@ -278,10 +278,10 @@ test("layanan pertandingan menyimpan pilihan host dan jadwal berulang", async ()
   assert.match(service, /from\("match_series"\)/);
   assert.match(service, /createSeriesOccurrences/);
   assert.match(service, /function logicalPlayerCap\(/);
-  assert.match(service, /Tantangan pribadi mengharuskan host ikut bermain\./);
+  assert.match(service, /Ajakan sparring pribadi mengharuskan host ikut bermain\./);
 });
 
-test("Carikan Lawan memakai alur undangan yang sudah ada", async () => {
+test("Carikan Sparring memakai alur undangan yang sudah ada", async () => {
   const finder = await read("src/lib/services/match-finder-service.ts");
   assert.match(finder, /export async function sendMatchFinderInvitations/);
   assert.match(finder, /pickMatchFinderCandidates/);
@@ -320,14 +320,14 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
   }
   assert.equal((stepsBlock.match(/title: "/g) ?? []).length, 5);
   assert.doesNotMatch(stepsBlock, /Slot & Pemain/);
-  assert.match(stepsBlock, /hint: "Open Match \/ Tantang, slot & pemain"/);
+  assert.match(stepsBlock, /hint: "Open Match \/ Ajak Sparring, slot & pemain"/);
 
   // Jumlah slot diketik manual di langkah Mode & Pemain.
   assert.match(wizard, /id="openSlots"[\s\S]{0,400}inputMode="numeric"/);
   assert.match(wizard, /setOpenSlots\(event\.target\.value\.replace\(\/\\D\/g, ""\)\)/);
-  // Mode Tantang tidak meminta jumlah slot karena sudah otomatis 1v1 / 2v2.
+  // Mode Ajak Sparring tidak meminta jumlah slot karena sudah otomatis 1v1 / 2v2.
   assert.match(wizard, /Slot otomatis:/);
-  assert.match(wizard, /Mode\s+Tantang tidak perlu mengisi jumlah slot\./);
+  assert.match(wizard, /Mode\s+Ajak Sparring tidak perlu mengisi jumlah slot\./);
   // Pemain dipilih lewat pencarian ketik, bukan <select>.
   assert.match(wizard, /import \{ PlayerPicker, type PlayerOption \} from "@\/components\/matches\/player-picker"/);
 
@@ -336,12 +336,12 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
   assert.match(wizard, /HOST_ROLE_LABELS\[hostRole\]/);
   assert.match(wizard, /MATCH_GENDER_LABELS\[gender\]/);
   assert.match(wizard, /REPEAT_DAY_LABELS/);
-  assert.match(wizard, /Carikan Lawan/);
+  assert.match(wizard, /Carikan Sparring/);
   assert.match(wizard, /setHostRole\("host_only"\)/);
   assert.match(wizard, /Jam selesai harus setelah jam mulai\./);
   assert.match(wizard, /MPR minimal tidak boleh lebih besar dari MPR maksimal\./);
   assert.match(wizard, /Open Match/);
-  assert.match(wizard, /Tantang/);
+  assert.match(wizard, /Ajak Sparring/);
   assert.match(wizard, /Susunan tim \(Admin\)/);
   assert.match(wizard, /Skor akhir \(opsional\)/);
 

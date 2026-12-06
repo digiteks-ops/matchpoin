@@ -119,7 +119,7 @@ test("open singles rejects a manually chosen opponent", () => {
         organizerId: HOST,
         opponentUserId: OPPONENT,
       }),
-    /terbuka tidak dapat menentukan lawan manual/
+    /terbuka tidak dapat menentukan sparring manual/
   );
 });
 
@@ -147,15 +147,15 @@ test("private doubles creates exactly four unique players", () => {
 test("private doubles requires the full roster", () => {
   assert.throws(
     () => privateDoubles({ partnerUserId: null }),
-    /wajib memilih partner dan 2 pemain lawan/
+    /wajib memilih partner dan 2 pemain sparring/
   );
   assert.throws(
     () => privateDoubles({ opponentUserId: null }),
-    /wajib memilih partner dan 2 pemain lawan/
+    /wajib memilih partner dan 2 pemain sparring/
   );
   assert.throws(
     () => privateDoubles({ opponentPartnerUserId: null }),
-    /wajib memilih partner dan 2 pemain lawan/
+    /wajib memilih partner dan 2 pemain sparring/
   );
 });
 

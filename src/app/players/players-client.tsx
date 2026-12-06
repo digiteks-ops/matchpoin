@@ -348,10 +348,10 @@ export default function PlayersDirectoryClient() {
               <span>Direktori Pemain</span>
             </div>
             <h1 className="text-3xl font-extrabold font-heading text-slate-900 tracking-tight">
-              Cari Lawan Bermain
+              Cari Sparring
             </h1>
             <p className="text-slate-600 text-xs sm:text-sm max-w-xl leading-relaxed">
-              Temukan pemain dengan level sepadan. Undang tanding atau buat pertandingan terbuka.
+              Temukan pemain dengan level sepadan. Ajak sparring atau buat pertandingan terbuka.
             </p>
           </div>
 
@@ -558,9 +558,9 @@ export default function PlayersDirectoryClient() {
         {!currentUser && (
           <div className="bg-matchpoin-navy rounded-2xl p-6 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md">
             <div className="space-y-1 text-center sm:text-left">
-              <h3 className="text-base font-bold font-heading">Ingin mengundang pemain bertanding?</h3>
+              <h3 className="text-base font-bold font-heading">Ingin mengajak pemain sparring?</h3>
               <p className="text-xs text-slate-300 max-w-lg leading-relaxed">
-                Buat akun gratis untuk mengirim undangan, membuat pertandingan terbuka, dan meningkatkan MPR (MatchPoin Rating).
+                Buat akun gratis untuk mengirim ajakan sparring, membuat pertandingan terbuka, dan meningkatkan MPR (MatchPoin Rating).
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -585,14 +585,14 @@ export default function PlayersDirectoryClient() {
           setIsGuestModalOpen(false);
           setSelectedPlayerForInvite(null);
         }}
-        title="Masuk untuk Menantang Pemain"
+        title="Masuk untuk Mengajak Sparring"
         description={
           selectedPlayerForInvite
-            ? `Untuk menantang ${formatPlayerName(
+            ? `Untuk mengajak ${formatPlayerName(
                 selectedPlayerForInvite.displayName,
                 selectedPlayerForInvite.currentRating
-              )} bertanding, silakan masuk atau daftarkan akun MATCHPOIN.`
-            : "Aktivitas mengirim tantangan pertandingan memerlukan akun MATCHPOIN."
+              )} sparring, silakan masuk atau daftarkan akun MATCHPOIN.`
+            : "Aktivitas mengirim ajakan sparring memerlukan akun MATCHPOIN."
         }
         actionText="Masuk"
         redirectTo={`/players/${selectedPlayerForInvite?.userId || ""}`}

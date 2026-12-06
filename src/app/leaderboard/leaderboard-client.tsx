@@ -338,7 +338,7 @@ export default function LeaderboardClient() {
           </div>
           <div className="flex gap-2">
             <Link href="/players">
-              <Button variant="outline">Cari Lawan</Button>
+              <Button variant="outline">Cari Sparring</Button>
             </Link>
             <Link href="/matches">
               <Button variant="tennis" className="text-matchpoin-navy font-bold">
@@ -593,7 +593,7 @@ export default function LeaderboardClient() {
                             href={`/matches/new?invite=${p.userId}`}
                             className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-matchpoin-navy/20 bg-matchpoin-navy/[0.06] px-1.5 py-1 text-[10px] font-bold text-matchpoin-navy hover:bg-matchpoin-navy/[0.12] sm:px-2.5 sm:text-[11px]"
                           >
-                            Tantang
+                            Ajak Sparring
                           </Link>
                         </td>
                       </tr>

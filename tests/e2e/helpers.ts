@@ -229,11 +229,11 @@ export async function createOpenMatchViaUi(page: Page, title: string) {
   return submitWizard(page);
 }
 
-/** Create a challenge (Tantang) through the wizard and return its id. */
+/** Create a challenge (Ajak Sparring) through the wizard and return its id. */
 export async function createChallengeViaUi(page: Page, title: string, opponentName: string) {
   await page.goto("/matches/new");
-  await wizardNext(page, page.getByRole("button", { name: /^Tantang/ })); // Step 1 -> 2
-  await page.getByRole("button", { name: /^Tantang/ }).click();
+  await wizardNext(page, page.getByRole("button", { name: /^Ajak Sparring/ })); // Step 1 -> 2
+  await page.getByRole("button", { name: /^Ajak Sparring/ }).click();
   await pickPlayer(page, "singlesOpponent", opponentName);
   await wizardNext(page, page.locator("#title")); // Step 2 -> 3
   await fillMatchSchedule(page, title);

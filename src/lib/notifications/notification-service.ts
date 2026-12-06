@@ -233,16 +233,16 @@ export async function notifyMatchChallenge(
 ): Promise<void> {
   await createNotification(opponentId, {
     type: "match_challenge",
-    title: "Tantangan Pertandingan Baru",
-    message: `Anda mendapat tantangan baru untuk "${matchTitle}".`,
+    title: "Ajakan Sparring Baru",
+    message: `Anda mendapat ajakan sparring baru untuk "${matchTitle}".`,
     data: { challengerId, matchId, matchTitle },
     referenceId: matchId,
   });
 }
 
 /**
- * Tantangan kedaluwarsa karena jadwalnya lewat tanpa jawaban lawan.
- * Dikirim ke pembuat tantangan saat job pembersihan berjalan.
+ * Ajakan sparring kedaluwarsa karena jadwalnya lewat tanpa jawaban sparring.
+ * Dikirim ke pembuat ajakan sparring saat job pembersihan berjalan.
  */
 export async function notifyChallengeExpired(
   organizerId: string,
@@ -251,8 +251,8 @@ export async function notifyChallengeExpired(
 ): Promise<void> {
   await createNotification(organizerId, {
     type: "challenge_expired",
-    title: "Tantangan Kedaluwarsa",
-    message: `Tantangan "${matchTitle}" kedaluwarsa karena jadwalnya lewat tanpa jawaban lawan.`,
+    title: "Ajakan Sparring Kedaluwarsa",
+    message: `Ajakan sparring "${matchTitle}" kedaluwarsa karena jadwalnya lewat tanpa jawaban sparring.`,
     data: { matchId, matchTitle },
     referenceId: matchId,
   });
@@ -265,10 +265,10 @@ export async function notifyChallengeResponse(
 ): Promise<void> {
   await createNotification(opponentId, {
     type: accepted ? "challenge_accepted" : "challenge_rejected",
-    title: accepted ? "Tantangan Diterima" : "Tantangan Ditolak",
+    title: accepted ? "Ajakan Sparring Diterima" : "Ajakan Sparring Ditolak",
     message: accepted
-      ? "Tantangan pertandingan Anda telah diterima."
-      : "Tantangan pertandingan Anda ditolak.",
+      ? "Ajakan sparring pertandingan Anda telah diterima."
+      : "Ajakan sparring pertandingan Anda ditolak.",
     data: { matchId, accepted },
     referenceId: matchId,
   });

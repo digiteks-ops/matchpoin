@@ -90,7 +90,7 @@ const VALID_STATUSES: MatchStatus[] = [
 const MAX_OPEN_MATCH_CAPACITY = 200;
 
 /**
- * Jeda minimum antar sapuan tantangan kedaluwarsa dari jalur baca.
+ * Jeda minimum antar sapuan ajakan sparring kedaluwarsa dari jalur baca.
  * Cron tetap menyapu sesuai jadwal lewat `syncExpiredChallenges(limit, { force: true })`.
  */
 const EXPIRE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
@@ -140,11 +140,11 @@ type LeaguePairingRow = {
 };
 
 /**
- * Liga: peringatan (bukan larangan) bila pasangan lawan sudah pernah bertemu.
+ * Liga: peringatan (bukan larangan) bila pasangan sparring sudah pernah bertemu.
  *
  * Pembuatan jadwal tetap dilanjutkan; fungsi ini hanya mengembalikan pesan
  * peringatan yang disimpan ke metadata pertandingan agar dapat ditampilkan di
- * halaman detail. Pemain bebas bermain dengan siapa pun, termasuk lawan yang
+ * halaman detail. Pemain bebas bermain dengan siapa pun, termasuk sparring yang
  * sama.
  *
  * Daftar pertandingan dibaca dengan service role bila tersedia: jadwal liga
@@ -172,7 +172,7 @@ async function leaguePairingWarning(
     throw new Error("Jadwal turnamen tidak dapat diperiksa. Coba lagi.");
   }
 
-  // Lawan yang sudah pernah dipertemukan, per pemain (dua arah).
+  // Sparring yang sudah pernah dipertemukan, per pemain (dua arah).
   const metOpponents = new Map<string, Set<string>>();
   const remember = (a: string, b: string) => {
     if (a === b) return;
@@ -465,8 +465,8 @@ async function resolveMatchCommunityId(
 }
 
 /**
- * Batas tantangan aktif per pemain (lihat MAX_ACTIVE_CHALLENGES).
- * Tantangan yang jadwalnya sudah lewat tidak dihitung karena akan
+ * Batas ajakan sparring aktif per pemain (lihat MAX_ACTIVE_CHALLENGES).
+ * Ajakan sparring yang jadwalnya sudah lewat tidak dihitung karena akan
  * kedaluwarsa otomatis.
  */
 async function assertChallengeQuota(
@@ -487,8 +487,8 @@ async function assertChallengeQuota(
   }
   if ((count ?? 0) >= MAX_ACTIVE_CHALLENGES) {
     throw new Error(
-      `Maksimal ${MAX_ACTIVE_CHALLENGES} tantangan aktif. ` +
-        "Selesaikan atau batalkan tantangan yang ada terlebih dahulu."
+      `Maksimal ${MAX_ACTIVE_CHALLENGES} ajakan sparring aktif. ` +
+        "Selesaikan atau batalkan ajakan sparring yang ada terlebih dahulu."
     );
   }
 }
@@ -594,7 +594,7 @@ export async function createOpenMatch(
   const ratingRange = normalizeRatingRange(input.minRating, input.maxRating);
   const inviteOpponent = input.inviteOpponent === true;
 
-  // Phase 2: pilihan host (jenis, gender, peran host, "Carikan Lawan").
+  // Phase 2: pilihan host (jenis, gender, peran host, "Carikan Sparring").
   // Divalidasi di modul murni supaya aturannya bisa diuji tanpa database.
   // Form lama tidak mengirim `matchKind`, jadi jenisnya diturunkan dari kategori
   // agar perilaku form yang sudah ada tidak berubah.
@@ -631,10 +631,10 @@ export async function createOpenMatch(
     throw new Error("Sesi coaching segera hadir.");
   }
   if (inviteOpponent && hostRole === "host_only") {
-    throw new Error("Tantangan pribadi mengharuskan host ikut bermain.");
+    throw new Error("Ajakan sparring pribadi mengharuskan host ikut bermain.");
   }
   if (inviteOpponent && tournamentId) {
-    throw new Error("Tantangan tidak dapat dibuat di dalam turnamen.");
+    throw new Error("Ajakan sparring tidak dapat dibuat di dalam turnamen.");
   }
   const explicitTeam1 = Array.isArray(input.team1UserIds)
     ? input.team1UserIds.filter((id): id is string => Boolean(id))
@@ -661,7 +661,7 @@ export async function createOpenMatch(
       const isDoublesCategory = input.category.includes("doubles");
       const wantsOpenSingles = !isDoublesCategory && input.matchType === "open";
       if (!isDoublesCategory && !wantsOpenSingles && !(input.opponentUserId ?? "").trim()) {
-        throw new MatchRosterError("Pilih lawan untuk pertandingan tunggal (1 vs 1).");
+        throw new MatchRosterError("Pilih sparring untuk pertandingan tunggal (1 vs 1).");
       }
       roster = buildMatchRoster({
         category: input.category,
@@ -758,14 +758,14 @@ export async function createOpenMatch(
   const isChallenge = inviteOpponent;
   const challengeOpponentIds = isChallenge ? referencedPlayers : [];
   if (isChallenge) {
-    // Tantangan berlaku untuk tunggal (1 lawan) maupun ganda (partner host +
-    // 2 pemain lawan). Jumlah pemain sudah divalidasi roster; di sini dipastikan
+    // Ajakan sparring berlaku untuk tunggal (1 sparring) maupun ganda (partner host +
+    // 2 pemain sparring). Jumlah pemain sudah divalidasi roster; di sini dipastikan
     // tidak ada yang kosong dan tidak ada yang menunjuk diri sendiri.
     if (challengeOpponentIds.length === 0) {
-      throw new Error("Pilih pemain yang ingin Anda tantang.");
+      throw new Error("Pilih pemain yang ingin Anda ajak sparring.");
     }
     if (challengeOpponentIds.includes(userId)) {
-      throw new Error("Anda tidak dapat menantang diri sendiri.");
+      throw new Error("Anda tidak dapat mengajak sparring diri sendiri.");
     }
     await assertChallengeQuota(supabase, userId);
     // Tidak ada batas bermain dengan pemain yang sama dalam 7 hari terakhir.
@@ -875,7 +875,7 @@ export async function createOpenMatch(
   }
 
   const participantRows = roster.participants.map((participant) => {
-    // Tantangan: hanya pihak lawan (Team B) yang menunggu jawaban. Partner host
+    // Ajakan sparring: hanya pihak sparring (Team B) yang menunggu jawaban. Partner host
     // berada di tim yang sama dengan host sehingga langsung terkonfirmasi.
     const isInvited = isChallenge && participant.team === 2;
     return {
@@ -913,13 +913,13 @@ export async function createOpenMatch(
     // Roll back the match so we never leave an orphaned match behind.
     await supabase.from("match_participants").delete().eq("match_id", matchData.id);
     await supabase.from("matches").delete().eq("id", matchData.id);
-    // Trigger 00043 menolak pasangan lawan yang sudah pernah dipertemukan.
+    // Trigger 00043 menolak pasangan sparring yang sudah pernah dipertemukan.
     if (
       participantError.code === "23505" &&
       /maksimal 1x/i.test(participantError.message ?? "")
     ) {
       throw new Error(
-        "Setiap peserta hanya boleh bertemu lawan yang sama maksimal 1x. " +
+        "Setiap peserta hanya boleh bertemu sparring yang sama maksimal 1x. " +
           "Pasangan ini sudah pernah dijadwalkan di turnamen ini."
       );
     }
@@ -928,8 +928,8 @@ export async function createOpenMatch(
 
   await resyncPlayerCount(supabase, matchData.id);
 
-  // Notifikasi WhatsApp ke lawan yang ditantang. Pelengkap saja: kegagalan
-  // gateway atau lawan tanpa nomor tidak boleh menggagalkan pembuatan match.
+  // Notifikasi WhatsApp ke sparring yang diajak. Pelengkap saja: kegagalan
+  // gateway atau sparring tanpa nomor tidak boleh menggagalkan pembuatan match.
   await notifyChallengedOpponents({
     supabase,
     organizerId: userId,
@@ -1076,7 +1076,7 @@ async function createSeriesOccurrences(input: {
 }
 
 /**
- * Mengirim WhatsApp "Anda ditantang bertanding" ke setiap lawan yang dipilih
+ * Mengirim WhatsApp "Anda diajak sparring" ke setiap sparring yang dipilih
  * host. Berjalan setelah match tersimpan; semua kegagalan ditelan dan dicatat.
  */
 async function notifyChallengedOpponents(input: {
@@ -1278,7 +1278,7 @@ export async function acceptParticipantRequest(
     participant.team === 1 ? 1 : participant.team === 2 ? 2 : null;
   let team: 1 | 2;
   if (capacity <= 1) {
-    // Sesi coaching: satu pemain, tidak ada tim lawan.
+    // Sesi coaching: satu pemain, tidak ada tim sparring.
     team = 1;
   } else if (capacity <= 2) {
     // Tanpa host bermain, pemain pertama boleh mengisi Tim 1.
@@ -1287,7 +1287,7 @@ export async function acceptParticipantRequest(
     const teamCount = preferredTeam === 1 ? team1Count : team2Count;
     if (teamCount >= playersPerTeam) {
       throw new Error(
-        preferredTeam === 1 ? "Tim host sudah penuh." : "Tim lawan sudah penuh."
+        preferredTeam === 1 ? "Tim host sudah penuh." : "Tim sparring sudah penuh."
       );
     }
     team = preferredTeam;
@@ -1661,7 +1661,7 @@ export async function addCommunityPlayersToMatch(
     if (targetCapacity <= 1) {
       team = 1;
     } else if (targetCapacity <= 2) {
-      // Tunggal: host selalu Tim A, lawan Tim B.
+      // Tunggal: host selalu Tim A, sparring Tim B.
       team = context.hasHostRow ? 2 : teamCounts[1] < 1 ? 1 : 2;
     } else if (preference) {
       if (teamCounts[preference] >= perTeam) {
@@ -2461,7 +2461,7 @@ async function hydrateMatches(matches: MatchRow[]): Promise<OpenMatchDetail[]> {
 }
 
 /**
- * Menandai tantangan yang jadwalnya sudah lewat sebagai `expired`.
+ * Menandai ajakan sparring yang jadwalnya sudah lewat sebagai `expired`.
  *
  * Dipanggil dari cron (service role) dan saat daftar pertandingan dibaca.
  * Best effort: kegagalan pembersihan tidak boleh menggagalkan halaman, karena
@@ -2495,7 +2495,7 @@ export async function syncExpiredChallenges(
     );
     if (expiredIds.length === 0) return;
 
-    // Beri tahu pembuat tantangan yang kedaluwarsa. Best effort: kegagalan
+    // Beri tahu pembuat ajakan sparring yang kedaluwarsa. Best effort: kegagalan
     // notifikasi tidak boleh mengganggu halaman yang sedang dibaca.
     const { data: expiredMatches } = await admin
       .from("matches")
@@ -2505,7 +2505,7 @@ export async function syncExpiredChallenges(
     await Promise.all(
       ((expiredMatches ?? []) as { id: string; organizer_id: string; title: string | null }[]).map(
         (match) =>
-          notifyChallengeExpired(match.organizer_id, match.id, match.title ?? "Tantangan").catch(
+          notifyChallengeExpired(match.organizer_id, match.id, match.title ?? "Ajakan Sparring").catch(
             (notifyError) =>
               logError("match.challenge.expire.notify", notifyError, { matchId: match.id })
           )
@@ -2595,7 +2595,7 @@ function filterByRatingRange(
 }
 
 export interface MyMatchOptions {
-  /** Sertakan tantangan yang belum dijawab (status partisipan `invited`). */
+  /** Sertakan ajakan sparring yang belum dijawab (status partisipan `invited`). */
   includeInvited?: boolean;
   /** Sertakan pertandingan yang sudah lewat/selesai (riwayat). */
   includePast?: boolean;

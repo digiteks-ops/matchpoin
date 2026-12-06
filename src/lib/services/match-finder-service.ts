@@ -6,7 +6,7 @@ import { pickMatchFinderCandidates } from "@/lib/matches/host-match-core.mjs";
 import { MAX_INVITES_PER_SEND } from "@/lib/notifications/whatsapp-core.mjs";
 
 /**
- * "Carikan Lawan" (Phase 2).
+ * "Carikan Sparring" (Phase 2).
  *
  * Host memilih rentang MPR minimal–maksimal saat membuat pertandingan. Setelah
  * pertandingan tersimpan, sistem mencari pemain yang MPR-nya di dalam rentang

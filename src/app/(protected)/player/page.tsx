@@ -188,7 +188,7 @@ export default async function PlayerDashboardPage() {
               <Link href="/players">
                 <Button variant="outline" size="sm" className="gap-1.5 text-xs">
                   <Users className="h-4 w-4" />
-                  Cari Lawan
+                  Cari Sparring
                 </Button>
               </Link>
             )}
@@ -272,7 +272,7 @@ export default async function PlayerDashboardPage() {
                   <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center">
                     <Calendar className="mx-auto h-6 w-6 text-slate-400" />
                     <p className="mt-2 text-xs text-slate-500">
-                      Belum ada jadwal. Cari lawan untuk mulai bertanding.
+                      Belum ada jadwal. Cari sparring untuk mulai bertanding.
                     </p>
                     <Link href="/matches" className="mt-3 inline-block">
                       <Button size="sm" variant="outline" className="text-xs">

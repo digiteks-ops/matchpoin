@@ -2,7 +2,7 @@
  * Aturan pembuatan pertandingan oleh host (Phase 2).
  *
  * Modul murni tanpa akses database supaya mudah diuji: validasi pilihan host,
- * pembuatan jadwal berulang, penyaringan kandidat lawan ("Carikan Lawan"),
+ * pembuatan jadwal berulang, penyaringan kandidat sparring ("Carikan Sparring"),
  * dan aturan peran host.
  */
 
@@ -30,7 +30,7 @@ export function minimumPlayersForKind(kind) {
   return logicalPlayersForKind(kind);
 }
 
-/** Slot lawan bawaan untuk jenis dan peran host ini. */
+/** Slot sparring bawaan untuk jenis dan peran host ini. */
 export function defaultOpenSlotsForKind(kind, hostRole) {
   if (kind === "coaching") return 1;
   const players = logicalPlayersForKind(kind);
@@ -236,7 +236,7 @@ export function matchesGender(gender, playerGender) {
 }
 
 /**
- * Pilih kandidat lawan untuk "Carikan Lawan".
+ * Pilih kandidat sparring untuk "Carikan Sparring".
  * Kandidat adalah pemain yang ratingnya di dalam rentang pertandingan, gender
  * sesuai, bukan host, dan belum menjadi peserta pertandingan.
  */

@@ -143,8 +143,8 @@ export default async function MatchesPage({
             </div>
             <h1 className="font-heading text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Pertandingan</h1>
             <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm">
-              Temukan lawan atau buka slot untuk pemain lain. Pemain biasa juga dapat membuat
-              open match atau menantang pemain lain.
+              Temukan sparring atau buka slot untuk pemain lain. Pemain biasa juga dapat membuat
+              open match atau mengajak sparring pemain lain.
             </p>
           </div>
 

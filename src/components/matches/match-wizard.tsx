@@ -79,10 +79,10 @@ export interface MatchWizardProps {
 // dengan peran host agar pembuatan pertandingan lebih cepat.
 const STEPS = [
   { id: 1, title: "Format", hint: "Komunitas dan jenis pertandingan" },
-  { id: 2, title: "Mode & Pemain", hint: "Open Match / Tantang, slot & pemain" },
+  { id: 2, title: "Mode & Pemain", hint: "Open Match / Ajak Sparring, slot & pemain" },
   { id: 3, title: "Jadwal & Lokasi", hint: "Tanggal, jam, durasi, lapangan" },
   { id: 4, title: "Peserta", hint: "Privasi, gender, rentang MPR" },
-  { id: 5, title: "Pengulangan", hint: "Jadwal berulang dan Carikan Lawan" },
+  { id: 5, title: "Pengulangan", hint: "Jadwal berulang dan Carikan Sparring" },
 ] as const;
 
 const MATCH_KIND_OPTIONS: Array<{ id: MatchKind; desc: string; comingSoon?: boolean }> = [
@@ -182,7 +182,7 @@ export function MatchWizard({
   const [hostRole, setHostRole] = useState<HostRole>("host_and_play");
   const [matchFinder, setMatchFinder] = useState(false);
 
-  // Tantang & Admin state
+  // Ajak Sparring & Admin state
   const [players, setPlayers] = useState<PlayerOption[]>([]);
   const [playersLoading, setPlayersLoading] = useState(false);
   const [teamACaptainUserId, setTeamACaptainUserId] = useState(isAdmin ? "" : currentUserId);
@@ -298,8 +298,8 @@ export function MatchWizard({
   const slotsLocked = matchKind === "coaching";
   const minSlots = minOpenSlotsForKind(matchKind, hostRole);
   const minTotalPlayers = minimumPlayersForKind(matchKind);
-  // Open Match selalu memakai rotasi Mexicano. Mode Tantang tetap memakai
-  // format standar karena lawannya sudah ditentukan saat pembuatan.
+  // Open Match selalu memakai rotasi Mexicano. Mode Ajak Sparring tetap memakai
+  // format standar karena sparringnya sudah ditentukan saat pembuatan.
   const effectiveFormat: MatchFormat =
     isChallengeMatch || isAdmin ? "standard" : "mexicano";
 
@@ -402,17 +402,17 @@ export function MatchWizard({
         const needed = isDoubles
           ? [
               { value: partnerUserId, message: "Pilih partner untuk Team A." },
-              { value: opponentUserId, message: "Pilih pemain yang ingin Anda tantang." },
-              { value: opponentPartnerUserId, message: "Pilih partner lawan untuk Team B." },
+              { value: opponentUserId, message: "Pilih pemain yang ingin Anda ajak sparring." },
+              { value: opponentPartnerUserId, message: "Pilih partner sparring untuk Team B." },
             ]
-          : [{ value: opponentUserId, message: "Pilih pemain yang ingin Anda tantang." }];
+          : [{ value: opponentUserId, message: "Pilih pemain yang ingin Anda ajak sparring." }];
         const missing = needed.find((slot) => !slot.value);
         if (missing) return missing.message;
         const chosen = isDoubles
           ? [partnerUserId, opponentUserId, opponentPartnerUserId]
           : [opponentUserId];
         if (currentUserId && chosen.includes(currentUserId)) {
-          return "Anda tidak dapat menantang diri sendiri.";
+          return "Anda tidak dapat mengajak sparring diri sendiri.";
         }
         if (new Set(chosen).size !== chosen.length) {
           return "Setiap pemain hanya boleh mengisi satu posisi.";
@@ -662,9 +662,9 @@ export function MatchWizard({
         <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
           <Swords className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
           <div>
-            <p className="font-bold">Undang Bertanding — {inviteName}</p>
+            <p className="font-bold">Ajak Sparring — {inviteName}</p>
             <p className="mt-0.5 text-[11px] leading-relaxed">
-              Mode <strong>Tantang</strong> aktif dan {inviteName} sudah dipilih sebagai lawan.
+              Mode <strong>Ajak Sparring</strong> aktif dan {inviteName} sudah dipilih sebagai sparring.
             </p>
           </div>
         </div>
@@ -792,10 +792,10 @@ export function MatchWizard({
                     },
                     {
                       id: "challenge" as CreateMode,
-                      label: "Tantang",
+                      label: "Ajak Sparring",
                       desc: isDoubles
-                        ? "Tentukan 3 pemain lain, lawan harus menerima"
-                        : "Tunjuk satu lawan, menunggu diterima",
+                        ? "Tentukan 3 pemain lain, sparring harus menerima"
+                        : "Tunjuk satu sparring, menunggu diterima",
                     },
                   ] as const
                 ).map((mode) => (
@@ -824,8 +824,8 @@ export function MatchWizard({
               ) : (
                 <p className="text-[11px] leading-relaxed text-slate-500">
                   Pilih <strong>Open Match</strong> lalu ketik jumlah slot yang dibuka, atau{" "}
-                  <strong>Tantang</strong> untuk menunjuk lawan tertentu. Jumlah pemain Tantang
-                  menyesuaikan otomatis (tunggal 1 vs 1, ganda 2 vs 2).
+                  <strong>Ajak Sparring</strong> untuk menunjuk sparring tertentu. Jumlah pemain mode
+                  Ajak Sparring menyesuaikan otomatis (tunggal 1 vs 1, ganda 2 vs 2).
                 </p>
               )}
             </div>
@@ -1017,7 +1017,7 @@ export function MatchWizard({
                     <div>
                       <p className="text-sm font-bold text-slate-900">Susunan tim (Admin)</p>
                       <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                        Pilih pemain Team A dan lawan Team B. Skor bersifat opsional dan bisa
+                        Pilih pemain Team A dan pemain sparring Team B. Skor bersifat opsional dan bisa
                         langsung disimpan saat pertandingan dibuat.
                       </p>
                     </div>
@@ -1167,7 +1167,7 @@ export function MatchWizard({
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="doublesOpponent" className="text-xs text-slate-600">
-                          Pemain yang Ditantang
+                          Pemain yang Diajak Sparring
                         </Label>
                         <PlayerPicker
                           id="doublesOpponent"
@@ -1176,13 +1176,13 @@ export function MatchWizard({
                           players={players}
                           loading={playersLoading}
                           disabled={isSubmitting}
-                          placeholder="Cari lawan utama"
+                          placeholder="Cari sparring utama"
                           excludeIds={[partnerUserId, opponentPartnerUserId]}
                         />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="opponentPartnerUserId" className="text-xs text-slate-600">
-                          Partner Lawan
+                          Partner Sparring
                         </Label>
                         <PlayerPicker
                           id="opponentPartnerUserId"
@@ -1191,7 +1191,7 @@ export function MatchWizard({
                           players={players}
                           loading={playersLoading}
                           disabled={isSubmitting}
-                          placeholder="Cari partner lawan"
+                          placeholder="Cari partner sparring"
                           excludeIds={[partnerUserId, opponentUserId]}
                         />
                       </div>
@@ -1199,7 +1199,7 @@ export function MatchWizard({
                   ) : (
                     <div className="space-y-2">
                       <Label htmlFor="singlesOpponent" className="text-xs font-semibold text-slate-700">
-                        Pemain yang Ditantang
+                        Pemain yang Diajak Sparring
                       </Label>
                       <PlayerPicker
                         id="singlesOpponent"
@@ -1208,7 +1208,7 @@ export function MatchWizard({
                         players={players}
                         loading={playersLoading}
                         disabled={isSubmitting}
-                        placeholder="Cari nama lawan"
+                        placeholder="Cari nama sparring"
                       />
                     </div>
                   )}
@@ -1217,16 +1217,16 @@ export function MatchWizard({
                     <span>
                       Slot otomatis:{" "}
                       <strong>{isDoubles ? "2 vs 2 · 4 pemain" : "1 vs 1 · 2 pemain"}</strong>. Mode
-                      Tantang tidak perlu mengisi jumlah slot.
+                      Ajak Sparring tidak perlu mengisi jumlah slot.
                     </span>
                   </div>
                   {inviteName && inviteUserId && opponentUserId === inviteUserId && (
                     <p className="text-[11px] text-emerald-700">
-                      {inviteName} sudah dipilih sebagai lawan dari halaman profil.
+                      {inviteName} sudah dipilih sebagai sparring dari halaman profil.
                     </p>
                   )}
                   <p className="text-[11px] text-amber-700">
-                    Tantangan menunggu diterima. Jika jadwal lewat tanpa jawaban, statusnya menjadi{" "}
+                    Ajakan sparring menunggu diterima. Jika jadwal lewat tanpa jawaban, statusnya menjadi{" "}
                     <strong>Kedaluwarsa</strong> dan tidak memengaruhi MPR.
                   </p>
                 </div>
@@ -1282,7 +1282,7 @@ export function MatchWizard({
                   <p className="text-[11px] leading-relaxed text-slate-500">
                     {hostRole === "host_only"
                       ? "Host tidak bermain, sehingga seluruh slot pemain terbuka."
-                      : `Host menempati satu slot, jadi ${minSlots} slot lawan/partner sudah memenuhi pertandingan ${MATCH_KIND_LABELS[matchKind]}.`}{" "}
+                      : `Host menempati satu slot, jadi ${minSlots} slot sparring/partner sudah memenuhi pertandingan ${MATCH_KIND_LABELS[matchKind]}.`}{" "}
                     Ketik jumlah slot yang ingin dibuka; tidak ada batas maksimum.
                   </p>
 
@@ -1326,7 +1326,7 @@ export function MatchWizard({
               </div>
               {(isChallengeMatch || isAdmin) && (
                 <p className="text-[11px] text-slate-500">
-                  Mode Tantang dan Admin otomatis bersifat privat untuk pemain yang ditentukan.
+                  Mode Ajak Sparring dan Admin otomatis bersifat privat untuk pemain yang ditentukan.
                 </p>
               )}
             </div>
@@ -1368,7 +1368,7 @@ export function MatchWizard({
               </div>
               <p className="text-[11px] leading-relaxed text-slate-500">
                 Pemain di luar rentang ini tidak dapat mengajukan diri. Rentang yang sama dipakai
-                opsi <strong>Carikan Lawan</strong> untuk mengundang pemain otomatis.
+                opsi <strong>Carikan Sparring</strong> untuk mengundang pemain otomatis.
               </p>
             </div>
           )}
@@ -1473,7 +1473,7 @@ export function MatchWizard({
             <div className="space-y-4">
               {(isChallengeMatch || isAdmin) && (
                 <p className="text-[11px] text-slate-500">
-                  Tantangan pribadi mengharuskan pembuat ikut bermain.
+                  Ajakan sparring pribadi mengharuskan pembuat ikut bermain.
                 </p>
               )}
 
@@ -1499,7 +1499,7 @@ export function MatchWizard({
                   <span>
                     <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
                       <Search className="h-3.5 w-3.5 text-matchpoin-navy" />
-                      Carikan Lawan
+                      Carikan Sparring
                     </span>
                     <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">
                       Sistem otomatis mengundang pemain yang MPR-nya di dalam rentang{" "}
@@ -1578,7 +1578,7 @@ export function MatchWizard({
             {MATCH_KIND_LABELS[matchKind]}
           </Badge>
           <Badge variant="outline">
-            {isAdmin ? "Admin" : createMode === "challenge" ? "Tantang" : "Open Match"}
+            {isAdmin ? "Admin" : createMode === "challenge" ? "Ajak Sparring" : "Open Match"}
           </Badge>
           <Badge variant="outline" className="gap-1">
             <CalendarDays className="h-3 w-3" />
@@ -1614,7 +1614,7 @@ export function MatchWizard({
               : `${daysOfWeek.map((day) => REPEAT_DAY_LABELS[day - 1]).join(", ") || "Hari belum dipilih"} × ${occurrences}`}
           </Badge>
           {matchFinder && !isChallengeMatch && !isAdmin && (
-            <Badge variant="tennis">Carikan Lawan aktif</Badge>
+            <Badge variant="tennis">Carikan Sparring aktif</Badge>
           )}
           <Badge variant="secondary">{summaryCategory.replace(/_/g, " ")}</Badge>
         </CardContent>
