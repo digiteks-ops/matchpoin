@@ -1,6 +1,49 @@
 # RUNBOOK — Pindah Google OAuth ke project milik sendiri
 
-Status: project lama `79069845555` **tidak bisa diakses** dari akun mana pun yang
+## STATUS: SELESAI (pertukaran client) — sisa: branding
+
+| Item | Nilai |
+|---|---|
+| Project Google Cloud baru | number **`202378552311`** (di bawah `matchpoin.id@gmail.com`) |
+| Client ID aktif | `202378552311-cu5mhct6ieftad3c99hes5iqkt1ma2dv.apps.googleusercontent.com` |
+| Client ID lama (arsip) | `79069845555-alnoj7bv9p2qljtrp1mebsfdsvarve78` — tidak dipakai lagi |
+| Supabase | sudah memakai client baru, terverifikasi via endpoint `authorize` |
+| Redirect URI | `https://flbiltsyobllkxydyufq.supabase.co/auth/v1/callback` — diterima Google |
+
+Verifikasi yang sudah dijalankan (semua lulus):
+
+```powershell
+node scripts/google-oauth-client.mjs preflight <client-baru>  # LULUS
+node scripts/google-oauth-client.mjs backup                   # arsip client lama
+node scripts/google-oauth-client.mjs set <id> <secret>        # ditukar
+node scripts/google-oauth-client.mjs check <client-baru>      # MATCH
+```
+
+Pemeriksaan endpoint `authorize` Supabase → Google:
+
+- `client_id` yang dipakai = client baru ✅
+- `redirect_uri` = callback Supabase ✅
+- tidak ada `redirect_uri_mismatch`, `invalid_client`, `deleted_client`, `Access blocked` ✅
+- berhasil mencapai halaman sign-in Google ✅
+
+**Langkah yang tersisa: branding di project `202378552311`.** Lihat
+`GOOGLE_OAUTH_BRANDING.md`. Selama brand belum terverifikasi, teks di layar login
+tetap menampilkan `flbiltsyobllkxydyufq.supabase.co` — itu normal.
+
+### Kalau perlu rollback
+
+```powershell
+node scripts/google-oauth-client.mjs restore
+```
+
+Client lama masih aktif di Google (project `79069845555`), jadi `restore` akan
+mengembalikan login persis seperti sebelum pertukaran.
+
+---
+
+## Latar belakang (arsip keputusan)
+
+Status awal: project lama `79069845555` **tidak bisa diakses** dari akun mana pun yang
 tersedia (dikonfirmasi: `resourcemanager.projects.get` Missing). Pemiliknya tidak
 diketahui. Jangan buang waktu mengejarnya.
 
@@ -27,7 +70,7 @@ Login `matchpoin.id@gmail.com` → <https://console.cloud.google.com> → **New 
 
 ## Langkah 2 — Konfigurasi Google Auth Platform
 
-<https://console.cloud.google.com/auth/overview> → **Get Started**
+<https://console.cloud.google.com/auth/overview?project=202378552311> → **Get Started**
 
 - App name: `MatchPoin`
 - User support email: `matchpoin.id@gmail.com`
@@ -48,6 +91,7 @@ Login `matchpoin.id@gmail.com` → <https://console.cloud.google.com> → **New 
   ```
 
   Wajib persis: tanpa garis miring di akhir, tanpa spasi.
+
 
 **Copy Client ID dan Client Secret sekarang.** Secret tidak ditampilkan lagi.
 
@@ -87,7 +131,7 @@ Meta tag sudah live di produksi:
 
 ## Langkah 6 — Branding + publish
 
-<https://console.cloud.google.com/auth/branding>
+<https://console.cloud.google.com/auth/branding?project=202378552311>
 
 | Field | Isi |
 |---|---|
@@ -118,7 +162,7 @@ Lalu berurutan:
 Lalu terima undangan lewat URL langsung (email undangan sering tidak sampai):
 
 ```
-https://console.cloud.google.com/invitation?project=<PROJECT_ID>&account=aabdiar@gmail.com&memberEmail=aabdiar@gmail.com
+https://console.cloud.google.com/invitation?project=202378552311&account=aabdiar@gmail.com&memberEmail=aabdiar@gmail.com
 ```
 
 ## Langkah 8 — Setelah semuanya stabil

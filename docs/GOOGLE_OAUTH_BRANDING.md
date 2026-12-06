@@ -8,33 +8,25 @@ menjadi
 
 > Lanjutkan ke **MatchPoin**
 
-## JALUR TERCEPAT — baca ini dulu
+## STATUS SEKARANG — branding di project `202378552311`
 
-Kalau akun `digitalteknosolution@gmail.com` **adalah owner project `79069845555`**,
-maka **jangan buat project Google Cloud baru**. Perbaiki branding di project lama.
-Alasannya:
+OAuth client sudah dipindah ke project milik sendiri (`matchpoin.id@gmail.com`).
+Tidak perlu memilih project lagi. Buka langsung:
 
-| | Project lama `79069845555` | Project baru |
-|---|---|---|
-| Client ID di Supabase | sudah terpasang & teruji | harus ditukar manual |
-| Risiko login mati | nol | ada (salah redirect URI) |
-| Yang perlu dikerjakan | isi branding + verify | buat project, client, tukar secret, verify |
-| Estimasi | ±15 menit klik | ±45 menit + risiko |
+<https://console.cloud.google.com/auth/branding?project=202378552311>
 
-Project baru hanya perlu bila `79069845555` **bukan** milik Anda.
+Yang harus dikerjakan, berurutan:
 
-Langkah tercepat (semua dari akun `digitalteknosolution@gmail.com`):
-
-1. **Search Console** → verifikasi `matchpoin.web.id` (meta tag sudah live, tinggal Verify)
+1. **Search Console** → verifikasi `matchpoin.web.id` pakai akun `matchpoin.id@gmail.com`
+   (meta tag sudah live, tinggal klik Verify)
 2. **Branding** → isi semua field → **Save**
 3. **Audience** → **Publish app** (bila masih Testing)
-4. **Branding** → **Verify Branding** → tunggu *Ready to publish*
+4. **Branding** → **Verify Branding** → tunggu status *Ready to publish*
 5. **Branding** → **Publish branding**
 
-> User support email boleh `digitalteknosolution@gmail.com` dulu. Dropdown itu hanya
-> berisi email member project, dan support email **tidak** memengaruhi teks yang
-> tampil. Ganti ke `matchpoin.id@gmail.com` belakangan setelah akun itu ditambahkan
-> sebagai member (lihat `GCP_ACCESS_AND_SUPPORT_EMAIL.md`).
+> Project lama `79069845555` sudah ditinggalkan: tidak bisa diakses akun mana pun
+> (`resourcemanager.projects.get` Missing). Riwayat lengkap ada di
+> `GCP_MIGRATION_RUNBOOK.md`.
 
 ## Kenapa muncul domain Supabase?
 
@@ -43,10 +35,13 @@ layar persetujuan Google diambil dari konfigurasi
 **Google Auth Platform (OAuth consent screen)** di Google Cloud project yang memiliki
 OAuth Client ID yang dipakai Supabase.
 
-- OAuth Client ID: `79069845555-alnoj7bv9p2qljtrp1mebsfdsvarve78.apps.googleusercontent.com`
-- Google Cloud project number: `79069845555`
+- OAuth Client ID aktif: `202378552311-cu5mhct6ieftad3c99hes5iqkt1ma2dv.apps.googleusercontent.com`
+- Google Cloud project number: `202378552311` (akun `matchpoin.id@gmail.com`)
 - Redirect URI yang wajib terdaftar:
   `https://flbiltsyobllkxydyufq.supabase.co/auth/v1/callback`
+
+> Client ID lama `79069845555-alnoj7…` sudah **tidak dipakai** (project-nya tidak
+> bisa diakses siapa pun). Lihat `GCP_MIGRATION_RUNBOOK.md`.
 
 Tidak ada kode aplikasi yang mengatur teks tersebut, jadi **project ref tidak perlu
 dan tidak bisa diganti**. Yang diperbaiki adalah branding OAuth-nya.
@@ -125,7 +120,7 @@ Resolve-DnsName -Name matchpoin.web.id -Type TXT
 
 ## Langkah 2 — Isi Branding di Google Cloud Console
 
-<https://console.cloud.google.com/auth/overview?project=79069845555>
+<https://console.cloud.google.com/auth/overview?project=202378552311>
 
 1. Menu **Google Auth Platform → Branding**
 2. Isi App name, support email, logo, home page, privacy, terms
@@ -179,7 +174,7 @@ nama project Google Cloud. Mengganti nama project di console tidak berpengaruh.
 
 ## Langkah 5 — Cek OAuth Client
 
-**Google Auth Platform → Clients** → buka client `79069845555-alnoj7bv9p2qljtrp1mebsfdsvarve78`.
+**Google Auth Platform → Clients** → buka client `202378552311-cu5mhct6ieftad3c99hes5iqkt1ma2dv`.
 
 **Authorized redirect URIs** wajib berisi tepat:
 
