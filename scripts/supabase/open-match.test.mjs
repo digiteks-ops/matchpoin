@@ -40,7 +40,7 @@ test("join_match is callable by authenticated users only", () => {
 
 test("create route allows open singles and only requires an opponent for private singles", () => {
   assert.match(createRoute, /matchType === 'private' && !payload\.opponentUserId/);
-  assert.match(createRoute, /Pertandingan tunggal terbuka tidak dapat menentukan lawan manual/);
+  assert.match(createRoute, /Pertandingan tunggal terbuka tidak dapat menentukan sparring manual/);
   assert.doesNotMatch(createRoute, /!isDoubles && matchType !== 'private'/);
 });
 

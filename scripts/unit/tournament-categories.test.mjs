@@ -192,8 +192,9 @@ test("leaderboard memakai 8 besar Beginner + 8 besar Intermediate per kategori",
   assert.match(leaderboard, /qualificationClassOfRating/);
   assert.match(leaderboard, /selectQualificationSlots/);
   assert.match(leaderboard, /QUALIFICATION_SLOTS/);
-  assert.match(leaderboard, /besar Beginner/);
-  assert.match(leaderboard, /besar Intermediate/);
+  assert.match(leaderboard, /rating tertinggi setiap kategori bisa daftar ke Main Event/);
+  assert.match(leaderboard, /pemain single atau/);
+  assert.match(leaderboard, /team doubles/);
   // Filter kategori tunggal/ganda dihapus; hanya kelas Beginner/Intermediate/Advanced.
   assert.doesNotMatch(leaderboard, /LEAGUE_CATEGORIES\.map\(\(entry\) => \(\s*<Button/);
   assert.match(leaderboard, /"advanced"/);

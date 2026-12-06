@@ -212,9 +212,9 @@ export default function LeaderboardClient() {
           cache: "no-store",
           signal: controller.signal,
         });
-        const result = (await response.json()) as LeaderboardResponse;
-        if (!response.ok || !result.success) {
-          throw new Error(result.message || "Respons leaderboard tidak valid.");
+        const result = (await response.json().catch(() => null)) as LeaderboardResponse | null;
+        if (!response.ok || !result || !result.success) {
+          throw new Error(result?.message || "Respons leaderboard tidak valid.");
         }
         if (!active) return;
 

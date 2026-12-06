@@ -1661,53 +1661,61 @@ export function MatchDetailClient({
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-2 p-3 rounded-lg border border-slate-200 bg-white">
-                        <p className="text-[10px] uppercase font-bold text-slate-500">Host</p>
-                        <p className="text-xs font-semibold text-slate-800">{team1Label}</p>
-                        {!isSinglesMatch && finalTeam1.length > 0 && (
-                          <ul className="text-[11px] text-slate-600 list-disc list-inside">
-                            {finalTeam1.map((m) => (
-                              <li key={m.userId}>
-                                <PlayerName name={m.fullName} rating={m.rating} totalExp={m.totalExp} ratingClassName="font-medium text-slate-500" />
-                                {m.userId === hostId || m.isOrganizer ? " (Host)" : ""}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        <Label htmlFor="team1Score">Skor Host</Label>
-                        <Input
-                          id="team1Score"
-                          type="number"
-                          min={0}
-                          value={team1Score}
-                          onChange={(e) => setTeam1Score(e.target.value)}
-                          required
-                          disabled={isBusy}
-                        />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
+                      <div className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+                        <div className="space-y-1.5">
+                          <p className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Host</p>
+                          <p className="text-xs font-semibold text-slate-800 break-words">{team1Label}</p>
+                          {!isSinglesMatch && finalTeam1.length > 0 && (
+                            <ul className="text-[11px] text-slate-600 list-disc list-inside space-y-0.5">
+                              {finalTeam1.map((m) => (
+                                <li key={m.userId}>
+                                  <PlayerName name={m.fullName} rating={m.rating} totalExp={m.totalExp} ratingClassName="font-medium text-slate-500" />
+                                  {m.userId === hostId || m.isOrganizer ? " (Host)" : ""}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="team1Score">Skor Host</Label>
+                          <Input
+                            id="team1Score"
+                            type="number"
+                            min={0}
+                            value={team1Score}
+                            onChange={(e) => setTeam1Score(e.target.value)}
+                            required
+                            disabled={isBusy}
+                          />
+                        </div>
                       </div>
-                      <div className="space-y-2 p-3 rounded-lg border border-slate-200 bg-white">
-                        <p className="text-[10px] uppercase font-bold text-slate-500">Lawan</p>
-                        <p className="text-xs font-semibold text-slate-800">{team2Label}</p>
-                        {!isSinglesMatch && finalTeam2.length > 0 && (
-                          <ul className="text-[11px] text-slate-600 list-disc list-inside">
-                            {finalTeam2.map((m) => (
-                              <li key={m.userId}>
-                                <PlayerName name={m.fullName} rating={m.rating} totalExp={m.totalExp} ratingClassName="font-medium text-slate-500" />
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        <Label htmlFor="team2Score">Skor Lawan</Label>
-                        <Input
-                          id="team2Score"
-                          type="number"
-                          min={0}
-                          value={team2Score}
-                          onChange={(e) => setTeam2Score(e.target.value)}
-                          required
-                          disabled={isBusy}
-                        />
+                      <div className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+                        <div className="space-y-1.5">
+                          <p className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Lawan</p>
+                          <p className="text-xs font-semibold text-slate-800 break-words">{team2Label}</p>
+                          {!isSinglesMatch && finalTeam2.length > 0 && (
+                            <ul className="text-[11px] text-slate-600 list-disc list-inside space-y-0.5">
+                              {finalTeam2.map((m) => (
+                                <li key={m.userId}>
+                                  <PlayerName name={m.fullName} rating={m.rating} totalExp={m.totalExp} ratingClassName="font-medium text-slate-500" />
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="team2Score">Skor Lawan</Label>
+                          <Input
+                            id="team2Score"
+                            type="number"
+                            min={0}
+                            value={team2Score}
+                            onChange={(e) => setTeam2Score(e.target.value)}
+                            required
+                            disabled={isBusy}
+                          />
+                        </div>
                       </div>
                     </div>
 

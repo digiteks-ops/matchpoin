@@ -15,8 +15,9 @@ test("main event takes the top 8 beginner and top 8 intermediate of every catego
   assert.equal(LEAGUE_MAIN_EVENT_SLOTS, 8);
   assert.match(leaderboard, /QUALIFICATION_SLOTS/);
   assert.match(leaderboard, /selectQualificationSlots/);
-  assert.match(leaderboard, /besar Beginner/);
-  assert.match(leaderboard, /besar Intermediate/);
+  assert.match(leaderboard, /rating tertinggi setiap kategori bisa daftar ke Main Event/);
+  assert.match(leaderboard, /pemain single atau/);
+  assert.match(leaderboard, /team doubles/);
   // Tidak ada lagi syarat minimal 17 pertandingan.
   assert.doesNotMatch(leaderboard, /matchesPlayed >=/);
   // Filter kategori tunggal/ganda sudah diganti filter kelas.

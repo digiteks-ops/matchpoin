@@ -40,10 +40,12 @@ const CLASS_OPTIONS = [
 type ClassFilter = (typeof CLASS_OPTIONS)[number]["value"];
 
 const CLASS_NOTE: Record<ClassFilter, string> = {
-  beginner: `8 besar Beginner setiap kategori lolos ke Main Event.`,
-  intermediate: `8 besar Intermediate setiap kategori lolos ke Main Event.`,
+  beginner:
+    "Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event. Slot setiap kategori adalah 8 pemain single atau 8 team doubles.",
+  intermediate:
+    "Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event. Slot setiap kategori adalah 8 pemain single atau 8 team doubles.",
   advanced:
-    "Kelas Advanced ditampilkan sebagai informasi. Slot Main Event hanya untuk 8 besar Beginner dan 8 besar Intermediate setiap kategori.",
+    "Kelas Advanced ditampilkan sebagai informasi. Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event (slot setiap kategori adalah 8 pemain single atau 8 team doubles).",
 };
 
 /**
@@ -67,12 +69,17 @@ export function LeagueQualificationLeaderboard() {
           const response = await fetch(`/api/leagues/${encodeURIComponent(category.id)}`, {
             cache: "no-store",
           });
-          const payload = (await response.json()) as {
-            standings?: Standing[];
-            message?: string;
-          };
-          if (!response.ok) {
-            throw new Error(payload.message || "Gagal memuat leaderboard kualifikasi.");
+          const raw = await response.text();
+          let payload: { standings?: Standing[]; message?: string } | null = null;
+          try {
+            payload = raw
+              ? (JSON.parse(raw) as { standings?: Standing[]; message?: string })
+              : null;
+          } catch {
+            payload = null;
+          }
+          if (!response.ok || !payload) {
+            throw new Error(payload?.message || "Gagal memuat leaderboard kualifikasi.");
           }
           const standings = Array.isArray(payload.standings) ? payload.standings : [];
           return standings.map((row) => ({
@@ -84,9 +91,11 @@ export function LeagueQualificationLeaderboard() {
       );
       setRows(categories.flat());
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Gagal memuat leaderboard kualifikasi."
-      );
+      const msg =
+        err instanceof Error && !/unexpected token|json|doctype/i.test(err.message)
+          ? err.message
+          : "Gagal memuat leaderboard kualifikasi.";
+      setError(msg);
       setRows([]);
     } finally {
       setIsLoading(false);
@@ -128,8 +137,9 @@ export function LeagueQualificationLeaderboard() {
             </CardTitle>
             <CardDescription className="mt-1 text-xs">
               Klasemen dari pertandingan komunitas yang dicatat Host Komunitas dan hasilnya
-              sudah dikonfirmasi. Main event adalah {QUALIFICATION_SLOTS} besar Beginner &{" "}
-              {QUALIFICATION_SLOTS} besar Intermediate setiap kategori.
+              sudah dikonfirmasi. Pemain dengan rating tertinggi setiap kategori bisa daftar ke
+              Main Event. Slot setiap kategori adalah {QUALIFICATION_SLOTS} pemain single atau{" "}
+              {QUALIFICATION_SLOTS} team doubles.
             </CardDescription>
           </div>
         </div>
