@@ -45,8 +45,8 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
       <div>
         {/* Top Header with Avatar & Rating */}
         <CardHeader className="p-4 pb-3 flex flex-row items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="relative">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="relative shrink-0">
               {player.avatarUrl ? (
                 <Image
                   src={player.avatarUrl}
@@ -62,7 +62,7 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
               )}
             </div>
 
-            <div className="space-y-0.5">
+            <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-1.5">
                 <Link
                   href={`/players/${player.userId}`}
@@ -89,7 +89,7 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
             </div>
           </div>
 
-          <div className="flex flex-col items-end">
+          <div className="flex shrink-0 flex-col items-end">
             <div
               className={`px-2.5 py-1 rounded-lg border text-xs font-black font-heading tracking-tight ${getRatingBadgeColor(
                 player.currentRating
@@ -155,7 +155,7 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
           onClick={() => onChallenge?.(player)}
           disabled={isChallenging}
         >
-          {isChallenging ? <Loader2 className="w-4 h-4 animate-spin" /> : "Tantang"}
+          {isChallenging ? <Loader2 className="w-4 h-4 animate-spin" /> : "Ajak Sparring"}
         </Button>
       </div>
     </Card>
