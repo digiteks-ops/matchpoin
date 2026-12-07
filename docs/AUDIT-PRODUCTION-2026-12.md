@@ -689,7 +689,12 @@ Fix those five (Phases B, C, D) and this becomes a **GO**.
 > formatting `3.500` across all surfaces, `/tournaments/daftar` redirect, CSP header, GOWA webhook
 > `timingSafeEqual`, and the C-7 UPDATE-policy scoping via trigger 00078 (self-confirm, re-entry,
 > and `is_organizer` self-escalation all blocked; legitimate invite-response / re-request / cancel
-> transitions preserved). Remaining deferred work (S-2, T3/T4, P3-1) is post-launch. See §12.
+> transitions preserved).
+>
+> **Addendum (2026-12-08, phase G) — S-2 closed:** all five rating RPCs revoked from
+> `anon`/`authenticated` (00079); every rating write in `rating-service.ts` now goes through the
+> service-role client. Verified: authenticated calls → `permission denied`; service path intact.
+> Remaining deferred work (T3/T4, P3-1) is post-launch. See §12.
 
 **Do not launch before:** a verified backup exists, 00069 is applied and re-verified, the rating RPC
 grants are revoked, `match_participants` RLS is scoped, and the cleanup tier is explicitly approved
@@ -763,11 +768,20 @@ out in Phase E/F or before launch — see §3.3.
 | P0-2 / C-7 — scope UPDATE peserta | `00078_guard_participant_self_update.sql` (applied, 836ms): trigger `BEFORE UPDATE` menutup tiga exploit C-7 — self-confirm (`pending→confirmed`), re-entry setelah dihapus (`cancelled/rejected→confirmed`), dan self-escalate `is_organizer`. Transisi sah dipertahankan: `invited→confirmed/declined/expired` (tanggapan undangan), `pending→cancelled` (batalkan permohonan), non-aktif→`pending` (ajukan ulang via `join_match`), tanpa perubahan status. service_role (auth.uid() NULL) dan jalur organizer tidak terpengaruh; `leave_match` memakai DELETE. Uji rollback 7 skenario: semua lolos. |
 | Gates | typecheck 0 · unit tests **576/576** · `audit:rls` 0 FAIL/0 WARN (82 migrations) · production build exit 0 · CSP diverifikasi terhadap server lokal (beranda, /matches, /leaderboard bebas error CSP; format rating `4.750`/`1.343` terkonfirmasi hidup). |
 
+### Fase G — S-2: RPC rating ditutup dari klien pengguna (2026-12-08)
+
+| Item | Detail |
+|---|---|
+| S-2 — RPC rating tanpa cek auth | Verifikasi produksi: kelima RPC rating (`mpr_set_player_rating`, `apply_match_rating_change`, `apply_match_rating_changes`, `award_match_exp`, `mpr_recalculate_player_history`) ber-`SECURITY DEFINER`, **tanpa** pemeriksaan `auth.uid()` internal, dan EXECUTE terbuka untuk `authenticated`. Klien pengguna mana pun bisa memanggilnya langsung dan menulis ulang MPR/EXP pemain lain (rls tidak melindungi karena fungsi berjalan sebagai definer). Catatan koreksi: `player_ratings` **tidak pernah** punya policy UPDATE — kebocorannya murni lewat grant RPC. |
+| Perbaikan kode — `rating-service.ts` | Semua **tulis** rating kini lewat `writer = createAdminClient() ?? supabase`: `apply_match_rating_changes` (batch), fallback insert `rating_history` + update `player_ratings`, `mpr_recalculate_player_history`, dan fallback `mpr_set_player_rating`. Klien pengguna tetap dipakai untuk baca (konteks match, riwayat) — tidak ada perubahan perilaku baca. Jalur yang sudah memakai admin client (submit asAdmin, bulk confirm, admin resolve) tidak berubah. |
+| Perbaikan DB — `00079_revoke_rating_rpc_executes.sql` | (applied, 775ms) `REVOKE EXECUTE ... FROM PUBLIC, anon, authenticated` + `GRANT ... TO service_role` untuk kelima RPC. Komentar migrasi mewajibkan RPC rating masa depan mencabut grant default-privileges secara eksplisit atau memuat cek `auth.uid()` internal. |
+| Verifikasi | Grants pasca-migrasi: `anon=0/5`, `authenticated=0/5`, `service_role=5/5`. Uji exploit `SET ROLE authenticated` + JWT claims: kelima RPC → `permission denied` (DITOLAK-OK). Jalur server (tanpa SET ROLE) tetap `LOLOS`. |
+| Gates | typecheck 0 · unit tests **576/576** · `audit:rls` 0 FAIL/0 WARN (83 migrations) · production build exit 0. |
+
 ### Deferred (with rationale)
 
 | Item | Why deferred |
 |---|---|
-| S-2 logged-in user can rewrite others' ratings via RLS UPDATE on `player_ratings` | Needs an internal guard or `createAdminClient()` refactor in `rating-service.ts` — code change, not DDL. |
 | T3/T4 hard deletes of test data | Awaiting explicit owner sign-off after T1/T2 review. |
 
 ---
