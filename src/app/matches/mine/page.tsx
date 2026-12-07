@@ -169,7 +169,11 @@ export default async function MyMatchesPage() {
         )}
 
         {sections.map((section) => (
-          <details key={section.key} open className="group space-y-3">
+          <details
+            key={section.key}
+            open={section.key !== "awaiting_result" && section.key !== "completed"}
+            className="group space-y-3"
+          >
             <summary className="flex cursor-pointer list-none items-start justify-between gap-3 marker:hidden [&::-webkit-details-marker]:hidden">
               <div className="min-w-0">
                 <h2 className="flex items-center gap-2 font-heading text-lg font-extrabold text-slate-900">

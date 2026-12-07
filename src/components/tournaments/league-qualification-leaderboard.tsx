@@ -9,7 +9,6 @@ import { PlayerName } from "@/components/players/player-name";
 import { AlertCircle, Crown, Loader2, Medal, Trophy } from "lucide-react";
 import { LEAGUE_CATEGORIES } from "@/lib/tournaments/league";
 import {
-  QUALIFICATION_SLOTS,
   qualificationClassOfRating,
   selectQualificationSlots,
 } from "@/lib/tournaments/qualification-core.mjs";
@@ -41,11 +40,11 @@ type ClassFilter = (typeof CLASS_OPTIONS)[number]["value"];
 
 const CLASS_NOTE: Record<ClassFilter, string> = {
   beginner:
-    "Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event. Slot setiap kategori adalah 8 pemain atau 8 tim.",
+    "Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event.",
   intermediate:
-    "Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event. Slot setiap kategori adalah 8 pemain atau 8 tim.",
+    "Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event.",
   advanced:
-    "Kelas Advanced ditampilkan sebagai informasi. Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event (slot setiap kategori adalah 8 pemain atau 8 tim).",
+    "Kelas Advanced ditampilkan sebagai informasi. Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event.",
 };
 
 /**
@@ -133,13 +132,12 @@ export function LeagueQualificationLeaderboard() {
           <div>
             <CardTitle className="flex items-center gap-2 text-lg">
               <Trophy className="h-5 w-5 text-matchpoin-navy" />
-              Leaderboard Kualifikasi Turnamen
+              Kualifikasi Turnamen
             </CardTitle>
             <CardDescription className="mt-1 text-xs">
               Klasemen dari pertandingan komunitas yang dicatat Host Komunitas dan hasilnya
               sudah dikonfirmasi. Pemain dengan rating tertinggi setiap kategori bisa daftar ke
-              Main Event. Slot setiap kategori adalah {QUALIFICATION_SLOTS} pemain atau{" "}
-              {QUALIFICATION_SLOTS} tim.
+              Main Event.
             </CardDescription>
           </div>
         </div>

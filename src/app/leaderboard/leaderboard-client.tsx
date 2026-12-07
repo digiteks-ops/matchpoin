@@ -536,11 +536,11 @@ export default function LeaderboardClient() {
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
               <table className="w-full table-fixed text-sm">
                   <colgroup>
-                    <col className="w-[52%] sm:w-[34%]" />
+                    <col className="w-[54%] sm:w-[34%]" />
                     <col className="hidden w-[18%] sm:table-column" />
                     <col className="hidden w-[18%] sm:table-column" />
-                    <col className="w-[26%] sm:w-[16%]" />
-                    <col className="w-[22%] sm:w-[14%]" />
+                    <col className="w-[20%] sm:w-[16%]" />
+                    <col className="w-[26%] sm:w-[14%]" />
                   </colgroup>
                   <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
                     <tr>
@@ -582,15 +582,15 @@ export default function LeaderboardClient() {
                         <td className="hidden px-3 py-2 align-middle sm:table-cell sm:px-5 text-xs text-slate-600 sm:table-cell">
                           <span className="block truncate">{p.cityName || "-"}</span>
                         </td>
-                        <td className="px-3 py-2 align-middle sm:px-5">
-                          <Badge variant="outline" className="px-1.5 text-[9px] font-semibold leading-tight text-slate-600 sm:px-2.5 sm:text-[10px]">
+                        <td className="px-1.5 py-2 align-middle sm:px-5">
+                          <Badge variant="outline" className="px-1 text-[8px] font-semibold leading-tight text-slate-600 sm:px-2.5 sm:text-[10px]">
                             {p.level}
                           </Badge>
                         </td>
-                        <td className="px-3 py-2 align-middle sm:px-5">
+                        <td className="px-1.5 py-2 align-middle sm:px-5">
                           <Link
                             href={`/matches/new?invite=${p.userId}`}
-                            className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-matchpoin-navy/20 bg-matchpoin-navy/[0.06] px-1.5 py-1 text-[10px] font-bold text-matchpoin-navy hover:bg-matchpoin-navy/[0.12] sm:px-2.5 sm:text-[11px]"
+                            className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-lg border border-matchpoin-navy/20 bg-matchpoin-navy/[0.06] px-1 py-1.5 text-[9px] font-bold text-matchpoin-navy hover:bg-matchpoin-navy/[0.12] sm:px-2.5 sm:text-[11px]"
                           >
                             Ajak Sparring
                           </Link>
@@ -617,28 +617,28 @@ export default function LeaderboardClient() {
                 Semua Komunitas
               </Link>
             </div>
-            <table className="w-full table-fixed text-sm sm:min-w-[640px]">
+            <table className="w-full table-fixed text-sm">
               <colgroup>
-                <col className="w-[12%] sm:w-[10%]" />
-                <col className="w-[46%] sm:w-[44%]" />
+                <col className="w-[10%] sm:w-[10%]" />
+                <col className="w-[42%] sm:w-[44%]" />
                 <col className="hidden w-[16%] sm:table-column" />
-                <col className="w-[12%] sm:w-[15%]" />
-                <col className="w-[12%] sm:w-[15%]" />
+                <col className="w-[15%] sm:w-[15%]" />
+                <col className="w-[15%] sm:w-[15%]" />
               </colgroup>
-              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
+              <thead className="bg-slate-50 text-[8px] font-bold uppercase tracking-tight text-slate-400 border-b border-slate-200 sm:text-[10px] sm:tracking-wider">
                 <tr>
-                  <th scope="col" className="px-2 py-3 text-left sm:px-5">#</th>
-                  <th scope="col" className="px-2 py-3 text-center sm:px-5">Komunitas</th>
+                  <th scope="col" className="px-1 py-3 text-left sm:px-5">#</th>
+                  <th scope="col" className="px-1 py-3 text-center sm:px-5">Komunitas</th>
                   <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota</th>
-                  <th scope="col" className="px-2 py-3 text-center sm:px-5">Anggota</th>
-                  <th scope="col" className="px-2 py-3 text-center sm:px-5">Match</th>
+                  <th scope="col" className="whitespace-nowrap px-1 py-3 text-center sm:px-5">Anggota</th>
+                  <th scope="col" className="whitespace-nowrap px-1 py-3 text-center sm:px-5">Match</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {communityRankings.map((c, index) => (
                     <tr key={c.id} className="h-14">
-                      <td className="px-3 py-2 align-middle sm:px-5 text-xs font-bold text-slate-500">{index + 1}</td>
-                      <td className="px-3 py-2 align-middle sm:px-5">
+                      <td className="px-1.5 py-2 align-middle sm:px-5 text-xs font-bold text-slate-500">{index + 1}</td>
+                      <td className="px-1.5 py-2 align-middle sm:px-5">
                         <div className="flex items-center gap-2">
                           <CommunityLogo src={c.logoUrl} name={c.name} size="xs" />
                           <Link href={`/communities/${c.id}`} className="block truncate font-semibold text-slate-900 hover:text-matchpoin-navy">
@@ -649,8 +649,8 @@ export default function LeaderboardClient() {
                       <td className="hidden px-3 py-2 align-middle sm:table-cell sm:px-5 text-xs text-slate-600 sm:table-cell">
                         <span className="block truncate">{c.city || "-"}</span>
                       </td>
-                      <td className="px-3 py-2 align-middle sm:px-5 text-xs text-slate-600">{c.memberCount}</td>
-                      <td className="px-3 py-2 align-middle sm:px-5 text-xs font-semibold text-slate-700">{c.totalValidMatches}</td>
+                      <td className="px-1.5 py-2 align-middle sm:px-5 text-center text-xs text-slate-600">{c.memberCount}</td>
+                      <td className="px-1.5 py-2 align-middle sm:px-5 text-center text-xs font-semibold text-slate-700">{c.totalValidMatches}</td>
                     </tr>
                   ))}
                 </tbody>
