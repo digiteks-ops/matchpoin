@@ -18,6 +18,7 @@ import {
   XCircle,
   Clock,
   Search,
+  ShieldAlert,
 } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import type { AdminActivityItem } from "@/lib/supabase/admin-service";
@@ -301,7 +302,7 @@ export default function AdminDashboardClient({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <Link href="/admin/settings?tab=users" className="p-4 rounded-xl border border-slate-200 hover:border-matchpoin-tense hover:shadow-sm transition-all text-center">
                 <Users className="w-8 h-8 text-blue-600 mx-auto mb-2" />
                 <p className="font-semibold text-slate-900">Manajemen Pengguna &amp; Pemain</p>
@@ -311,6 +312,11 @@ export default function AdminDashboardClient({
                 <Calendar className="w-8 h-8 text-amber-600 mx-auto mb-2" />
                 <p className="font-semibold text-slate-900">Manajemen Pertandingan</p>
                 <p className="text-xs text-slate-500 mt-1">Lihat status & sengketa</p>
+              </Link>
+              <Link href="/admin/sengketa" className="p-4 rounded-xl border border-slate-200 hover:border-matchpoin-tense hover:shadow-sm transition-all text-center">
+                <ShieldAlert className="w-8 h-8 text-red-600 mx-auto mb-2" />
+                <p className="font-semibold text-slate-900">Tinjauan Sengketa</p>
+                <p className="text-xs text-slate-500 mt-1">Tinjau sanggahan & putuskan hasil pertandingan</p>
               </Link>
               <Link href="/admin/simulasi" className="p-4 rounded-xl border border-slate-200 hover:border-matchpoin-tense hover:shadow-sm transition-all text-center">
                 <FlaskConical className="w-8 h-8 text-rose-600 mx-auto mb-2" />
