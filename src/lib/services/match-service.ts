@@ -88,8 +88,12 @@ const VALID_STATUSES: MatchStatus[] = [
  * Batas aman jumlah pemain Open Match setelah dibuat. Slot awal di wizard
  * tidak dibatasi angka ini; batas ini hanya mencegah nilai kapasitas tak wajar
  * saat host mengubahnya dari halaman pertandingan.
+ *
+ * Disamakan dengan constraint DB `matches_max_players_check` (max_players 2–16)
+ * supaya penolakan terjadi di aplikasi dengan pesan yang ramah, bukan error
+ * constraint violation dari database (audit 2026-12, C-6).
  */
-const MAX_OPEN_MATCH_CAPACITY = 200;
+const MAX_OPEN_MATCH_CAPACITY = 16;
 
 /** Batas pasangan tetap (Fix Partner) yang boleh dikunci host, sama seperti wizard. */
 const MAX_FIXED_PAIRS = 8;

@@ -575,11 +575,11 @@ real-device touch-target sizing, and production INP/TTFB.
 | ID | Item | Effort | Status |
 |---|---|---|---|
 | P1-1 | Guard `player_profiles.is_verified_player` against self-grant (C-8) | S | ✅ Done (00074, prod) |
-| P1-2 | `join_match`: downgrade out-of-range players to a *request* instead of rejecting (C-4) | M | ⬜ Open |
-| P1-3 | Lock `acceptParticipantRequest` — `SELECT … FOR UPDATE` on the match row (C-5) | S | ⬜ Open |
-| P1-4 | Reconcile `MAX_OPEN_MATCH_CAPACITY` (200) with `matches_max_players_check` (16) (C-6) | S | ⬜ Open |
+| P1-2 | `join_match`: downgrade out-of-range players to a *request* instead of rejecting (C-4) | M | ✅ Done (00076, prod) |
+| P1-3 | Lock `acceptParticipantRequest` — `SELECT … FOR UPDATE` on the match row (C-5) | S | ✅ Done (00077 trigger, prod) |
+| P1-4 | Reconcile `MAX_OPEN_MATCH_CAPACITY` (200) with `matches_max_players_check` (16) (C-6) | S | ✅ Done (code, Phase E) |
 | P1-5 | Fix `getPlayerStats` to show non-confirmed history | S | ⬜ Open |
-| P1-6 | Fix `updateMatchCapacity` floor (exclude `left_at IS NOT NULL`) | XS | ⬜ Open |
+| P1-6 | Fix `updateMatchCapacity` floor (exclude `left_at IS NOT NULL`) | XS | ✅ Done (verified already fixed in code) |
 | P1-7 | Restore `/host/matches` (currently 404) | S | ⬜ Open |
 | P1-8 | Format ratings as `3.500` in all ~13 places | M | ⬜ Open |
 | P1-9 | Fix the 6 stale unit tests (§3.1) | S | ✅ Done |
@@ -637,7 +637,7 @@ Small, controlled phases. Each phase is independently shippable and reversible.
 9. Get explicit owner sign-off on the cleanup tier.
 10. Run T1 → T2. Verify public pages. Stop and review before any T3/T4.
 
-**Phase E — Match lifecycle hardening (code only)**
+**Phase E — Match lifecycle hardening (code only)** ✅ complete (P1-1…P1-4, P1-6) — see §12
 11. P1-1 through P1-6.
 
 **Phase F — Presentation (code only)**
@@ -733,6 +733,16 @@ out in Phase E/F or before launch — see §3.3.
 | T1 — hide from public surfaces | Service-layer filter `is_dummy=false` in `applyPublicPlayerFilters` (covers `/players` directory, `/leaderboard`, chat search — COUNT and page reads stay consistent) + `/players/[id]` detail lookup. Internal lookups (match-card names, result snapshots) deliberately **not** filtered so history stays readable. Verified live via anon PostgREST: `public_players?is_dummy=eq.false` → 17 public real players. |
 | T2 — suppress test matches | No DB change needed: seed matches are already marked `metadata.seed='dummy'` (00039). Of the 168 test-derived matches only **1** was still upcoming+open (organizer `dummy-andi.pratama`); the rest are past → history only. Code: `isSeedMatch`/`filterSeedMatches` in `listing-core.mjs`; applied in `getOpenMatches` (before hydration) and `selectScheduleCards` (home beranda). Host management / history / player activity untouched. |
 | Gates | typecheck 0 · unit tests **575/575** · `audit:rls` 0 FAIL/0 WARN · production build exit 0. |
+
+### Phase E — Match lifecycle hardening (production DDL + code) — ✅ complete (P1-5 open)
+
+| Step | Result |
+|---|---|
+| P1-2 / C-4 — MPR range is a recommendation | `00076_fix_join_match_rating_range.sql` (applied, 1006ms): `join_match` no longer rejects out-of-range players with `reason='rating_range'`; they submit a pending request like anyone else. Success response carries an informative `out_of_rating_range` flag (client ignores it for now). Fallback `max_rating` synced 9999 → 4999 (official 0–4.999 scale). `FOR UPDATE` match-row lock and all capacity checks retained. Verified: gate gone, flag present, grants `anon=false`/`authenticated=true`. |
+| P1-3 / C-5 — capacity race | `00077_guard_participant_capacity.sql` (applied, 936ms): new `BEFORE INSERT OR UPDATE` trigger on `match_participants` takes `FOR UPDATE` on the match row, counts confirmed active players with the exact same logic as the AFTER `update_match_player_count` trigger, and rejects over-capacity confirms with `'Slot pertandingan sudah penuh.'` (ERRCODE 23514). Skips organizer rows, non-confirmed transitions, inactive rows, and already-confirmed rows — it can only fire when a legitimate path would have been rejected anyway. Lock order (match → participants) matches `join_match`, so no deadlock. Rolled-back scenario test: first confirm passes, second rejected with the friendly message, pending insert and pending→rejected transition unaffected; no residue. |
+| P1-4 / C-6 — capacity constant | `MAX_OPEN_MATCH_CAPACITY` 200 → 16, aligned with DB `matches_max_players_check` (2–16); over-capacity edits now fail in the app with a friendly message instead of a raw constraint violation. |
+| P1-6 — `updateMatchCapacity` floor | Verified already fixed in current code (roster filter excludes `left_at !== null`, ~line 1988). No change needed. |
+| Gates | typecheck 0 · unit tests **575/575** · `audit:rls` 0 FAIL/0 WARN (81 migrations) · production build exit 0. |
 
 ### Deferred (with rationale)
 
