@@ -15,6 +15,7 @@ import { PlayerName } from "@/components/players/player-name";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Activity, Calendar, MapPin, Plus, Trophy, Users, AlertCircle, List, Filter, ChevronDown } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
+import { MatchDateAwareWrapper } from "@/components/matches/match-date-wrapper";
 import { ERROR_LOAD, logError } from "@/lib/errors";
 import { ratingRangeLabel } from "@/lib/matches/challenge-core.mjs";
 
@@ -239,6 +240,10 @@ export default async function MatchesPage({
             }
           />
         ) : (
+          <MatchDateAwareWrapper
+            matchDates={matches.map((m) => m.matchDate)}
+            hasDateFilter={Boolean(filterDate)}
+          >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {matches.map((match) => {
               const isFull = match.currentPlayers >= match.maxPlayers;
@@ -246,6 +251,7 @@ export default async function MatchesPage({
                 <Link
                   key={match.id}
                   href={`/matches/${match.id}`}
+                  data-match-date={match.matchDate}
                   className="group flex h-full min-w-0 flex-col rounded-xl border border-line bg-paper p-5 transition-colors hover:border-ink/30"
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -318,19 +324,15 @@ export default async function MatchesPage({
               );
             })}
           </div>
+          </MatchDateAwareWrapper>
         )}
 
-        <section className="space-y-4">
-          <div className="flex flex-col gap-1">
-            <h2 className="flex items-center gap-2 font-heading text-xl font-extrabold tracking-tight text-slate-900">
-              <Activity className="h-5 w-5 text-matchpoin-tennis" />
-              Aktivitas Pertandingan Terbaru
-            </h2>
-            <p className="max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm">
-              Pertandingan yang sudah selesai, pemain yang bertanding, dan hasilnya. Terbuka untuk
-              dilihat semua pemain.
-            </p>
-          </div>
+        <details className="group space-y-4">
+          <summary className="flex cursor-pointer list-none items-center gap-2 font-heading text-xl font-extrabold tracking-tight text-slate-900 [&::-webkit-details-marker]:hidden">
+            <Activity className="h-5 w-5 text-matchpoin-tennis" />
+            <span>Aktivitas Pertandingan Terbaru</span>
+            <ChevronDown className="ml-auto h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
+          </summary>
 
           {activityError && (
             <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
@@ -410,7 +412,7 @@ export default async function MatchesPage({
               ))}
             </div>
           )}
-        </section>
+        </details>
       </div>
     </div>
   );
