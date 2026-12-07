@@ -90,6 +90,9 @@ const VALID_STATUSES: MatchStatus[] = [
  */
 const MAX_OPEN_MATCH_CAPACITY = 200;
 
+/** Batas pasangan tetap (Fix Partner) yang boleh dikunci host, sama seperti wizard. */
+const MAX_FIXED_PAIRS = 8;
+
 /**
  * Jeda minimum antar sapuan ajakan sparring kedaluwarsa dari jalur baca.
  * Cron tetap menyapu sesuai jadwal lewat `syncExpiredChallenges(limit, { force: true })`.
@@ -2004,6 +2007,103 @@ export async function updateMatchCapacity(
   if (updateError) throw updateError;
 
   return { maxPlayers: capacity, openSlots: Math.max(1, capacity - hostRows) };
+}
+
+/**
+ * Mengubah pasangan tetap (Fix Partner) Open Match ganda setelah pertandingan
+ * dibuat.
+ *
+ * Hanya penyelenggara, hanya selama pendaftaran masih dibuka, dan hanya untuk
+ * ganda di luar turnamen/ajakan sparring — aturan yang sama dengan saat
+ * pembuatan. Fitur ini berguna ketika pemain baru dari luar komunitas mendaftar:
+ * host menerima permohonannya dulu, lalu menguncinya berpasangan. Kedua pemain
+ * harus peserta terkonfirmasi di pertandingan ini dan satu pemain hanya boleh
+ * berada dalam satu pasangan. Daftar yang tersimpan dipakai generator rotasi
+ * Mexicano lewat `fixedPartnerLocks` di halaman pertandingan.
+ */
+export async function updateFixedPartnerPairs(
+  matchId: string,
+  organizerUserId: string,
+  requestedPairs: unknown
+): Promise<{ pairs: string[][] }> {
+  const supabase = await assertOrganizer(matchId, organizerUserId);
+
+  const { data: match } = await supabase
+    .from("matches")
+    .select("id, organizer_id, status, metadata, match_kind, is_challenge, tournament_id")
+    .eq("id", matchId)
+    .maybeSingle();
+  if (!match) throw new Error("Pertandingan tidak ditemukan.");
+  if (match.status !== "open" && match.status !== "full") {
+    throw new Error("Pasangan tetap hanya dapat diubah selama pendaftaran masih dibuka.");
+  }
+  if (match.is_challenge || match.tournament_id) {
+    throw new Error("Pasangan tetap hanya dapat diatur pada Open Match di luar turnamen.");
+  }
+
+  const meta = asMetadata(match.metadata);
+  const category = normalizeCategory(meta.category ?? "mens_singles");
+  if (!category.includes("doubles") && match.match_kind !== "double") {
+    throw new Error("Pasangan tetap hanya dapat diatur pada pertandingan ganda.");
+  }
+
+  const pairs = normalizeFixedPartnerPairs(requestedPairs);
+  if (pairs.length > MAX_FIXED_PAIRS) {
+    throw new Error(`Pasangan tetap maksimal ${MAX_FIXED_PAIRS} pasangan.`);
+  }
+
+  const { data: roster, error } = await supabase
+    .from("match_participants")
+    .select("user_id, is_organizer, metadata, left_at")
+    .eq("match_id", matchId);
+  if (error) throw error;
+
+  const confirmed = new Set(
+    ((roster ?? []) as Array<{
+      user_id: string;
+      is_organizer: boolean | null;
+      metadata: unknown;
+      left_at: string | null;
+    }>)
+      .filter((row) => row.left_at === null)
+      .filter(
+        (row) => row.is_organizer || asParticipantMetadata(row.metadata).status === "confirmed"
+      )
+      .map((row) => row.user_id)
+  );
+
+  const seen = new Set<string>();
+  for (const [a, b] of pairs) {
+    if (!confirmed.has(a) || !confirmed.has(b)) {
+      throw new Error("Pasangan tetap harus berisi dua pemain terkonfirmasi yang berbeda.");
+    }
+    if (seen.has(a) || seen.has(b)) {
+      throw new Error("Satu pemain hanya boleh berada dalam satu pasangan tetap.");
+    }
+    seen.add(a);
+    seen.add(b);
+  }
+
+  const organizerPair = pairs.find((pair) => pair.includes(organizerUserId));
+  const fixedPartnerUserId = organizerPair
+    ? organizerPair.find((id) => id !== organizerUserId) ?? null
+    : null;
+
+  const { error: updateError } = await supabase
+    .from("matches")
+    .update({
+      metadata: {
+        ...meta,
+        fixed_partner_pairs: pairs.length > 0 ? pairs : null,
+        // Kolom partner tunggal lama hanya ikut ketika organizer memang masuk
+        // salah satu pasangan; mengosongkan daftar tidak menghapus data lama.
+        ...(pairs.length > 0 ? { fixed_partner_user_id: fixedPartnerUserId } : {}),
+      },
+    })
+    .eq("id", matchId);
+  if (updateError) throw updateError;
+
+  return { pairs };
 }
 
 /**

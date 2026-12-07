@@ -14,6 +14,7 @@ import { PhotoUpload } from "@/components/matches/photo-upload";
 import { GroupPhotoPanel } from "@/components/matches/group-photo-panel";
 import { MatchInvitePanel } from "@/components/matches/match-invite-panel";
 import { MatchCommunityAddPanel } from "@/components/matches/match-community-add-panel";
+import { MatchFixedPairPanel } from "@/components/matches/match-fixed-pair-panel";
 import { MatchRotationPanel } from "@/components/matches/match-rotation-panel";
 import {
   MatchCommunityAttachPanel,
@@ -233,6 +234,18 @@ export function MatchDetailClient({
   // Host dapat menghapus pemain yang sudah terdaftar (bukan hanya permohonan
   // pending) selama pertandingan belum berjalan.
   const canRemovePlayers = canManageRotation;
+  // Pasangan tetap (mode Fix Partner) dapat diatur host setelah pertandingan
+  // dibuat — berguna ketika pendaftar baru dari luar komunitas diterima lebih
+  // dulu, lalu host menguncinya berpasangan. Hanya ganda di luar ajakan sparring.
+  const confirmedParticipants = match.participants.filter(
+    (participant) => participant.status === "confirmed"
+  );
+  const canManageFixedPairs =
+    viewer.isOrganizer &&
+    !isSinglesMatch &&
+    !match.isChallenge &&
+    confirmedParticipants.length >= 2 &&
+    (match.status === "open" || match.status === "full");
   // Pasangan tetap (mode Fix Partner) hanya diteruskan ke generator rotasi
   // bila kedua pemainnya masih terkonfirmasi di pertandingan ini.
   const fixedPartnerLocks = useMemo(() => {
@@ -1245,6 +1258,23 @@ export function MatchDetailClient({
                     </div>
                   );
                 })
+                )}
+
+                {/* Kartu Pasangan Tetap tetap tersedia setelah pertandingan
+                    dibuat (mis. untuk pendaftar baru dari luar komunitas),
+                    di bawah bagian jumlah pemain/susunan tim. */}
+                {canManageFixedPairs && (
+                  <MatchFixedPairPanel
+                    matchId={match.id}
+                    participants={confirmedParticipants}
+                    initialPairs={
+                      match.fixedPartnerPairs && match.fixedPartnerPairs.length > 0
+                        ? match.fixedPartnerPairs
+                        : match.fixedPartnerUserId
+                        ? [[match.organizerId, match.fixedPartnerUserId]]
+                        : []
+                    }
+                  />
                 )}
               </CardContent>
             </Card>

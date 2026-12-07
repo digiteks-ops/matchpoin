@@ -414,20 +414,21 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
   // Mode & Pemain.
   assert.match(wizard, /Host Ikut Bermain\?/);
   assert.doesNotMatch(wizard, /toggleFixedPartner/);
-  // Open Match ganda punya pilihan format: Mexicano (rotasi) atau Fix Partner.
-  assert.match(wizard, /label: "Mexicano"/);
-  assert.match(wizard, /label: "Fix Partner"/);
+  // Open Match ganda punya pilihan format: Mexicano Biasa atau Mexicano Fix
+  // Partner. Pasangan Fix Partner TIDAK dikunci saat pembuatan; host
+  // mengelolanya di halaman pertandingan setelah match dibuat.
+  assert.match(wizard, /label: "Mexicano Biasa"/);
+  assert.match(wizard, /label: "Mexicano Fix Partner"/);
   assert.match(wizard, /changeOpenMatchFormat/);
-  // Builder pasangan: host ikut bermain mengunci baris pertama, host hanya
-  // mengelola memilih pasangan dari pemain terdaftar.
-  assert.match(wizard, /Tambah pasangan/);
-  assert.match(wizard, /updateFixedPair/);
-  assert.match(wizard, /removeFixedPair/);
-  assert.match(wizard, /Anda \(Host\)/);
-  assert.match(wizard, /Host tidak bermain, sehingga semua pasangan dipilih dari pemain terdaftar\./);
-  // Payload mengirim daftar pasangan, bukan satu partner tunggal.
-  assert.match(wizard, /fixedPartnerPairs: isFixPartnerActive \? fixedPairs : undefined/);
+  assert.doesNotMatch(wizard, /updateFixedPair/);
+  assert.doesNotMatch(wizard, /removeFixedPair/);
+  assert.doesNotMatch(wizard, /fixedPairs/);
+  // Wizard tidak lagi mengirim pasangan saat pembuatan match.
+  assert.doesNotMatch(wizard, /fixedPartnerPairs/);
   assert.doesNotMatch(wizard, /fixedPartner: isFixedPartnerActive/);
+  // Petunjuk mengarahkan host ke kartu Pasangan Tetap di halaman pertandingan.
+  assert.match(wizard, /halaman pertandingan/);
+  assert.match(wizard, /Mexicano Fix Partner\./);
 });
 
 test("pencarian lokasi memakai Google Maps bila tersedia dan tetap bisa manual", async () => {
