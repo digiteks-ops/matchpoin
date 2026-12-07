@@ -158,9 +158,9 @@ export function MatchWizard({
   const [createMode, setCreateMode] = useState<CreateMode>(initialMode);
   const [title, setTitle] = useState("");
   const [matchDate, setMatchDate] = useState("");
-  const [startTime, setStartTime] = useState("16:00");
-  const [endTime, setEndTime] = useState("17:30");
-  const [durationHours, setDurationHours] = useState("1.5");
+  const [startTime, setStartTime] = useState("19:00");
+  const [endTime, setEndTime] = useState("22:00");
+  const [durationHours, setDurationHours] = useState("3");
   const [province, setProvince] = useState(defaultProvince || DEFAULT_PROVINCE);
   const [cityName, setCityName] = useState(defaultCity || DEFAULT_CITY_NAME);
   const [courtName, setCourtName] = useState("");

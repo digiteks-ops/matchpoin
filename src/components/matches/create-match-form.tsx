@@ -68,8 +68,8 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
   const [cityName, setCityName] = useState<string>("");
   const [courtName, setCourtName] = useState<string>("");
   const [matchDate, setMatchDate] = useState("");
-  const [startTime, setStartTime] = useState("16:00");
-  const [endTime, setEndTime] = useState("17:00");
+  const [startTime, setStartTime] = useState("19:00");
+  const [endTime, setEndTime] = useState("22:00");
   const [openSlots, setOpenSlots] = useState(initialCategory?.includes("doubles") ? 3 : 1);
   const [level, setLevel] = useState("all");
   const [umpireOption, setUmpireOption] = useState<UmpirePreference>("tanpa_wasit");
@@ -187,7 +187,7 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
     const start = timeToMinutes(startTime);
     const end = timeToMinutes(endTime);
     if (start !== null && (end === null || end <= start)) {
-      setEndTime(addMinutesToTime(startTime, 60));
+      setEndTime(addMinutesToTime(startTime, 180));
     }
   }, [startTime, endTime]);
 

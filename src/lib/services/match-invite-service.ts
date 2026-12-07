@@ -24,7 +24,8 @@ import { requestJoinOpenMatch } from "@/lib/services/match-service";
 import { matchesGender } from "@/lib/matches/host-match-core.mjs";
 
 /**
- * Undangan pemain berdasarkan rating target (target +/- 100).
+ * Undangan pemain berdasarkan rating target (target +/- 100), atau langsung
+ * berdasarkan rentang MPR min–maks yang diisi host saat membuat pertandingan.
  *
  * Hanya pembuat pertandingan (organizer) yang boleh mengundang. Data pemain
  * lain dibaca lewat service role karena `users.phone`/`wa_opt_out` tidak
@@ -586,6 +587,78 @@ export async function sendMatchInvitations(input: {
     provider,
     invitations: await listMatchInvitations(input.matchId, input.creatorId),
   };
+}
+
+export interface AutoInviteResult extends SendInvitationsResult {
+  /** Jumlah kandidat yang lolos filter rentang MPR sebelum batas per pengiriman. */
+  candidates: number;
+}
+
+/**
+ * Undangan 1 klik ("Undang Lawan" otomatis): undang semua pemain yang MPR-nya
+ * berada dalam rentang yang diisi host saat membuat pertandingan
+ * (metadata `min_rating`–`max_rating`, plus batas gender bila ada). Pemain
+ * yang sudah menjadi peserta, sudah diundang, tanpa nomor WhatsApp, atau
+ * opt-out dilewati oleh preview yang sama dengan alur undangan manual.
+ */
+export async function sendAutoMatchInvitations(input: {
+  matchId: string;
+  creatorId: string;
+}): Promise<AutoInviteResult> {
+  const match = await assertCreator(input.matchId, input.creatorId);
+  if (match.status !== "open") {
+    throw new Error("Undangan hanya dapat dikirim untuk pertandingan yang masih dibuka.");
+  }
+
+  const meta = (match.metadata ?? {}) as Record<string, unknown>;
+  const minRating = Number.isFinite(Number(meta.min_rating))
+    ? Math.max(MPR_MIN, Math.round(Number(meta.min_rating)))
+    : MPR_MIN;
+  const maxRating = Number.isFinite(Number(meta.max_rating))
+    ? Math.min(MPR_MAX, Math.round(Number(meta.max_rating)))
+    : MPR_MAX;
+  const gender =
+    typeof meta.gender === "string" && ["male", "female"].includes(meta.gender)
+      ? meta.gender
+      : null;
+  const targetRating = Math.round((minRating + maxRating) / 2);
+
+  const preview = await previewInvitations({
+    matchId: input.matchId,
+    creatorId: input.creatorId,
+    targetRating,
+    minRating,
+    maxRating,
+    gender,
+  });
+
+  if (preview.candidates.length === 0) {
+    return {
+      candidates: 0,
+      created: 0,
+      duplicates: 0,
+      queued: 0,
+      manual: 0,
+      failed: 0,
+      provider: getWhatsappProviderKind(),
+      invitations: [],
+    };
+  }
+
+  const selected = preview.candidates
+    .slice(0, MAX_INVITES_PER_SEND)
+    .map((candidate) => candidate.userId);
+
+  const result = await sendMatchInvitations({
+    matchId: input.matchId,
+    creatorId: input.creatorId,
+    targetRating,
+    selectedUserIds: selected,
+    minRating,
+    maxRating,
+    gender,
+  });
+  return { ...result, candidates: preview.candidates.length };
 }
 
 export interface RespondResult {

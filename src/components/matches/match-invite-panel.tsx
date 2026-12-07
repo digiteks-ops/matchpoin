@@ -101,6 +101,7 @@ export function MatchInvitePanel({
   const [invitations, setInvitations] = useState<InvitationRow[]>([]);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isAutoSending, setIsAutoSending] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [gatewayActive, setGatewayActive] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -236,6 +237,37 @@ export function MatchInvitePanel({
     }
   };
 
+  // Undangan 1 klik: server memilih sendiri pemain yang MPR-nya sesuai
+  // rentang yang diisi saat pertandingan dibuat, lalu mengirim semuanya.
+  const sendAuto = async () => {
+    setError(null);
+    setNotice(null);
+    setIsAutoSending(true);
+    try {
+      const response = await fetch(`/api/matches/${matchId}/invitations/auto`, {
+        method: "POST",
+      });
+      const json = (await response.json().catch(() => ({}))) as {
+        message?: string;
+        queued?: number;
+      };
+      if (!response.ok) {
+        setError(json.message || ERROR_GENERIC);
+        return;
+      }
+      setNotice(json.message ?? "Undangan otomatis dibuat.");
+      await loadInvitations();
+      if ((json.queued ?? 0) > 0) {
+        await driveQueue(json.queued ?? 0);
+      }
+    } catch (err) {
+      logError("invite.panel.auto", err, { matchId });
+      setError(ERROR_GENERIC);
+    } finally {
+      setIsAutoSending(false);
+    }
+  };
+
   const retry = async (invitationId: string) => {
     setError(null);
     try {
@@ -277,6 +309,28 @@ export function MatchInvitePanel({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <div className="space-y-2 rounded-lg border border-matchpoin-tennis/40 bg-matchpoin-tennis/5 p-3">
+          <p className="text-xs font-bold text-slate-800">Undang Lawan 1 Klik</p>
+          <p className="text-[11px] leading-relaxed text-slate-600">
+            Kirim undangan sekaligus ke semua pemain yang MPR-nya sesuai rentang
+            yang Anda isi saat membuat pertandingan. Pemain tanpa nomor WhatsApp,
+            opt-out, atau yang sudah diundang akan dilewati.
+          </p>
+          <Button
+            type="button"
+            onClick={sendAuto}
+            disabled={isAutoSending || isSending}
+            className="w-full gap-1.5 text-xs"
+          >
+            {isAutoSending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Send className="h-3.5 w-3.5" />
+            )}
+            {isAutoSending ? "Mengundang..." : "Undang Sekarang (1 Klik)"}
+          </Button>
+        </div>
+
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="space-y-1.5 sm:w-40">
             <Label htmlFor="invite-target" className="text-xs">
