@@ -504,6 +504,8 @@ export interface AdminMatchListRow extends AdminMatchRow {
   host_name: string | null;
   /** Nama peserta aktif (belum keluar) pada pertandingan. */
   participant_names: string[];
+  /** true jika pembuat pertandingan memiliki role host/admin/super_admin. */
+  created_by_host: boolean;
 }
 
 export interface AdminMatchListResult {
@@ -547,6 +549,33 @@ async function resolveMatchPlayerNames(userIds: string[]): Promise<Map<string, s
   }
 
   return names;
+}
+
+/**
+ * ID pembuat pertandingan yang memiliki role host/admin/super_admin. Role
+ * admin/super_admin dianggap host karena memiliki wewenang host (lihat
+ * fungsi has_role di migration 00047).
+ */
+async function resolveHostCreatorIds(userIds: string[]): Promise<Set<string>> {
+  const hosts = new Set<string>();
+  const ids = Array.from(new Set(userIds.filter(Boolean)));
+  if (ids.length === 0) return hosts;
+
+  const hostRoleCodes = ["host", "admin", "super_admin"];
+  const supabase = admin();
+  const { data: roleRows } = await supabase
+    .from("user_roles")
+    .select("user_id, roles ( code )")
+    .in("user_id", ids)
+    .is("revoked_at", null);
+
+  for (const row of roleRows ?? []) {
+    const role = (row as { roles?: { code?: string } | Array<{ code?: string }> }).roles;
+    const code = Array.isArray(role) ? role[0]?.code : role?.code;
+    if (code && hostRoleCodes.includes(code)) hosts.add(row.user_id);
+  }
+
+  return hosts;
 }
 
 /**
@@ -661,7 +690,10 @@ export async function listAdminMatches(
     .map((row) => (row as { organizer_id?: string | null }).organizer_id)
     .filter((id): id is string => typeof id === "string" && id.length > 0);
   const participantIds = Array.from(participantsByMatch.values()).flat();
-  const nameById = await resolveMatchPlayerNames([...organizerIds, ...participantIds]);
+  const [nameById, hostCreatorIds] = await Promise.all([
+    resolveMatchPlayerNames([...organizerIds, ...participantIds]),
+    resolveHostCreatorIds(organizerIds),
+  ]);
 
   const matches: AdminMatchListRow[] = rows.map((row) => {
     const meta = (row.metadata ?? {}) as Record<string, unknown>;
@@ -684,6 +716,7 @@ export async function listAdminMatches(
       participant_count: countByMatch.get(row.id) ?? 0,
       host_name: organizerId ? nameById.get(organizerId) ?? null : null,
       participant_names: participantNames,
+      created_by_host: organizerId ? hostCreatorIds.has(organizerId) : false,
     };
   });
 

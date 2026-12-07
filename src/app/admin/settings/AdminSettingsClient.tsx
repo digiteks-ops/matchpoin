@@ -73,6 +73,7 @@ interface MatchRow {
   participant_count: number;
   host_name: string | null;
   participant_names: string[];
+  created_by_host: boolean;
 }
 
 interface MatchListResponse {
@@ -567,6 +568,17 @@ export default function AdminSettingsClient({
                   </div>
                 )}
 
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-indigo-400" aria-hidden="true" />
+                    Dibuat oleh Host
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" aria-hidden="true" />
+                    Dibuat oleh Pemain (bukan host)
+                  </span>
+                </div>
+
                 {matchLoading && !matchesLoaded ? (
                   <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -588,9 +600,27 @@ export default function AdminSettingsClient({
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {matchRows.map((match) => (
-                          <tr key={match.id} className="hover:bg-slate-50">
+                          <tr
+                            key={match.id}
+                            className={
+                              match.created_by_host
+                                ? "border-l-4 border-l-indigo-400 bg-indigo-50/60 hover:bg-indigo-50"
+                                : "border-l-4 border-l-amber-400 bg-amber-50/60 hover:bg-amber-50"
+                            }
+                          >
                             <td className="py-3 align-top">
-                              <p className="font-medium text-slate-900">{match.title}</p>
+                              <div className="flex items-center gap-2">
+                                <p className="font-medium text-slate-900">{match.title}</p>
+                                <span
+                                  className={
+                                    match.created_by_host
+                                      ? "rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700"
+                                      : "rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700"
+                                  }
+                                >
+                                  {match.created_by_host ? "Host" : "Pemain"}
+                                </span>
+                              </div>
                               <p className="text-xs text-slate-500 capitalize">
                                 {match.category.replace("_", " ")}
                               </p>
