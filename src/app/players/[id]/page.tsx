@@ -119,6 +119,7 @@ export default function PublicPlayerProfilePage() {
           .from("public_players")
           .select("*")
           .eq("user_id", playerId)
+          .eq("is_dummy", false)
           .maybeSingle();
 
         if (error || !publicPlayer) {

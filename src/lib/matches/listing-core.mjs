@@ -39,3 +39,30 @@ export function filterAvailableListing(matches, { includeFull = false } = {}) {
   const list = Array.isArray(matches) ? matches : [];
   return list.filter((match) => isInAvailableListing(match?.status, { includeFull }));
 }
+
+/**
+ * Pertandingan buatan skrip seed ditandai `metadata.seed = "dummy"`
+ * (lihat migrasi 00039). Laga seperti ini tidak boleh tampil di permukaan
+ * publik (daftar pertandingan & jadwal beranda), tetapi tetap ada di riwayat,
+ * manajemen host, dan aktivitas pemain.
+ *
+ * @param {{ metadata?: unknown } | null | undefined} match
+ * @returns {boolean} true bila laga merupakan data seed/uji.
+ */
+export function isSeedMatch(match) {
+  const metadata = match?.metadata;
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
+  return metadata.seed === "dummy";
+}
+
+/**
+ * Membuang pertandingan seed dari sebuah daftar.
+ *
+ * @template {{ metadata?: unknown }} T
+ * @param {T[]} matches
+ * @returns {T[]}
+ */
+export function filterSeedMatches(matches) {
+  const list = Array.isArray(matches) ? matches : [];
+  return list.filter((match) => !isSeedMatch(match));
+}

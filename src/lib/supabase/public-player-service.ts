@@ -289,6 +289,11 @@ export function sanitizePlayerSearch(value: string | null | undefined): string {
 }
 
 function applyPublicPlayerFilters(query: any, filters: PublicPlayerFilters) {
+  // Akun hasil seed (is_dummy) tidak ditampilkan di permukaan publik: direktori
+  // pemain, leaderboard, dan pencarian chat. Lookup internal (nama peserta di
+  // kartu/riwayat laga) tidak memakai filter ini, jadi riwayat tetap terbaca.
+  query = query.eq("is_dummy", false);
+
   const search = sanitizePlayerSearch(filters.search);
   if (search) {
     const pattern = `%${search}%`;

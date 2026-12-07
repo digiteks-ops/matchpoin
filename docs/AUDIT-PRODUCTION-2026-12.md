@@ -567,7 +567,7 @@ real-device touch-target sizing, and production INP/TTFB.
 | P0-1 | **Apply migration 00069** (closes C-1, C-2, C-4's scale half, and the whole of §4) | S | ✅ Done (2026-12-08, prod) |
 | P0-2 | **Scope `match_participants` self-insert/update** — prevent self-confirm + re-entry (C-7) | M | 🟡 Partial (INSERT scoped; UPDATE deferred — riskier) |
 | P0-3 | **Exclude `full` from the default match listing** + add an opt-in filter (C-3) | M | ✅ Done (code, Phase C) |
-| P0-4 | **Test-data cleanup T0→T1→T2** with a fresh backup (§2.5) | M | ⬜ Open (T0 backup done; T1/T2 need sign-off) |
+| P0-4 | **Test-data cleanup T0→T1→T2** with a fresh backup (§2.5) | M | ✅ Done (T1+T2; T3/T4 deferred) |
 | P0-5 | **Fix `audit:rls` regex** so the gate is trustworthy (§6.3) | XS | ✅ Done |
 
 ### 🟠 P1 — should fix before launch
@@ -633,7 +633,7 @@ Small, controlled phases. Each phase is independently shippable and reversible.
 7. Exclude `full` from `getOpenMatches()`; add an opt-in "show full" filter (P0-3).
 8. Add a regression test asserting `full` is absent from the default listing.
 
-**Phase D — Data cleanup (production DML, needs approval)**
+**Phase D — Data cleanup (production DML, needs approval)** ✅ complete (T1+T2) — see §12
 9. Get explicit owner sign-off on the cleanup tier.
 10. Run T1 → T2. Verify public pages. Stop and review before any T3/T4.
 
@@ -678,11 +678,12 @@ recoverable with a day of focused work, and most of it is one migration.
 
 Fix those five (Phases B, C, D) and this becomes a **GO**.
 
-> **Addendum (2026-12-08) — blocker status after Phase A+B:** items **1, 2, 3 are resolved**
-> (00069 applied + rating RPC anon grants revoked; `match_participants` INSERT scoped +
-> `is_verified_player` guarded by `00074_security_hardening`). Items **4** (cleanup T1→T2)
-> and **5** (`full` matches in default listing) remain open, plus P0-2 UPDATE-policy scoping.
-> See §12 Remediation Log.
+> **Addendum (2026-12-08) — blocker status after Phases A–D:** **all five launch blockers are
+> resolved.** 1–3: 00069 applied + rating RPC anon grants revoked; `match_participants` INSERT
+> scoped + `is_verified_player` guarded (00074). 4: test-data cleanup T1+T2 executed (00075 +
+> service-layer `is_dummy` filter + seed-match suppression). 5: `full` matches excluded from the
+> default listing with an opt-in filter (Phase C). Remaining deferred work (P0-2 UPDATE-policy
+> scoping, S-2, T3/T4) is post-launch. See §12 Remediation Log.
 
 **Do not launch before:** a verified backup exists, 00069 is applied and re-verified, the rating RPC
 grants are revoked, `match_participants` RLS is scoped, and the cleanup tier is explicitly approved
@@ -722,6 +723,16 @@ out in Phase E/F or before launch — see §3.3.
 | Opt-in "show full" filter | `OpenMatchFilters.includeFull`; `/matches` page reads `?includeFull=1` and renders a "Tampilkan yang penuh" checkbox in `FilterForm` (mobile + desktop). Default off. `/api/matches` GET inherits the default-exclusion (no frontend consumer found in `src`). |
 | Unaffected surfaces | Home schedule (`selectScheduleCards`, labelled "Penuh"), `/matches/mine`, host management, history/activity — all use separate queries, untouched. |
 | Regression test | `scripts/unit/match-listing-visibility.test.mjs` — 5 tests (runtime predicate + source wiring locks). Suite: **568/568 pass**, typecheck 0, `audit:rls` 0 FAIL/0 WARN. |
+
+### Phase D — Data cleanup (production DML) — ✅ complete (T1+T2)
+
+| Step | Result |
+|---|---|
+| Fresh T0 backup | `backups/phaseB-2026-12-07T22-47-26-004Z/` (7 tables incl. `users`, `player_profiles`, `rating_history`). |
+| T1 — flag, don't delete | `00075_cleanup_dummy_flags.sql` (applied, 1009ms): 22 pattern-matched test accounts (`demo.player.*` ×11, `playerN@gmail.com` ×10, `test.dummy.auth@matchpoin.id`) flagged `is_dummy=true` in **both** `users` and `player_profiles`. Result: 47 dummy / 18 real, flags consistent across both tables. Protected accounts untouched (aabdiar, matchpoin.id admin, 5 `admin.komunitas*` hosts, 4 ambiguous `@makassar.id`). |
+| T1 — hide from public surfaces | Service-layer filter `is_dummy=false` in `applyPublicPlayerFilters` (covers `/players` directory, `/leaderboard`, chat search — COUNT and page reads stay consistent) + `/players/[id]` detail lookup. Internal lookups (match-card names, result snapshots) deliberately **not** filtered so history stays readable. Verified live via anon PostgREST: `public_players?is_dummy=eq.false` → 17 public real players. |
+| T2 — suppress test matches | No DB change needed: seed matches are already marked `metadata.seed='dummy'` (00039). Of the 168 test-derived matches only **1** was still upcoming+open (organizer `dummy-andi.pratama`); the rest are past → history only. Code: `isSeedMatch`/`filterSeedMatches` in `listing-core.mjs`; applied in `getOpenMatches` (before hydration) and `selectScheduleCards` (home beranda). Host management / history / player activity untouched. |
+| Gates | typecheck 0 · unit tests **575/575** · `audit:rls` 0 FAIL/0 WARN · production build exit 0. |
 
 ### Deferred (with rationale)
 

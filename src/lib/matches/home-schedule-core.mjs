@@ -6,6 +6,10 @@
  * sehingga hasilnya bisa diuji langsung dengan data contoh.
  */
 
+// Pertandingan seed/uji (metadata.seed = "dummy") tidak ditampilkan di beranda;
+// aturan yang sama dengan daftar pertandingan tersedia (listing-core).
+import { isSeedMatch } from "./listing-core.mjs";
+
 const CATEGORY_LABELS = {
   mens_singles: "Tunggal Putra",
   womens_singles: "Tunggal Putri",
@@ -185,6 +189,7 @@ function asArrayFirst(value) {
  *
  * Aturan pemilihan:
  * - laga privat tidak pernah tampil di beranda publik;
+ * - laga seed/uji (metadata.seed = "dummy") dibuang dari beranda;
  * - laga yang tanggal/jam mulainya sudah lewat dibuang;
  * - urut dari tanggal dan jam terdekat.
  */
@@ -195,6 +200,7 @@ export function selectScheduleCards(matches, { limit = 3, now = new Date() } = {
 
   return list
     .filter((match) => match && !isPrivateMatch(match))
+    .filter((match) => !isSeedMatch(match))
     .filter((match) => {
       const date = dateLabel(match.match_date);
       const start = clockLabel(match.start_time);

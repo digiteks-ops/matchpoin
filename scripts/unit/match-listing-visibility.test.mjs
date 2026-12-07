@@ -4,7 +4,9 @@ import test from "node:test";
 
 import {
   filterAvailableListing,
+  filterSeedMatches,
   isInAvailableListing,
+  isSeedMatch,
 } from "../../src/lib/matches/listing-core.mjs";
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
@@ -90,4 +92,62 @@ test("halaman /matches menyediakan filter eksplisit 'tampilkan yang penuh'", asy
   // Secara default (tanpa parameter) filter tidak aktif: defaultChecked hanya
   // mengikuti state includeFull yang dibaca dari searchParams.
   assert.match(page, /defaultChecked=\{includeFull\}/);
+});
+
+// ---------------------------------------------------------------------------
+// T2: laga seed/uji (metadata.seed = "dummy") tidak tampil di permukaan publik.
+// ---------------------------------------------------------------------------
+
+test("isSeedMatch mengenali laga seed dan defensif terhadap metadata aneh", () => {
+  assert.equal(isSeedMatch({ metadata: { seed: "dummy" } }), true);
+  assert.equal(isSeedMatch({ metadata: { seed: "real" } }), false);
+  assert.equal(isSeedMatch({ metadata: {} }), false);
+  assert.equal(isSeedMatch({ metadata: null }), false);
+  assert.equal(isSeedMatch({ metadata: "dummy" }), false);
+  assert.equal(isSeedMatch({ metadata: ["dummy"] }), false);
+  assert.equal(isSeedMatch(null), false);
+  assert.equal(isSeedMatch(undefined), false);
+});
+
+test("filterSeedMatches membuang laga seed dari daftar", () => {
+  const list = [
+    { id: "a", metadata: { seed: "dummy" } },
+    { id: "b", metadata: {} },
+    { id: "c" },
+  ];
+  assert.deepEqual(
+    filterSeedMatches(list).map((match) => match.id),
+    ["b", "c"]
+  );
+  assert.deepEqual(filterSeedMatches(null), []);
+});
+
+test("getOpenMatches membuang laga seed sebelum hydration", async () => {
+  const service = await read("src/lib/services/match-service.ts");
+  assert.match(
+    service,
+    /filterSeedMatches\(\(matches \?\? \[\]\) as unknown as MatchRow\[\]\)/
+  );
+});
+
+test("jadwal beranda membuang laga seed", async () => {
+  const core = await read("src/lib/matches/home-schedule-core.mjs");
+  assert.match(core, /import \{ isSeedMatch \} from "\.\/listing-core\.mjs"/);
+  assert.match(core, /\.filter\(\(match\) => !isSeedMatch\(match\)\)/);
+});
+
+// ---------------------------------------------------------------------------
+// T1: akun dummy disembunyikan dari permukaan publik pemain.
+// ---------------------------------------------------------------------------
+
+test("direktori/leaderboard/pencarian chat menyaring akun dummy", async () => {
+  const service = await read("src/lib/supabase/public-player-service.ts");
+  // Filter dipasang di applyPublicPlayerFilters sehingga berlaku untuk COUNT
+  // maupun pembacaan halaman (direktori, leaderboard, chat search).
+  assert.match(service, /query = query\.eq\("is_dummy", false\)/);
+});
+
+test("halaman detail pemain tidak menampilkan akun dummy", async () => {
+  const detail = await read("src/app/players/[id]/page.tsx");
+  assert.match(detail, /\.eq\("user_id", playerId\)\s*\.eq\("is_dummy", false\)/);
 });

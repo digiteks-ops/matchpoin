@@ -61,7 +61,7 @@ import {
   matchStartInstant,
   normalizeRatingRange,
 } from "@/lib/matches/challenge-core.mjs";
-import { filterAvailableListing } from "@/lib/matches/listing-core.mjs";
+import { filterAvailableListing, filterSeedMatches } from "@/lib/matches/listing-core.mjs";
 import { notifyChallengeViaWhatsapp } from "@/lib/notifications/whatsapp-service";
 import {
   buildChallengeMessage,
@@ -2755,7 +2755,11 @@ export async function getOpenMatches(
     throw new Error(toUserMessage(error, "Gagal memuat pertandingan."));
   }
 
-  const hydrated = await hydrateMatches((matches ?? []) as unknown as MatchRow[]);
+  // Pertandingan seed/uji (metadata.seed = "dummy") tidak pernah tampil di
+  // daftar publik — termasuk saat filter "tampilkan yang penuh" aktif. Laga
+  // seperti ini tetap ada di riwayat, manajemen host, dan aktivitas pemain.
+  const realMatches = filterSeedMatches((matches ?? []) as unknown as MatchRow[]);
+  const hydrated = await hydrateMatches(realMatches);
   const nowMs = Date.now();
   const upcoming = hydrated.filter((match) => isUpcomingMatch(match, nowMs));
   // Pertandingan penuh tidak tampil di daftar tersedia secara default; hanya

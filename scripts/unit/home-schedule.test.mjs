@@ -124,3 +124,23 @@ test("beranda hanya menampilkan laga publik mendatang, terdekat lebih dulu", () 
   // Laga privat tidak boleh bocor ke beranda publik walau RLS meloloskannya.
   assert.ok(!cards.some((card) => card.id === "privat"));
 });
+
+test("beranda membuang laga seed/uji (T2 cleanup)", () => {
+  const now = new Date("2099-12-01T00:00:00+08:00");
+  const cards = selectScheduleCards(
+    [
+      match({
+        id: "seed",
+        match_date: "2099-12-02",
+        metadata: { category: "mens_doubles", seed: "dummy" },
+      }),
+      match({ id: "nyata", match_date: "2099-12-03" }),
+    ],
+    { limit: 3, now }
+  );
+
+  assert.deepEqual(
+    cards.map((card) => card.id),
+    ["nyata"]
+  );
+});
