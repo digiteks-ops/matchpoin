@@ -26,9 +26,9 @@ import { LEADERBOARD_PAGE_SIZE, parsePageParam } from "@/lib/players/pagination"
 
 /**
  * Filter kelas MPR di atas daftar peringkat. Mengikuti gaya filter kartu
- * Kualifikasi Turnamen: empat kelas bawah; Advanced tidak disertakan.
+ * Kualifikasi Turnamen: lima kelas MPR termasuk Advanced.
  */
-const LEVEL_FILTERS = RATING_TIERS.filter((tier) => tier.level !== "advanced").map((tier) => ({
+const LEVEL_FILTERS = RATING_TIERS.map((tier) => ({
   value: tier.level,
   label: tier.label,
 }));
