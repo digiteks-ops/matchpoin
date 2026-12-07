@@ -6,23 +6,62 @@ import { LEAGUE_MAIN_EVENT_SLOTS } from "../../src/lib/tournaments/league-core.m
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
-const leaderboard = await read("src/components/tournaments/league-qualification-leaderboard.tsx");
+// Klasemen kualifikasi dulu berupa komponen sendiri
+// (src/components/tournaments/league-qualification-leaderboard.tsx). Komponen itu
+// sudah dihapus; logikanya pindah ke src/lib/tournaments/qualification-core.mjs
+// dan klasemen dihitung oleh competition-service lalu disajikan lewat
+// /api/leagues/[category] ke halaman /tournament/daftar.
+const qualificationCore = await read("src/lib/tournaments/qualification-core.mjs");
+const competitionService = await read("src/lib/supabase/competition-service.ts");
 const tournamentsPage = await read("src/app/tournament/page.tsx");
 const matchService = await read("src/lib/services/match-service.ts");
 const migration = await read("supabase/migrations/00045_remove_mixed_doubles_league.sql");
 
 test("main event takes the top 8 beginner and top 8 intermediate of every category", () => {
   assert.equal(LEAGUE_MAIN_EVENT_SLOTS, 8);
-  assert.match(leaderboard, /QUALIFICATION_SLOTS/);
-  assert.match(leaderboard, /selectQualificationSlots/);
-  assert.match(leaderboard, /rating tertinggi setiap kategori bisa daftar ke Main Event/);
-  assert.match(leaderboard, /pemain single atau/);
-  assert.match(leaderboard, /team doubles/);
+  assert.match(qualificationCore, /export const QUALIFICATION_SLOTS = 8/);
+  assert.match(qualificationCore, /export function selectQualificationSlots/);
+  assert.match(qualificationCore, /export function buildQualificationStandings/);
+  // Slot diambil per kelas, bukan per kategori tunggal/ganda.
+  assert.match(qualificationCore, /\["beginner",\s*\[\]\]/);
+  assert.match(qualificationCore, /\["intermediate",\s*\[\]\]/);
   // Tidak ada lagi syarat minimal 17 pertandingan.
-  assert.doesNotMatch(leaderboard, /matchesPlayed >=/);
-  // Filter kategori tunggal/ganda sudah diganti filter kelas.
-  assert.doesNotMatch(leaderboard, /entry\.id === category/);
-  assert.doesNotMatch(leaderboard, /Single Man<\/Button>/);
+  assert.doesNotMatch(qualificationCore, /matchesPlayed >=/);
+  // Advanced tampil sebagai informasi, tidak memperebutkan slot.
+  assert.doesNotMatch(qualificationCore, /\["advanced",\s*\[\]\]/);
+});
+
+test("klasemen dirangking berdasarkan MPR, bukan jumlah pertandingan", () => {
+  // Urutan: rating > wins > gameDiff > gamesFor > played > entryId.
+  const sort = qualificationCore.match(/\.sort\(\(a, b\) => \{([\s\S]*?)\n    \}\)/)?.[1];
+  assert.ok(sort, "block pengurutan klasemen tidak ditemukan");
+  assert.match(sort, /ratingB - ratingA/);
+  assert.match(sort, /b\.wins - a\.wins/);
+  assert.match(sort, /b\.gameDiff - a\.gameDiff/);
+  // Nilai rating kosong tidak boleh membuat peserta hilang dari klasemen.
+  assert.match(sort, /Number\.NEGATIVE_INFINITY/);
+});
+
+test("MPR tim ganda dihitung sebagai rata-rata kedua pemain", () => {
+  // Single memakai MPR pemain; ganda memakai rata-rata.
+  assert.match(
+    qualificationCore,
+    /const rating = ratingOf\(entry\.rating\) \?\? ratingFromMap\(entry\.userId\)/
+  );
+  assert.match(
+    qualificationCore,
+    /list\.reduce\(\(total, value\) => total \+ value, 0\) \/ list\.length/
+  );
+  // Tim ganda yang tidak terdaftar pada pasangan yang sama tidak dihitung.
+  assert.match(qualificationCore, /entryIds\.size !== 1/);
+});
+
+test("klasemen hanya dihitung dari hasil yang sudah dikonfirmasi", () => {
+  assert.match(qualificationCore, /result\.status === "confirmed"/);
+  // Pertandingan tanpa hasil confirmed dilewati.
+  assert.match(qualificationCore, /if \(!result\) continue/);
+  // Hanya pertandingan yang tercatat Host Komunitas (metadata.category).
+  assert.match(qualificationCore, /metadata\.category && metadata\.category !== category/);
 });
 
 test("the league rules text is the corrected one", () => {
@@ -47,14 +86,24 @@ test("the league rules text is the corrected one", () => {
   assert.doesNotMatch(tournamentsPage, /Ganda campuran wajib 1 pemain putra \+ 1 pemain putri/);
 });
 
-test("leaderboard kualifikasi hanya tampil di /leaderboard", async () => {
-  const leaderboardPage = await read("src/app/leaderboard/leaderboard-client.tsx");
-  assert.match(leaderboardPage, /LeagueQualificationLeaderboard/);
-  // Halaman turnamen tidak lagi memuat leaderboard, peserta, atau pendaftaran.
+test("klasemen kualifikasi disajikan lewat API liga, bukan dirender di halaman turnamen", async () => {
+  // competition-service satu-satunya konsumen logika klasemen.
+  assert.match(competitionService, /import \{ buildQualificationStandings \} from "@\/lib\/tournaments\/qualification-core\.mjs"/);
+  assert.match(competitionService, /export async function getLeagueOverview/);
+  assert.match(competitionService, /buildQualificationStandings\(\{/);
+
+  // API liga adalah satu-satunya jalur ke UI, dan hanya dipakai halaman pendaftaran.
+  const leagueRoute = await read("src/app/api/leagues/[category]/route.ts");
+  assert.match(leagueRoute, /getLeagueOverview/);
+  const leaguePage = await read("src/app/tournament/daftar/page.tsx");
+  assert.match(leaguePage, /\/api\/leagues\//);
+
+  // Halaman turnamen tidak lagi memuat klasemen, peserta, atau pendaftaran.
   assert.doesNotMatch(tournamentsPage, /TournamentLeaderboard/);
   assert.doesNotMatch(tournamentsPage, /TournamentParticipants/);
   assert.doesNotMatch(tournamentsPage, /api\/tournaments\/register/);
   assert.doesNotMatch(tournamentsPage, /Peserta Diterima/);
+  assert.doesNotMatch(tournamentsPage, /buildQualificationStandings/);
 });
 
 test("match capacity counts confirmed players only, never pending requests", () => {

@@ -9,7 +9,6 @@ const migration = await read("supabase/migrations/00055_ranked_matches.sql");
 const ratingService = await read("src/lib/services/rating-service.ts");
 const mysqlResult = await read("src/lib/mysql/result-service.ts");
 const tournamentsPage = await read("src/app/tournament/page.tsx");
-const qualification = await read("src/components/tournaments/league-qualification-leaderboard.tsx");
 const detail = await read("src/components/matches/match-detail-client.tsx");
 const matchesPage = await read("src/app/matches/page.tsx");
 const hostNew = await read("src/app/host/matches/new/page.tsx");
@@ -43,7 +42,6 @@ test("path MySQL lama juga tidak lagi memfilter is_ranked", () => {
 test("label dan teks ranked/unranked sudah hilang dari UI", () => {
   const uiFiles = {
     "tournaments": tournamentsPage,
-    "qualification": qualification,
     "match detail": detail,
     "matches": matchesPage,
     "host new": hostNew,

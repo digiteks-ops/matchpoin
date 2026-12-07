@@ -99,14 +99,21 @@ for (const file of files) {
     const body = statementAt(sql, match.index);
     if (!/SECURITY\s+DEFINER/i.test(body)) continue;
     const signature = `${name}(${args})`;
+    // Three spellings appear across the migrations and are all equivalent:
+    //   SET search_path = public
+    //   SET search_path = public, pg_temp
+    //   SET search_path TO 'public', 'pg_temp'
+    // pg_temp first is stricter, so every one of them must pass.
+    const searchPathClause = (
+      body.match(/SET\s+search_path\s+(?:TO|=)\s*([^\n;]+)/i)?.[1] ?? ""
+    ).trim();
     definerFunctions.set(signature, {
       file,
       name,
       args,
-      searchPath: /SET\s+search_path\s*=\s*(public|'public')/i.test(body),
-      hasPublic: /\bpublic\b/i.test(
-        body.match(/SET\s+search_path\s*=\s*([^\n;]+)/i)?.[1] ?? ""
-      ),
+      searchPath:
+        /^'?public'?(?:\s*,\s*'?pg_temp'?)?$/i.test(searchPathClause),
+      hasPublic: /\bpublic\b/i.test(searchPathClause),
     });
     if (name === "admin_reject_registration") {
       rejectSignatures.push({
@@ -163,7 +170,7 @@ for (const [key, entry] of policies) {
 
 for (const [signature, entry] of definerFunctions) {
   if (!entry.searchPath) {
-    add("FAIL", "definer-search-path", `${signature} is SECURITY DEFINER without SET search_path = public`, entry.file);
+    add("FAIL", "definer-search-path", `${signature} is SECURITY DEFINER without a pinned search_path`, entry.file);
   }
 }
 

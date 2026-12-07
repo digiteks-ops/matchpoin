@@ -120,10 +120,12 @@ test("Chat Admin works with and without an admin phone", async () => {
 
 test("leaderboard tables align on desktop and mobile", async () => {
   const page = await read("src/app/leaderboard/leaderboard-client.tsx");
-  assert.match(page, /className="overflow-x-auto"/);
-  // Di mobile tabel dipadatkan (kolom provinsi/kota disembunyikan) dan baru
-  // memakai lebar minimum 640px pada layar >= sm.
-  assert.match(page, /table-fixed text-sm sm:min-w-\[640px\]/);
+  // Kolom disembunyikan bertahap di mobile (bukan horizontal-scroll), sehingga
+  // tidak ada overflow horizontal pada layar 375px.
+  assert.match(page, /className="hidden w-\[\d+%\] sm:table-column"/);
+  assert.match(page, /sm:table-cell/);
+  // Kedua tabel memakai layout yang sama agar kolom tetap rata.
+  assert.equal((page.match(/table-fixed text-sm/g) ?? []).length, 2);
   // Tabel pemain 5 kolom + tabel komunitas 5 kolom (tanpa "Rata-rata MPR").
   assert.equal((page.match(/<col className="w-\[|hidden w-\[/g) ?? []).length, 10);
   const headers = (page.match(/<th scope="col"/g) ?? []).length;

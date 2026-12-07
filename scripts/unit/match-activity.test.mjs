@@ -14,7 +14,9 @@ const playerCard = await read("src/components/players/player-card.tsx");
 test("/matches menampilkan aktivitas pertandingan terbaru untuk semua pemain", () => {
   assert.match(matchesPage, /getRecentMatchActivity/);
   assert.match(matchesPage, /Aktivitas Pertandingan Terbaru/);
-  assert.match(matchesPage, /Terbuka untuk\s+dilihat semua pemain/);
+  // Bagian ini terbuka tanpa login: tidak ada gerbang sesi di sekitarnya, dan
+  // salinan kosongnya menegaskan aktivitas baru muncul setelah hasil dikonfirmasi.
+  assert.match(matchesPage, /Aktivitas akan muncul di sini setelah hasil/);
   // Pemain dan hasil ikut ditampilkan pada grid yang sama untuk host & lawan.
   assert.match(matchesPage, /ActivityScoreLine/);
   assert.match(matchesPage, /grid-cols-\[2\.5rem_minmax\(0,1fr\)_2rem\]/);

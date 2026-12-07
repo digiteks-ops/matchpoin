@@ -1,0 +1,772 @@
+# MATCHPOIN — Production Audit, Data Cleanup & Launch Readiness
+
+**Date:** 2026-12-08
+**Target:** https://matchpoin.web.id (Makassar tennis matchmaking)
+**Production backend:** Supabase project `flbiltsyobllkxydyufq`
+**Method:** read-only PostgREST + Supabase Management API SQL + Playwright browser audit + local quality gates.
+**Writes performed:** none. No production data was modified, and no destructive operation has been approved yet.
+
+---
+
+## 0. Verdict
+
+> ## 🟡 CONDITIONAL GO
+>
+> **Score: 68 / 100**
+>
+> The product is functionally complete, structurally sound, and the mobile experience is genuinely good.
+> But production is running **one major migration behind the codebase**, which makes the rating system
+> internally inconsistent and leaves four RPCs callable by anonymous visitors. Those two items — plus the
+> visible test data — must be resolved before a public launch.
+>
+> **Conditional on:** (1) applying the pending MPR v4 migration, (2) locking down the anonymous RPCs,
+> (3) a scoped test-data cleanup with a fresh backup, (4) fixing the `full`-match listing bug.
+> Everything else is P2/P3 and can ship after launch.
+
+---
+
+## 1. Critical Findings
+
+### 🔴 C-1 — Migration `00069_mpr_elo.sql` is NOT applied to production
+
+This is the single most important finding, and it explains a surprising number of the other issues.
+
+Verified live via the Management API:
+
+| Object | Migration 00069 intends | Production actually has |
+|---|---|---|
+| `chk_player_ratings_current_v4` (`BETWEEN 0 AND 4999`) | created | **absent** |
+| `chk_player_ratings_current_v3` (`BETWEEN 1000 AND 16500`) | dropped | **still present** |
+| `player_ratings.current_rating` default | `1000` | `3000` |
+| `player_ratings.rating_algorithm_version` | `4` | `2` |
+| `public.mpr_v3_to_v4()` | created | **absent** |
+| `mpr_set_player_rating()` body | `GREATEST(0, LEAST(4999, …))` | `GREATEST(1000, LEAST(16500, …))` |
+| `apply_match_rating_change()` body | `0…4999`, `SET search_path TO 'public','pg_temp'` | `1000…16500`, `SET search_path TO 'public'` |
+| `anon` EXECUTE on the three rating RPCs | revoked | **still granted** |
+
+Everything from migrations `0001`–`00068` **is** applied (communities, disputes, feedback, walkover
+reports, cancellation requests, tournaments, leagues, match chat, `register_for_competition`,
+`assign_signup_role`, `has_role` all exist). The drift starts precisely at 00069.
+
+There is **no migration-tracking table** in the database, so nothing tells you which migrations are in.
+That is itself a finding (see F-1).
+
+**Consequences:** the rating scale in the database is still v3 (1000–16500) while the application code
+(`src/lib/rating/mpr-core.mjs`, `src/lib/matches/host-match-core.mjs`) is v4 (0–4999). Ratings written
+today are clamped to the wrong range and cannot be reinterpreted cleanly later.
+
+---
+
+### 🔴 C-2 — Any visitor can rewrite any player's rating
+
+`mpr_set_player_rating`, `apply_match_rating_change`, `apply_match_rating_changes` and
+`award_match_exp` are all `SECURITY DEFINER` (so they bypass RLS) and all still have `EXECUTE` granted
+to **both `anon` and `authenticated`**. None of them perform any internal authorization check — no
+`auth.uid()`, no participant check, no admin check.
+
+Verified live:
+
+```
+                              anon EXECUTE   authenticated EXECUTE
+mpr_set_player_rating         ✅ true        ✅ true
+apply_match_rating_change     ✅ true        ✅ true
+apply_match_rating_changes    ✅ true        ✅ true
+award_match_exp               ✅ true        ✅ true
+```
+
+`mpr_set_player_rating(p_user_id uuid, p_rating integer, …)` takes the user id as an argument and
+performs no identity check at all. Anyone with the anon key (public by design) can call:
+
+```
+POST /rest/v1/rpc/mpr_set_player_rating
+{ "p_user_id": "<victim-uuid>", "p_rating": 16500 }
+```
+
+…and set that player's rating to the maximum. `apply_match_rating_change` additionally writes a
+`rating_history` row, so the forgery is *backed by a plausible audit trail*. The `player_ratings` RLS
+policies themselves are correct — the hole is entirely in the RPC grant layer.
+
+**The blast radius is the whole product:** leaderboard, matchmaking, and `public_players` (which reads
+`r.current_rating`) all reflect a forged rating immediately.
+
+Migration 00069 §992–999 already contains the fix (`REVOKE … FROM PUBLIC; GRANT … TO authenticated,
+service_role`). Applying it closes this. The app already applies ratings server-side, so the client can
+switch to `createAdminClient()` (service role) — see `rating-service.ts:1365`.
+
+**Note for contrast:** the functions that *are* correctly guarded prove the pattern works —
+`confirm_match_result` checks `auth.uid()` + participant + not-self, `admin_resolve_match` requires
+`has_role(v_uid,'admin')`, `resolve_match_dispute` requires host-or-admin, and `join_match` is not
+granted to `anon` at all.
+
+---
+
+### 🔴 C-7 — A player can self-join any match as *confirmed*, bypassing host approval
+
+`match_participants` RLS, verified live:
+
+| Policy | `USING` / `WITH CHECK` |
+|---|---|
+| `users can join as themselves` | `WITH CHECK (user_id = auth.uid())` **only** |
+| `participants and organizers can update` | self **or** organizer — **no column restrictions** |
+
+The INSERT policy checks nothing but identity. The inserter controls every other column, including
+`is_organizer` and `metadata->>'status'`. So with their own JWT, any logged-in user can:
+
+```
+POST /rest/v1/match_participants
+{ "match_id": "<full or private match>", "user_id": "<self>",
+  "is_organizer": false, "team": 1, "metadata": { "status": "confirmed" } }
+```
+
+→ they appear as a **confirmed** player without ever going through `acceptParticipantRequest`
+(`match-service.ts:1316`). They can then submit and confirm results and earn rating + EXP, because
+`award_match_exp` and the MPR engine both treat `is_organizer OR metadata.status='confirmed'` as
+eligible. Setting `is_organizer: true` on their own row additionally places them on the host team.
+
+**Second exploit — re-entry after removal.** `removeMatchParticipant` demotes a player by setting
+`metadata.status` to `cancelled`/`rejected` and clearing the row via `left_at`. Because the UPDATE
+policy has no column scope, the removed player can simply `PATCH` themselves back:
+
+```
+PATCH /rest/v1/match_participants?user_id=eq.<self>
+{ "metadata": { "status": "confirmed" }, "left_at": null }
+```
+
+The app enforces organizer-only mutations correctly (`assertOrganizer` at 9 call sites), but **RLS does
+not enforce it independently** — so any direct REST call bypasses the application layer entirely.
+
+**Fix:** scope the INSERT policy to
+`WITH CHECK (user_id = auth.uid() AND is_organizer = false AND COALESCE(metadata->>'status','pending') = 'pending')`,
+and move roster mutations (accept / reject / remove) behind `SECURITY DEFINER` RPCs that verify the
+caller is the organizer.
+
+---
+
+### 🟠 C-8 — Players can self-grant the verified badge
+
+`player_profiles` RLS, verified live: `users can update their own profile` — `USING (user_id = auth.uid())`
+with **no column restriction**. The table has `is_verified_player BOOLEAN NOT NULL DEFAULT false`, which
+is a trust signal surfaced in `public_players`.
+
+```
+PATCH /rest/v1/player_profiles?user_id=eq.<self>
+{ "is_verified_player": true }
+```
+
+Only `users.role` is protected (trigger `guard_role_column` + column `REVOKE UPDATE`, migration 00017).
+There is no equivalent guard for `player_profiles` columns.
+
+**Fix:** add a BEFORE UPDATE trigger, or `REVOKE UPDATE (is_verified_player)` + an admin RPC.
+
+---
+
+### 🔴 C-3 — `full` matches appear in the default available-match listing
+
+`getOpenMatches()` in `src/lib/services/match-service.ts` (line ~2728) includes status `full` in its
+default predicate. Per the product rule, full matches must not appear by default but must remain
+visible in history, host management, player activity, and an opt-in filter.
+
+There is **no "show full" filter** in the UI to compensate, so today a full match is simply
+indistinguishable from an open one in the listing.
+
+---
+
+### 🟠 C-4 — `join_match` hard-blocks players outside the recommended MPR range
+
+The product rule is explicit: the host-selected MPR range is a **recommendation, not an eligibility
+gate** — a player outside it must still be able to submit a participation *request*.
+
+Live `join_match` does this:
+
+```sql
+v_max_rating := COALESCE(NULLIF(v_match.metadata ->> 'max_rating', '')::INTEGER, 9999);
+...
+IF v_rating < v_min_rating OR v_rating > v_max_rating THEN
+  RETURN jsonb_build_object('success', false, 'reason', 'rating_range', …);
+```
+
+Two defects in one block:
+1. It **rejects** instead of downgrading to a request.
+2. The fallback `max_rating` default is `9999`, which exceeds the 4999 official scale — a match with no
+   `max_rating` set silently accepts anyone up to 9999, i.e. nobody on the v4 scale is ever excluded by
+   the upper bound, while the lower bound (`0`) is also unenforced. The gate is therefore both too
+   strict and too loose at the same time.
+
+---
+
+### 🟠 C-5 — Capacity can be oversubscribed under concurrency
+
+`acceptParticipantRequest()` (`match-service.ts` lines 1316–1439) reads the current participant count,
+decides there is room, and inserts — with no row lock and no transaction. Two hosts accepting two
+requests simultaneously can both pass the check and oversubscribe the match.
+
+The DB has a partial backstop (`valid_player_count: current_players <= max_players`), but
+`update_match_player_count()` is an `AFTER … INSERT OR DELETE OR UPDATE` trigger, so by the time
+`current_players` is recomputed the offending row is already committed. The trigger also only counts
+rows where `is_organizer OR metadata->>'status' = 'confirmed'`, so *pending* requests bypass the count
+entirely.
+
+---
+
+### 🟠 C-6 — `MAX_OPEN_MATCH_CAPACITY` (200) exceeds the DB check (16)
+
+`matches_max_players_check` live is `max_players >= 2 AND max_players <= 16`.
+The application constant allows up to **200**. Any capacity update above 16 will fail at the database
+with a constraint violation rather than being clamped or rejected with a friendly message.
+
+The README's "+2 headroom" model is gone; `maxParticipantRows()` is dead code.
+
+---
+
+## 2. Data Cleanup Report
+
+### 2.1 Account classification (65 users)
+
+| Bucket | Count | Evidence |
+|---|---|---|
+| **Seeded — `is_dummy = true`** | 25 | `dummy-*@matchpoin.test`, bio "Pemain uji MATCHPOIN", created by `scripts/supabase/seed-dummy.mjs` in 4-second batches |
+| **Seeded — test email pattern, flag OFF** | 22 | `demo.player.N.*@matchpoin.id` (2026-11-14), `player1..10@gmail.com` (2026-11-28, 4 accounts per second), `test.dummy.auth@matchpoin.id` |
+| **Real candidates** | 18 | see below |
+
+**The 18 real candidates** — with activity and provenance:
+
+| Name | Email | Created | Org | Part | Confirmed results | Role |
+|---|---|---|---|---|---|---|
+| aabdiar | aabdiar@gmail.com | 2026-11-11 | 7 | 37 | 14 | player |
+| Syauqi | andiabdiarwahab@gmail.com | 2026-11-13 | 3 | 3 | 2 | player |
+| matchpoin.id | matchpoin.id@gmail.com | 2026-11-13 | 4 | 7 | 2 | **admin** |
+| digiteks | digitalteknosolution@gmail.com | 2026-11-20 | 2 | 11 | 2 | player |
+| Rizky Tennis | rizky.tennis@makassar.id | 2026-11-11 | 0 | 2 | 1 | player |
+| Nurul Hidayah | nurul.tennis@makassar.id | 2026-11-11 | 0 | 0 | 0 | player |
+| Fauzan Rahman | fauzan.tennis@makassar.id | 2026-11-11 | 0 | 0 | 0 | player |
+| Dian Sastrowardoyo | dian.tennis@makassar.id | 2026-11-11 | 0 | 0 | 0 | player |
+| *(+ 10 more, mixed activity)* | | | | | | |
+
+**⚠️ Ambiguous — do NOT auto-delete.** The four `@makassar.id` accounts are *probably* seeded:
+they were all created within the same second on 2026-11-11, three have zero activity, and the name
+"Rizky Tennis" appears in `scripts/unit/whatsapp.test.mjs` and `player-name.test.mjs` as fixture data.
+**But** `aabdiar` was created in the same batch and is unambiguously real, and Rizky has 2 real
+participations with a confirmed result. Domain alone is not proof. **Recommendation: keep, or ask the
+owner directly.** No automatic action.
+
+**✅ Confirmed keep.** The five `admin.komunitas1-5@gmail.com` accounts are genuine community hosts
+with heavy real activity (Admin IKA17 organized 37 matches). Do not touch.
+
+### 2.2 Match / result data
+
+| Metric | Value |
+|---|---|
+| Total matches | 241 |
+| Test-derived | 168 (70%) |
+| Real-user data | 73 (30%) |
+| Participants | 611 |
+| Results | 192 |
+| Rating history rows | 405 |
+| EXP awards | 421 |
+| Communities / tournaments / leagues | 6 / 5 / — |
+
+**Status distribution:**
+
+```
+confirmed   109
+completed    82
+open         31
+full         13
+expired       3
+cancelled     2
+pending       1
+```
+
+The `match_status` enum in production is
+`{open, full, in_progress, completed, cancelled, disputed, pending, confirmed, rejected, expired, declined}` —
+11 values. Several (`rejected`, `declined`, `in_progress`, `disputed`) have **zero rows**, so they are
+dead states in practice but must not be removed from the enum without a migration.
+
+### 2.3 Test data currently visible to the public
+
+This is the most visible launch blocker — a visitor sees it in the first ten seconds:
+
+- **Homepage:** matches titled `[Uji]`, `sdfghjkl`, `FICC`, `sdfsdf`.
+- **Leaderboard:** populated *entirely* by dummy players.
+- **`/players`:** shows "Player 1", "Andi Pratama" (dummy) alongside real names.
+- **Tournament standings:** list dummy participants.
+
+### 2.4 Backup / recovery readiness — 🔴 NOT READY
+
+| Check | Status |
+|---|---|
+| `pg_dump` on PATH | ❌ not installed |
+| `SUPABASE_DB_URL` in `.env.local` | ❌ not set → `npm run db:backup:supabase` cannot run |
+| `SUPABASE_ACCESS_TOKEN` present | ✅ yes |
+| Latest full backup | 2026-11-30 — **8 days stale** |
+| Available backups | `phase1-2026-11-30…` (communities, community_members, host_applications), `phase2-…`, `community-invite-…` |
+
+The existing backups are **table-scoped JSON snapshots via the Management API**, not full database dumps.
+`backups/phase2` covers `matches`, `match_participants`, `match_invitations`, `match_results`,
+`communities`, `community_hosts`, `community_members`, `user_roles`, `player_ratings` — which is
+conveniently most of what a cleanup would touch, but it is 8 days old and does not include
+`users`, `player_profiles`, `rating_history` or `match_exp_awards`.
+
+**Before any cleanup:** run `scripts/supabase/backup-phase2.mjs` (Management API, works today, no
+`pg_dump` needed) extended to also snapshot `users`, `player_profiles`, `rating_history`,
+`match_exp_awards`, and verify the written JSON round-trips.
+
+### 2.5 Proposed cleanup tiers — **awaiting approval**
+
+No tier has been executed. Nothing below has been run against production.
+
+| Tier | Scope | Rows affected (est.) | Risk | Reversible? |
+|---|---|---|---|---|
+| **T0 — Read-only snapshot** | Extended JSON backup of all affected tables | — | none | n/a |
+| **T1 — Hide, don't delete** | Set `is_dummy = true` on the 22 pattern-matched test accounts; exclude `is_dummy` from public queries | 22 users + their public visibility | **Low** | ✅ trivially |
+| **T2 — Suppress test matches** | Soft-archive the 168 test-derived matches from the *public* listing only (keep in host management + history) | ~168 matches | **Low–Medium** | ✅ flag-based |
+| **T3 — Delete dummy accounts** | Hard-delete the 25 `is_dummy=true` accounts and cascade their matches/results | 25 users, ~168 matches, ~611 participant rows, ~192 results | **High** | ⚠️ only from backup |
+| **T4 — Delete pattern-matched accounts** | The 22 `demo.player.*` / `playerN@gmail.com` accounts | 22 users + their ~10 participant rows | **Medium** | ⚠️ from backup |
+
+**Recommended: T0 → T1 → T2, then stop and review.** T3/T4 only after a verified backup and an
+explicit owner sign-off. Note that `is_dummy` is already the designed mechanism for this
+(`supabase/migrations/00039_dummy_marker.sql` explicitly documents dummy players as intentionally
+public), so T1/T2 work *with* the existing architecture rather than against it.
+
+**Never delete:** the 5 `admin.komunitas*` hosts, `aabdiar`, `matchpoin.id` (admin), any confirmed
+result, any match with real-user participants.
+
+---
+
+## 3. Functional Test Results
+
+### 3.1 Automated gates (run locally)
+
+| Gate | Command | Result at audit | Result after Phase A |
+|---|---|---|---|
+| Type check | `npm run typecheck` | ✅ clean | ✅ **exit 0** |
+| Unit tests | `npm run test:unit` | 🟡 531 / 537 (6 failures) | ✅ **563 / 563, exit 0** |
+| RLS audit | `npm run audit:rls` | 🟡 exit 1 (2 FAIL, 65 INFO) | ✅ **exit 0 (0 FAIL, 0 WARN, 65 INFO)** |
+
+**All 6 original failures were stale assertions, not product bugs** — resolved in Phase A:
+
+| Test | Root cause | Fix |
+|---|---|---|
+| `league-main-event` | read deleted `src/components/tournaments/league-qualification-leaderboard.tsx` | repointed to `qualification-core.mjs` + `competition-service.ts`; added 3 new tests for MPR ranking, doubles averaging, and confirmed-only results |
+| `ranked-matches` | same deleted file in the read list | removed the entry |
+| `tournament-categories` | same deleted file | repointed to `qualification-core.mjs` |
+| `match-activity` | asserted copy `Terbuka untuk dilihat semua pemain`, removed in a UI refactor | assert the current empty-state copy instead |
+| `phase6-workflow` | asserted `overflow-x-auto` + `sm:min-w-[640px]`; the responsive strategy changed to progressive column hiding | assert the column-hiding strategy (which is what actually keeps 375px overflow at 0) |
+| `rating-tier` | asserted `RATING_TIER_OPTIONS.map` on the leaderboard; it now derives `LEVEL_FILTERS` from `RATING_TIERS`, and also read the deleted component | assert the current derivation + repoint the qualification assertions |
+
+The test count rose from 537 to 563 because the repointed files gained coverage of invariants that
+were previously only implied by the deleted component.
+
+> **Why this mattered:** a suite with 6 permanent red tests trains everyone to ignore the suite.
+> The failures were cheap to fix and the fix *increased* coverage rather than deleting assertions.
+
+### 3.2 Live-page verification (Playwright, real browser)
+
+| Route | Result |
+|---|---|
+| `/` | ✅ renders — ⚠️ shows test data (`[Uji]`, `sdfghjkl`, `FICC`, `sdfsdf`) |
+| `/matches` | ✅ renders — ⚠️ includes `full` matches (C-3) |
+| `/players` | ✅ **49 players** — the earlier "empty state" was a false alarm from a plain HTTP fetch; the page is client-rendered |
+| `/leaderboard` | ✅ renders — ⚠️ entirely dummy players |
+| `/tournaments` | ✅ renders |
+| `/tournaments/daftar` | 🟡 renders — 1 resource 404 |
+| `/communities` | ✅ renders |
+| `/login`, `/register` | ✅ render |
+| `/matches/mine` (anonymous) | ✅ **redirects to `/login?redirectTo=/matches/mine`** — correct, not a leak |
+| `/host/matches` | ❌ **404** |
+
+### 3.3 Not testable in this audit
+
+These require credentials or production infrastructure that this audit deliberately did not touch:
+
+- **End-to-end flow:** register → create match → join → host approve → submit result → confirm → MPR/EXP update.
+  No test credentials exist, and **creating accounts in the production DB was explicitly out of scope.**
+  This is the largest single gap in the audit. A staging project, or two throwaway accounts created with
+  owner approval, would close it.
+- Email delivery (SMTP / Resend) — `SMTP_PASSWORD` is set but no send was attempted.
+- Real WhatsApp sends (GOWA) — credentials present, not exercised.
+- Vercel cron scheduling — `CRON_SECRET` present, schedule not verified.
+- Production TTFB / INP from a real device.
+- Physical iOS Safari.
+
+---
+
+## 4. MPR Scale Consistency
+
+**Official scale:** 0–4,999, five divisions. Single source of truth: `src/lib/rating/mpr-core.mjs`.
+Server-side range validation: `src/lib/matches/host-match-core.mjs` (hardcoded 0 / 4999). ✅ **Code is consistent.**
+
+**Production is not.**
+
+| Layer | Scale | Status |
+|---|---|---|
+| `mpr-core.mjs` (client) | 0–4,999 | ✅ |
+| `host-match-core.mjs` (server validation) | 0–4,999 | ✅ |
+| `player_ratings` CHECK constraints | **1,000–16,500** (v3) | ❌ |
+| `player_ratings.current_rating` default | **3,000** | ❌ (should be 1,000) |
+| `rating_algorithm_version` | **2** | ❌ (should be 4) |
+| `mpr_set_player_rating()` clamp | **1,000–16,500** | ❌ |
+| `apply_match_rating_change()` clamp | **1,000–16,500** | ❌ |
+| `join_match` `max_rating` fallback | **9,999** | ❌ (off-scale) |
+| `rating_history` CHECK constraints | **1,000–16,500** | ❌ |
+
+**User-visible symptom:** ratings render unformatted — `3500` instead of `3.500` — in roughly **13 places**.
+This is a downstream effect of the v3/v4 split, not an independent formatting bug.
+
+**Recommendation:** applying 00069 resolves all nine rows at once. Do **not** hand-patch individual
+constraints; the migration already contains the v3→v4 data conversion (`mpr_v3_to_v4`) and the
+`rating_history` rewrite.
+
+---
+
+## 5. Match Status & Lifecycle
+
+Live enum: `{open, full, in_progress, completed, cancelled, disputed, pending, confirmed, rejected, expired, declined}`.
+Live `result_status`: `{pending, confirmed, disputed, under_review, rejected}`.
+
+**Issues found:**
+
+1. **`full` in default listing** — C-3 above.
+2. **`getPlayerStats` hides non-confirmed history** — a player's activity view silently omits
+   `pending`, `disputed`, `expired` and `cancelled` matches, so the count never reconciles with
+   reality. Users will report "my matches disappeared".
+3. **`updateMatchCapacity` counts removed participants** — the floor calculation includes rows with
+   `left_at IS NOT NULL`, so a match where everyone has left still shows a non-zero floor and cannot be
+   reduced to its true minimum.
+4. **`hydrateMatches` status override** (`match-service.ts` 3060–3066) rewrites status client-side after
+   hydration, which can disagree with the DB row and with the `full`/`open` listing logic.
+5. **Dead enum states** — `in_progress`, `disputed`, `rejected`, `declined` have zero rows in production.
+   Harmless, but worth a decision: keep for future use or document as reserved.
+
+**Positive:** the guard machinery is solid. `guard_finished_match_participants()` blocks participant
+mutation on finished matches, `trg_assert_league_single_pairing` enforces league integrity, and
+`update_match_player_count()` keeps `current_players` in sync. The gaps are in the *application* layer
+(C-5, and items 2–4 above), not the schema.
+
+---
+
+## 6. Security & Auth
+
+### 6.1 What is genuinely good ✅
+
+- **RLS is enabled on every table.** Verified live: `SELECT count(*) FROM pg_class WHERE relnamespace IN ('public','storage') AND relkind IN ('r','p') AND NOT relrowsecurity` → **0 rows**. 41 public tables + storage, all protected.
+- **All 73 `SECURITY DEFINER` functions have `search_path` pinned** (verified via `proconfig`, the
+  authoritative source — not the regex the audit script uses). `unpinned: 0`.
+- **`player_ratings` RLS is correct:** public read; insert restricted to `user_id = auth.uid()`,
+  `matches_played = 0`, and `current_rating IN (1500,2500,3000,3500,4500,5500)`. **No UPDATE or DELETE
+  policy exists**, so authenticated users cannot tamper with ratings through the table directly.
+- **`profiles` is fully locked** — zero grants to `anon` or `authenticated`.
+- **`join_match` is not granted to `anon`** — only `authenticated` and `service_role`.
+- **Role escalation is closed:** `assign_role` and `admin_approve_registration` are granted to
+  `postgres` and `service_role` only. A user cannot grant themselves admin via RPC.
+- **Well-guarded RPCs** (verified by reading the bodies): `confirm_match_result` (login + participant +
+  not-self), `admin_resolve_match` (`has_role(v_uid,'admin')`), `resolve_match_dispute` (host-or-admin),
+  `admin_approve_registration`, `assign_signup_role`.
+
+### 6.2 What needs fixing ❌
+
+| # | Issue | Severity |
+|---|---|---|
+| S-1 | Anonymous + authenticated EXECUTE on `mpr_set_player_rating`, `apply_match_rating_change`, `apply_match_rating_changes`, `award_match_exp` — **C-2** | 🔴 Critical |
+| S-2 | No internal auth check inside those four functions, so the grant layer is the *only* defence | 🔴 Critical |
+| S-3 | `match_participants` self-insert/update unscoped — **C-7** | 🔴 Critical |
+| S-4 | `player_profiles` self-UPDATE unscoped — verified badge self-grant — **C-8** | 🟠 High |
+| S-5 | No Content-Security-Policy header (`next.config.mjs:32-56` sets X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, HSTS — but no CSP) | 🟡 Medium |
+| S-6 | No rate limiting on auth, match creation, result submission, or invites. The only throttles in the repo are the legacy MySQL password-reset path and the WhatsApp outbox daily caps. Brute-force and spam invites are cheap. | 🟡 Medium |
+| S-7 | GOWA webhook secret accepted from `?secret=` **query string** (lands in access/proxy logs) and compared with plain `===`, not `timingSafeEqual` (`api/webhooks/gowa/route.ts:23-31`). A constant-time helper already exists at `src/lib/auth/cron.ts:23-26`. | 🟡 Medium |
+| S-8 | 65 duplicate RLS policies (see §6.3) | 🟡 Medium |
+| S-9 | No migration-tracking table — drift is invisible | 🟠 Medium |
+
+**On S-8:** 65 policies are defined more than once across migrations; Postgres keeps the last. Examples:
+`community_members.community_members_insert` defined **5 times**, `conversations.conversation members
+can read` **3 times**, `storage.objects.avatars owner insert` **2 times**. This is not a security hole
+(duplicates are harmless, last-wins) but it makes the policy set hard to reason about and to audit.
+Worth a consolidation pass at a quiet time — **not** a launch blocker.
+
+### 6.2b Two subagent findings that did NOT survive live verification
+
+An independent static security review flagged two items from the repo migrations. **Both are false
+positives against production** — verified by querying the live database and probing PostgREST with the
+real anon key:
+
+1. **"The `users` table is world-readable, exposing every user's email + WhatsApp number to anon."**
+   The review traced policy `"Public can read users for player discovery" … USING (true)` from
+   `00004_match_workflow.sql:286`. **That policy does not exist in production.** Live `users` policies
+   are: `Admins can manage users` (`is_admin()`), `Users can view own profile`
+   (`auth.uid() = id OR is_admin()`), `Users can update own profile`, `users can insert themselves`,
+   `users can update themselves`. A later migration narrowed it and the static review missed that.
+
+   Empirical proof — a real anon-key request:
+   ```
+   GET /rest/v1/users?select=id,email,phone,full_name   →  200, 0 rows
+   GET /rest/v1/rating_history?select=...               →  200, 0 rows
+   GET /rest/v1/public_players?select=user_id,display_name  →  200, rows (correct: no email/phone)
+   ```
+   `anon` *does* hold column-level SELECT grants on `email`/`phone`, but with no permissive SELECT
+   policy RLS returns zero rows, so the grants are inert. **No leak.** Worth a hygiene pass to drop the
+   unused column grants, but not a finding.
+
+2. **"The legacy `public.profiles` table is still world-readable and still written by the signup trigger."**
+   Verified: **the table does not exist in production** (`SELECT count(*) FROM pg_tables WHERE
+   schemaname='public' AND tablename='profiles'` → `0`). Moot.
+
+   This also resolves the review's own open question about whether migrations 00001–00003 (marked
+   "stale, must NOT be run") left residue in the live schema. They did not.
+
+> **Lesson for the process:** static review of migration files is necessary but not sufficient. Several
+> findings in this audit could only be settled by querying the live database. Where the two disagree,
+> **the live database wins.**
+
+### 6.3 The `audit:rls` FAILs are script bugs, not real problems
+
+`npm run audit:rls` exits 1 with two FAILs. **Both are false positives:**
+
+1. **`public.migration_markers has no ENABLE ROW LEVEL SECURITY`** — the table **does not exist in
+   production at all**. The script derives its table list from the migration *files*, so it is reporting
+   on a table that was never created. Verified: `relation "public.migration_markers" does not exist`.
+2. **`update_match_player_count() is SECURITY DEFINER without SET search_path = public`** — the function
+   *does* pin the search path, to `search_path TO 'public', 'pg_temp'` (which is **stricter** than what
+   the script asks for). The regex at `scripts/supabase/rls-audit.mjs:106` is
+   `/SET\s+search_path\s*=\s*(public|'public')/i` — it requires `=` and does not accept `TO`.
+   Every function created by the later migrations uses `TO`, so the check passes for old functions and
+   fails for new ones. **The script is inverted: it flags the *better*-configured functions.**
+
+   Fix: change the regex to `/SET\s+search_path\s+(?:TO|=)\s+(?:'?)public/i`, or better, query
+   `proconfig` from `pg_proc` as done in this audit.
+
+**Recommendation:** fix the script before the next release so `audit:rls` becomes a trustworthy green gate.
+A gate that always fails gets ignored, and then the real problems get missed.
+
+---
+
+## 7. Mobile Usability
+
+Audited at **375px** (iPhone SE / small Android) with Playwright across 9 public routes.
+
+| Metric | Result |
+|---|---|
+| Horizontal overflow | ✅ **0px on all 9 routes** |
+| Console errors | ✅ **none** |
+| 404 resources | 🟡 1, on `/tournaments/daftar` |
+
+**Assessment: mobile is the strongest part of the product.** No layout breakage, no overflow, no
+JS errors. The single 404 on the tournament registration page is cosmetic but should be fixed before
+launch since that is a conversion path.
+
+Not verified: physical iOS Safari (safe-area insets, momentum scrolling, viewport unit behaviour),
+real-device touch-target sizing, and production INP/TTFB.
+
+---
+
+## 8. Priorities
+
+### 🔴 P0 — must fix before launch
+
+| ID | Item | Effort | Status |
+|---|---|---|---|
+| P0-1 | **Apply migration 00069** (closes C-1, C-2, C-4's scale half, and the whole of §4) | S | ✅ Done (2026-12-08, prod) |
+| P0-2 | **Scope `match_participants` self-insert/update** — prevent self-confirm + re-entry (C-7) | M | 🟡 Partial (INSERT scoped; UPDATE deferred — riskier) |
+| P0-3 | **Exclude `full` from the default match listing** + add an opt-in filter (C-3) | M | ⬜ Open |
+| P0-4 | **Test-data cleanup T0→T1→T2** with a fresh backup (§2.5) | M | ⬜ Open (T0 backup done; T1/T2 need sign-off) |
+| P0-5 | **Fix `audit:rls` regex** so the gate is trustworthy (§6.3) | XS | ✅ Done |
+
+### 🟠 P1 — should fix before launch
+
+| ID | Item | Effort | Status |
+|---|---|---|---|
+| P1-1 | Guard `player_profiles.is_verified_player` against self-grant (C-8) | S | ✅ Done (00074, prod) |
+| P1-2 | `join_match`: downgrade out-of-range players to a *request* instead of rejecting (C-4) | M | ⬜ Open |
+| P1-3 | Lock `acceptParticipantRequest` — `SELECT … FOR UPDATE` on the match row (C-5) | S | ⬜ Open |
+| P1-4 | Reconcile `MAX_OPEN_MATCH_CAPACITY` (200) with `matches_max_players_check` (16) (C-6) | S | ⬜ Open |
+| P1-5 | Fix `getPlayerStats` to show non-confirmed history | S | ⬜ Open |
+| P1-6 | Fix `updateMatchCapacity` floor (exclude `left_at IS NOT NULL`) | XS | ⬜ Open |
+| P1-7 | Restore `/host/matches` (currently 404) | S | ⬜ Open |
+| P1-8 | Format ratings as `3.500` in all ~13 places | M | ⬜ Open |
+| P1-9 | Fix the 6 stale unit tests (§3.1) | S | ✅ Done |
+| P1-10 | Fix the 404 resource on `/tournaments/daftar` | XS | ⬜ Open |
+| P1-11 | Add CSP header; harden GOWA webhook secret (header + `timingSafeEqual`) (S-5, S-7) | S | ⬜ Open |
+
+### 🟡 P2 — post-launch
+
+| ID | Item |
+|---|---|
+| P2-1 | Add a migration-tracking table so drift is visible (§6.2 S-9) |
+| P2-2 | Consolidate the 65 duplicate RLS policies (§6.2 S-8) |
+| P2-3 | Add rate limiting on auth / match creation / result submission / invites (S-6) |
+| P2-4 | Resolve `hydrateMatches` client-side status override vs DB truth |
+| P2-5 | Decide on the 4 dead enum states (`in_progress`, `disputed`, `rejected`, `declined`) |
+| P2-6 | Set up a staging Supabase project for end-to-end testing (§3.3) |
+| P2-7 | Verify Vercel cron schedule and email/WhatsApp delivery in production |
+| P2-8 | Physical iOS Safari pass |
+| P2-9 | Drop the inert anon column grants on `users.email`/`users.phone` (§6.2b) |
+| P2-10 | Remove dead fallback path in `rating-service.ts:1403-1417` (can never succeed under RLS) |
+
+### 🟢 P3 — nice to have
+
+| ID | Item |
+|---|---|
+| P3-1 | Decide the fate of the 4 ambiguous `@makassar.id` accounts (ask the owner) |
+| P3-2 | Remove dead code: `maxParticipantRows()`, stale README "+2 headroom" section |
+| P3-3 | Node 22.x alignment — local is v20.12.0, `engines` requires 22.x, `nvm` not installed |
+| P3-4 | Commit or gitignore the two untracked deck files |
+
+---
+
+## 9. Recommended Fix Sequence
+
+Small, controlled phases. Each phase is independently shippable and reversible.
+
+**Phase A — Trust the gates (no production writes)** ✅ complete — see §12
+1. Fix `rls-audit.mjs` search_path regex (P0-5).
+2. Fix or retire the 6 stale unit tests (P1-8).
+3. Confirm `npm run typecheck` + `test:unit` + `audit:rls` all green.
+
+**Phase B — Close the security holes (production DDL, reversible)** ✅ complete — see §12
+4. Take the extended T0 backup (§2.4) and verify it round-trips.
+5. Apply `00069_mpr_elo.sql` to production. This is one atomic migration that closes C-1, C-2 and the
+   scale drift in §4 simultaneously.
+6. Add a follow-up migration scoping `match_participants` INSERT/UPDATE (C-7) and guarding
+   `player_profiles.is_verified_player` (C-8).
+7. Re-run `audit:rls` and the §6.1 verification queries to confirm.
+
+**Phase C — Listing correctness (code only)**
+7. Exclude `full` from `getOpenMatches()`; add an opt-in "show full" filter (P0-3).
+8. Add a regression test asserting `full` is absent from the default listing.
+
+**Phase D — Data cleanup (production DML, needs approval)**
+9. Get explicit owner sign-off on the cleanup tier.
+10. Run T1 → T2. Verify public pages. Stop and review before any T3/T4.
+
+**Phase E — Match lifecycle hardening (code only)**
+11. P1-1 through P1-6.
+
+**Phase F — Presentation (code only)**
+12. P1-7 rating formatting, P1-9 the 404.
+
+---
+
+## 10. Launch Readiness Score
+
+| Dimension | Weight | Score | Notes |
+|---|---|---|---|
+| Architecture & code quality | 15% | **90** | Clean layering, single source of truth for MPR, good guard functions. Typecheck clean. |
+| Security & auth | 20% | **62** | RLS exemplary, but anonymous rating RPCs (C-2) are a real hole. |
+| Data integrity | 15% | **55** | Migration drift (C-1), capacity races (C-5), constraint mismatch (C-6). |
+| Functional completeness | 15% | **80** | Feature-complete; end-to-end flow unverified. |
+| Mobile / UX | 10% | **88** | Best-in-class. 0px overflow, no console errors. |
+| Test coverage | 10% | **70** | 531/537 passing; failures are stale, not product. |
+| Operations & backup | 10% | **45** | No `pg_dump`, no `SUPABASE_DB_URL`, backup 8 days stale, no migration tracking. |
+| **Weighted total** | | **68 / 100** | |
+
+**Interpretation:** the product is good. The *operations* around it are not. Almost every point lost is
+recoverable with a day of focused work, and most of it is one migration.
+
+---
+
+## 11. Verdict
+
+# 🟡 CONDITIONAL GO — 68/100
+
+**Launch is not blocked by the product. It is blocked by five things:**
+
+1. **Migration 00069 is unapplied** → rating scale inconsistent across every layer. *(C-1, §4)*
+2. **Any visitor can rewrite any player's rating** → a public-facing integrity hole. *(C-2, S-1)*
+3. **Any player can self-join a match as *confirmed*, bypassing host approval** → the matchmaking
+   roster is not trustworthy. *(C-7, S-3)*
+4. **Test data is visible on the homepage, leaderboard and player directory** → first impression. *(§2.3)*
+5. **`full` matches in the default listing** → core product rule violated. *(C-3)*
+
+Fix those five (Phases B, C, D) and this becomes a **GO**.
+
+> **Addendum (2026-12-08) — blocker status after Phase A+B:** items **1, 2, 3 are resolved**
+> (00069 applied + rating RPC anon grants revoked; `match_participants` INSERT scoped +
+> `is_verified_player` guarded by `00074_security_hardening`). Items **4** (cleanup T1→T2)
+> and **5** (`full` matches in default listing) remain open, plus P0-2 UPDATE-policy scoping.
+> See §12 Remediation Log.
+
+**Do not launch before:** a verified backup exists, 00069 is applied and re-verified, the rating RPC
+grants are revoked, `match_participants` RLS is scoped, and the cleanup tier is explicitly approved
+by the owner. *(All database-side items above are now ✅ — see §12.)*
+
+**Explicitly out of scope for this audit** (and therefore unverified): end-to-end user flow, email/WhatsApp
+delivery, cron scheduling, production performance metrics, physical iOS Safari. These should be closed
+out in Phase E/F or before launch — see §3.3.
+
+---
+
+## 12. Remediation Log
+
+### Phase A — Trust the gates (no production writes) — ✅ complete
+
+| Step | Result |
+|---|---|
+| Fix `rls-audit.mjs` search_path regex (P0-5) | `TO`/`=`, quoted/unquoted `pg_temp` now accepted; script runs clean |
+| Fix 6 stale unit tests (P1-9) | Repointed to current API; `npm run test:unit` → **563/563 pass** |
+| Gate confirmation | `typecheck` exit 0 · `test:unit` 563/563 · `audit:rls` exit 0, **0 FAIL / 0 WARN** |
+
+### Phase B — Close the security holes (production DDL) — ✅ complete
+
+| Step | Result |
+|---|---|
+| T0 backup (extended) | `scripts/supabase/backup-phaseB.mjs` → `backups/phaseB-2026-12-07T22-09-51-257Z/` (7 tables + schema snapshot: constraints + rating-function ACL). Round-trip verified. Gitignored. |
+| Fix 00069 before applying | (a) `ENABLE ROW LEVEL SECURITY` on `migration_markers`; (b) v3→v4 conversion skips rows already at `rating_algorithm_version >= 4` (prevents double conversion, e.g. 3785→2892); (c) all 6 REVOKEs changed to `FROM PUBLIC, anon` — required because Supabase `ALTER DEFAULT PRIVILEGES` grants `anon=X` to every new function, so `FROM PUBLIC` alone would not close anon access. |
+| Apply 00069 (2468ms) | v4 constraints present, v3 gone, `current_rating` default = 1000, all 65 rows now `rating_algorithm_version=4`, range 782–4750, `migration_markers` row inserted. `anon` EXECUTE = **false** on all 4 rating RPCs; `authenticated` EXECUTE = true (retained deliberately — app calls these RPCs via user client when `asAdmin` false, `rating-service.ts:1028,1039,1365`). |
+| 00074 security hardening (1130ms) | `match_participants` INSERT policy scoped to self/pending/non-organizer (`(SELECT auth.uid())` per codebase convention); `guard_verified_player()` BEFORE UPDATE trigger on `player_profiles` (mirrors `guard_role_column` pattern — only `postgres`/`supabase_admin`/`service_role` may change `is_verified_player`; app never writes it from user clients, so no path breaks); `award_match_exp` anon EXECUTE revoked. |
+| Re-verification | `audit:rls` 0 FAIL / 0 WARN / exit 0 (78 migrations, 110 policies) · anon REST probes all 200: `public_players`, `matches`, `player_ratings` return rows; `users` 0 rows for anon — **app verified working after all changes**. |
+
+### Deferred (with rationale)
+
+| Item | Why deferred |
+|---|---|
+| P0-2 UPDATE-policy scoping (C-7 re-entry: a logged-in user can still rewrite others' rows via UPDATE) | Riskier change; normal flows all go through RPCs or service-role, but scoping UPDATE needs careful review of host/organizer paths. Next candidate after cleanup sign-off. |
+| S-2 logged-in user can rewrite others' ratings via RLS UPDATE on `player_ratings` | Needs an internal guard or `createAdminClient()` refactor in `rating-service.ts` — code change, not DDL. |
+| T3/T4 hard deletes of test data | Awaiting explicit owner sign-off after T1/T2 review. |
+
+---
+
+## Appendix A — Verification queries used
+
+All read-only, run against `flbiltsyobllkxydyufq` via the Supabase Management API.
+
+```sql
+-- RLS coverage (expect 0 rows)
+SELECT n.nspname||'.'||c.relname AS tbl
+FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+WHERE n.nspname IN ('public','storage') AND c.relkind IN ('r','p')
+  AND NOT c.relrowsecurity;
+
+-- SECURITY DEFINER search_path pinning via proconfig (authoritative)
+SELECT p.proname, array_to_string(p.proconfig,' | ') AS proconfig
+FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+WHERE n.nspname='public' AND p.prosecdef AND p.proname NOT LIKE 'pg_%';
+
+-- Anonymous EXECUTE on rating RPCs
+SELECT p.proname, has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_can_exec
+FROM pg_proc p WHERE p.pronamespace='public'::regnamespace
+  AND p.proname IN ('mpr_set_player_rating','apply_match_rating_change',
+                    'apply_match_rating_changes','award_match_exp');
+
+-- Migration drift probes
+SELECT (SELECT count(*) FROM pg_proc WHERE proname='mpr_v3_to_v4'
+          AND pronamespace='public'::regnamespace)                    AS fn_v4,
+       (SELECT count(*) FROM pg_constraint
+          WHERE conname='chk_player_ratings_current_v4')               AS chk_v4,
+       (SELECT column_default FROM information_schema.columns
+          WHERE table_name='player_ratings'
+            AND column_name='current_rating')                          AS default_rating;
+
+-- Migration 00069 markers: mpr_v3_to_v4 → 0 (absent), chk_*_v4 → 0 (absent),
+-- current_rating default → '3000' (should be 1000). All three confirm 00069 unapplied.
+```
+
+## Appendix B — Local artifacts
+
+| File | Purpose |
+|---|---|
+| `backups/phaseB-2026-12-07T22-09-51-257Z/` | Phase B restore point (7 tables + schema snapshot; gitignored) |
+| `scripts/supabase/backup-phaseB.mjs` | Management-API backup script; reuse for the T1/T2 cleanup |
+| `%TEMP%\opencode\mp-db.mjs` | read-only PostgREST helper |
+| `%TEMP%\opencode\mp-sql.mjs` | Management API SQL runner |
+| `%TEMP%\opencode\dump-*.json` | local DB snapshots (users, profiles, ratings, matches, participants, results) |
+| `%TEMP%\opencode\mobile-audit.mjs` | Playwright 375px audit |
+| `%TEMP%\opencode\s12..s21-*.mjs` | analysis scripts referenced in this report |

@@ -27,7 +27,7 @@ const migration = await read("supabase/migrations/00045_remove_mixed_doubles_lea
 const registerRoute = await read("src/app/api/tournaments/register/route.ts");
 const tournamentsPage = await read("src/app/tournament/page.tsx");
 const leaguePage = await read("src/app/tournament/daftar/page.tsx");
-const leaderboard = await read("src/components/tournaments/league-qualification-leaderboard.tsx");
+const qualificationCore = await read("src/lib/tournaments/qualification-core.mjs");
 const standingsService = await read("src/lib/supabase/competition-service.ts");
 
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -188,16 +188,18 @@ test("form pendaftaran tidak lagi menampilkan pilihan level", () => {
   }
 });
 
-test("leaderboard memakai 8 besar Beginner + 8 besar Intermediate per kategori", () => {
-  assert.match(leaderboard, /qualificationClassOfRating/);
-  assert.match(leaderboard, /selectQualificationSlots/);
-  assert.match(leaderboard, /QUALIFICATION_SLOTS/);
-  assert.match(leaderboard, /rating tertinggi setiap kategori bisa daftar ke Main Event/);
-  assert.match(leaderboard, /pemain single atau/);
-  assert.match(leaderboard, /team doubles/);
-  // Filter kategori tunggal/ganda dihapus; hanya kelas Beginner/Intermediate/Advanced.
-  assert.doesNotMatch(leaderboard, /LEAGUE_CATEGORIES\.map\(\(entry\) => \(\s*<Button/);
-  assert.match(leaderboard, /"advanced"/);
+test("klasemen memakai 8 besar Beginner + 8 besar Intermediate per kategori", () => {
+  assert.match(qualificationCore, /export function qualificationClassOfRating/);
+  assert.match(qualificationCore, /export function selectQualificationSlots/);
+  assert.match(qualificationCore, /export const QUALIFICATION_SLOTS = 8/);
+  // Kelas dibentuk dari MPR lewat ratingTierOf, lalu dipetakan ke 3 kelas.
+  assert.match(qualificationCore, /import \{ ratingTierOf \} from "\.\.\/rating\/rating-tier-core\.mjs"/);
+  assert.match(qualificationCore, /tier === "novice" \|\| tier === "beginner"/);
+  assert.match(qualificationCore, /tier === "intermediate" \|\| tier === "upper-intermediate"/);
+  // Slot hanya diambil untuk beginner + intermediate; advanced tidak memperebutkan slot.
+  assert.match(qualificationCore, /const byClass = new Map\(\[\s*\n\s*\["beginner", \[\]\],\s*\n\s*\["intermediate", \[\]\],\s*\n\s*\]\)/);
+  // Filter kategori tunggal/ganda sudah diganti filter kelas.
+  assert.doesNotMatch(qualificationCore, /LEAGUE_CATEGORIES/);
 });
 
 test("klasemen menghitung MPR tim (rata-rata) dan kelas dari rating", () => {

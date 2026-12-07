@@ -111,18 +111,18 @@ test("setiap permukaan filter menawarkan kelima tingkat", async () => {
   const createForm = await read("src/components/matches/create-match-form.tsx");
   assert.match(createForm, /RATING_TIER_OPTIONS\.map/);
 
-  // Leaderboard utama.
+  // Leaderboard utama. Filter diturunkan dari RATING_TIERS (lima kategori MPR),
+  // dan status "all" dicapai dengan klik ulang filter yang sedang aktif.
   const leaderboard = await read("src/app/leaderboard/leaderboard-client.tsx");
-  assert.match(leaderboard, /RATING_TIER_OPTIONS\.map/);
+  assert.match(leaderboard, /const LEVEL_FILTERS = RATING_TIERS\.map/);
+  assert.match(leaderboard, /LEVEL_FILTERS\.map\(\(option\) =>/);
   assert.match(leaderboard, /params\.set\("level", selectedLevel\)/);
 
   // Leaderboard liga memakai KELAS KUALIFIKASI (Beginner/Intermediate/Advanced)
   // dari MPR, bukan enam tingkat MPR terpisah.
-  const tournament = await read(
-    "src/components/tournaments/league-qualification-leaderboard.tsx"
-  );
-  assert.match(tournament, /qualificationClassOfRating\(row\.rating\)/);
-  assert.match(tournament, /"advanced"/);
+  const qualification = await read("src/lib/tournaments/qualification-core.mjs");
+  assert.match(qualification, /export function qualificationClassOfRating\(rating\)/);
+  assert.match(qualification, /return "advanced"/);
 
   // Beranda memakai rentang yang sama.
   const home = await read("src/app/page.tsx");
