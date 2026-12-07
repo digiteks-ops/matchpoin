@@ -25,7 +25,7 @@ import { CommunityLogo } from "@/components/community/community-logo";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import { PlayerName } from "@/components/players/player-name";
 import { openChatWidget } from "@/components/chat/floating-chat-events";
-import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
+import { formatPlayerName, formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import {
   matchSharePath,
   matchShareUrl,
@@ -1022,7 +1022,7 @@ export function MatchDetailClient({
             <div className="flex flex-wrap gap-2 text-[11px] text-slate-500">
               <Badge variant="secondary">{match.umpireOption === "dengan_wasit" ? "Dengan Wasit" : "Tanpa Wasit"}</Badge>
               {match.umpireName && <Badge variant="secondary">Wasit: {match.umpireName}</Badge>}
-              <Badge variant="secondary">Rating MPR {Math.round(match.minRating)}+</Badge>
+              <Badge variant="secondary">Rating MPR {formatRatingValue(match.minRating) ?? "0"}+</Badge>
               <Badge variant="secondary">Saran: Race to {raceTo}</Badge>
               <Badge variant="secondary">Saran: ganti sisi di {switchAt} poin</Badge>
               {match.status !== "cancelled" && (

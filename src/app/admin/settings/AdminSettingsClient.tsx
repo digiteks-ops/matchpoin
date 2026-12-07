@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import { Input } from "@/components/ui/input";
 import {
   Search,
@@ -418,7 +419,7 @@ export default function AdminSettingsClient({
                             <td className="py-3">
                               {hasRating ? (
                                 <span className="font-bold text-matchpoin-navy">
-                                  {Math.round(Number(player?.current_rating))}
+                                  {formatRatingValue(player?.current_rating) ?? "—"}
                                 </span>
                               ) : player ? (
                                 <span className="text-slate-400 text-xs">Belum ada rating</span>

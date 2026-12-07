@@ -67,7 +67,7 @@ test("rentang MPR dinormalisasi dan dievaluasi di server", () => {
   assert.equal(isWithinRatingRange(999, 1000, 1400), false);
   assert.equal(isWithinRatingRange(1401, 1000, 1400), false);
   assert.equal(isWithinRatingRange(1200, null, null), true);
-  assert.equal(ratingRangeLabel(1000, 1400), "MPR 1000–1400");
+  assert.equal(ratingRangeLabel(1000, 1400), "MPR 1.000–1.400");
   assert.equal(ratingRangeLabel(null, null), "Semua level MPR");
 });
 

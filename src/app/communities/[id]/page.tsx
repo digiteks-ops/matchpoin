@@ -14,6 +14,7 @@ import { CommunityMembershipActions } from "@/components/community/community-mem
 import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/errors";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import {
   getCommunity,
   getCommunityLeague,
@@ -241,7 +242,7 @@ export default async function CommunityPage({
                           </span>
                         </td>
                         <td className="py-2 pr-1 text-right font-semibold text-matchpoin-navy">
-                          {row.rating ?? "-"}
+                          {formatRatingValue(row.rating) ?? "-"}
                         </td>
                         <td className="hidden py-2 pr-2 text-right text-slate-600 sm:table-cell">
                           {row.played}

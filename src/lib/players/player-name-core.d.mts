@@ -4,7 +4,7 @@ export function playerNameBase(name: unknown): string;
 
 export function formatRatingValue(
   rating: number | string | null | undefined
-): number | null;
+): string | null;
 
 export function formatPlayerName(
   name: string | null | undefined,

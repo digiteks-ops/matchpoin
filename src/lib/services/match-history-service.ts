@@ -258,8 +258,9 @@ export async function getPlayerStats(userId: string, recentLimit = 5): Promise<P
     .maybeSingle();
 
   const allHistory = await getMatchHistory(userId, 100);
-  // Ranking and history only count CONFIRMED matches; pending/disputed/rejected
-  // results never contribute to wins, losses, or rating history.
+  // Statistik (menang/kalah/win rate) hanya menghitung pertandingan
+  // terkonfirmasi — hasil pending/disputed/rejected tidak pernah berkontribusi
+  // pada wins, losses, atau rating history.
   const history = allHistory.filter((entry) => entry.resultStatus === "confirmed");
 
   // Perubahan rating per pertandingan: diambil dari rating_history, yang ditulis
@@ -287,7 +288,11 @@ export async function getPlayerStats(userId: string, recentLimit = 5): Promise<P
     ])
   );
 
-  const withRating = history.map((entry) => {
+  // Daftar aktivitas memakai SELURUH riwayat (termasuk pending, disputed,
+  // cancelled, expired) supaya pemain bisa merekonsiliasi "pertandingan saya
+  // mana saja" — audit 2026-12 P1-5. Rating change hanya ada untuk match yang
+  // hasilnya terkonfirmasi (rating_history hanya ditulis saat itu), sisanya null.
+  const withRating = allHistory.map((entry) => {
     const change = ratingByMatch.get(entry.id);
     return {
       ...entry,

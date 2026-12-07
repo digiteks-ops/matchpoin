@@ -565,7 +565,7 @@ real-device touch-target sizing, and production INP/TTFB.
 | ID | Item | Effort | Status |
 |---|---|---|---|
 | P0-1 | **Apply migration 00069** (closes C-1, C-2, C-4's scale half, and the whole of §4) | S | ✅ Done (2026-12-08, prod) |
-| P0-2 | **Scope `match_participants` self-insert/update** — prevent self-confirm + re-entry (C-7) | M | 🟡 Partial (INSERT scoped; UPDATE deferred — riskier) |
+| P0-2 | **Scope `match_participants` self-insert/update** — prevent self-confirm + re-entry (C-7) | M | ✅ Done (INSERT 00074; UPDATE trigger 00078, prod) |
 | P0-3 | **Exclude `full` from the default match listing** + add an opt-in filter (C-3) | M | ✅ Done (code, Phase C) |
 | P0-4 | **Test-data cleanup T0→T1→T2** with a fresh backup (§2.5) | M | ✅ Done (T1+T2; T3/T4 deferred) |
 | P0-5 | **Fix `audit:rls` regex** so the gate is trustworthy (§6.3) | XS | ✅ Done |
@@ -578,13 +578,13 @@ real-device touch-target sizing, and production INP/TTFB.
 | P1-2 | `join_match`: downgrade out-of-range players to a *request* instead of rejecting (C-4) | M | ✅ Done (00076, prod) |
 | P1-3 | Lock `acceptParticipantRequest` — `SELECT … FOR UPDATE` on the match row (C-5) | S | ✅ Done (00077 trigger, prod) |
 | P1-4 | Reconcile `MAX_OPEN_MATCH_CAPACITY` (200) with `matches_max_players_check` (16) (C-6) | S | ✅ Done (code, Phase E) |
-| P1-5 | Fix `getPlayerStats` to show non-confirmed history | S | ⬜ Open |
+| P1-5 | Fix `getPlayerStats` to show non-confirmed history | S | ✅ Done (code, Phase F) |
 | P1-6 | Fix `updateMatchCapacity` floor (exclude `left_at IS NOT NULL`) | XS | ✅ Done (verified already fixed in code) |
-| P1-7 | Restore `/host/matches` (currently 404) | S | ⬜ Open |
-| P1-8 | Format ratings as `3.500` in all ~13 places | M | ⬜ Open |
+| P1-7 | Restore `/host/matches` (currently 404) | S | ✅ Done (hub page, Phase F) |
+| P1-8 | Format ratings as `3.500` in all ~13 places | M | ✅ Done (Phase F) |
 | P1-9 | Fix the 6 stale unit tests (§3.1) | S | ✅ Done |
-| P1-10 | Fix the 404 resource on `/tournaments/daftar` | XS | ⬜ Open |
-| P1-11 | Add CSP header; harden GOWA webhook secret (header + `timingSafeEqual`) (S-5, S-7) | S | ⬜ Open |
+| P1-10 | Fix the 404 resource on `/tournaments/daftar` | XS | ✅ Done (redirect, Phase F) |
+| P1-11 | Add CSP header; harden GOWA webhook secret (header + `timingSafeEqual`) (S-5, S-7) | S | ✅ Done (Phase F) |
 
 ### 🟡 P2 — post-launch
 
@@ -640,8 +640,8 @@ Small, controlled phases. Each phase is independently shippable and reversible.
 **Phase E — Match lifecycle hardening (code only)** ✅ complete (P1-1…P1-4, P1-6) — see §12
 11. P1-1 through P1-6.
 
-**Phase F — Presentation (code only)**
-12. P1-7 rating formatting, P1-9 the 404.
+**Phase F — Presentation & remaining P1 (code only)** ✅ complete — see §12
+12. P1-5 history, P1-7 `/host/matches`, P1-8 rating formatting, P1-10 the `/tournaments/daftar` 404, P1-11 CSP + GOWA webhook.
 
 ---
 
@@ -682,8 +682,14 @@ Fix those five (Phases B, C, D) and this becomes a **GO**.
 > resolved.** 1–3: 00069 applied + rating RPC anon grants revoked; `match_participants` INSERT
 > scoped + `is_verified_player` guarded (00074). 4: test-data cleanup T1+T2 executed (00075 +
 > service-layer `is_dummy` filter + seed-match suppression). 5: `full` matches excluded from the
-> default listing with an opt-in filter (Phase C). Remaining deferred work (P0-2 UPDATE-policy
-> scoping, S-2, T3/T4) is post-launch. See §12 Remediation Log.
+> default listing with an opt-in filter (Phase C).
+>
+> **Addendum (2026-12-08, phases E+F) — all P1 items closed:** capacity race backstop (00077),
+> MPR range as recommendation (00076), player activity history, `/host/matches` hub, rating
+> formatting `3.500` across all surfaces, `/tournaments/daftar` redirect, CSP header, GOWA webhook
+> `timingSafeEqual`, and the C-7 UPDATE-policy scoping via trigger 00078 (self-confirm, re-entry,
+> and `is_organizer` self-escalation all blocked; legitimate invite-response / re-request / cancel
+> transitions preserved). Remaining deferred work (S-2, T3/T4, P3-1) is post-launch. See §12.
 
 **Do not launch before:** a verified backup exists, 00069 is applied and re-verified, the rating RPC
 grants are revoked, `match_participants` RLS is scoped, and the cleanup tier is explicitly approved
@@ -734,7 +740,7 @@ out in Phase E/F or before launch — see §3.3.
 | T2 — suppress test matches | No DB change needed: seed matches are already marked `metadata.seed='dummy'` (00039). Of the 168 test-derived matches only **1** was still upcoming+open (organizer `dummy-andi.pratama`); the rest are past → history only. Code: `isSeedMatch`/`filterSeedMatches` in `listing-core.mjs`; applied in `getOpenMatches` (before hydration) and `selectScheduleCards` (home beranda). Host management / history / player activity untouched. |
 | Gates | typecheck 0 · unit tests **575/575** · `audit:rls` 0 FAIL/0 WARN · production build exit 0. |
 
-### Phase E — Match lifecycle hardening (production DDL + code) — ✅ complete (P1-5 open)
+### Phase E — Match lifecycle hardening (production DDL + code) — ✅ complete
 
 | Step | Result |
 |---|---|
@@ -744,11 +750,23 @@ out in Phase E/F or before launch — see §3.3.
 | P1-6 — `updateMatchCapacity` floor | Verified already fixed in current code (roster filter excludes `left_at !== null`, ~line 1988). No change needed. |
 | Gates | typecheck 0 · unit tests **575/575** · `audit:rls` 0 FAIL/0 WARN (81 migrations) · production build exit 0. |
 
+### Phase F — Presentation & remaining P1 (code only) — ✅ complete
+
+| Step | Result |
+|---|---|
+| P1-5 — player activity history | `getPlayerStats` statistik (menang/kalah/win rate) tetap hanya terkonfirmasi, tetapi daftar aktivitas (`recentMatches`) kini dibangun dari **seluruh** riwayat termasuk pending/disputed/cancelled/expired — UI sudah merender entri non-menang/kalah dengan badge "Pending"/"—". Test regresi ditambahkan. |
+| P1-7 — `/host/matches` 404 | Route belum pernah ada di repo (dicek via git history). Dibuat hub `/host/matches` (guard `requirePageHost`) yang menautkan tiga alat host yang sudah ada (buat pertandingan, mexicano, catat hasil) + tautan ke `/matches/mine`. |
+| P1-8 — format rating `3.500` | `formatRatingValue` (sumber kebenaran nama pemain) kini mengembalikan string berpemisah ribuan id-ID, deterministik tanpa ICU. Mengikuti ke seluruh permukaan via `PlayerName`/`formatPlayerName` (kartu pertandingan,leaderboard, chat, invite panel, member manager, dll.). Direct render diperbaiki satu per satu: leaderboard (2), match-invite-panel (3), match-community-add-panel, match-detail-client, match-wizard, match-rotation-panel, communities/[id], admin settings, admin mysql manage-actions, `ratingRangeLabel` di `home-schedule-core` **dan** `challenge-core` (dipakai halaman /matches), reason string di `match-service`. Semua test format lama diperbarui. |
+| P1-10 — `/tournaments/daftar` 404 | Route kanonik `/tournament/daftar` terverifikasi hidup tanpa 404 resource (browser Playwright). Yang 404 adalah URL jamak. Ditambahkan redirect `/tournaments/daftar` → `/tournament/daftar` di `next.config.mjs` mengikuti pola redirect yang ada. |
+| P1-11 / S-5 — CSP | Header `Content-Security-Policy` ditambahkan: `default-src 'self'`, script/style `unsafe-inline` (Next.js App Router; upgrade path: nonce), `connect-src` mengizinkan Supabase REST/Auth + Realtime `wss://*.supabase.co` (chat memakai realtime channel), `img-src 'self' data: blob: https:` (avatar OAuth + Supabase storage + object URL), `frame-ancestors 'none'`, `object-src 'none'`. Dev mendapat `unsafe-eval` untuk React Refresh. |
+| P1-11 / S-7 — GOWA webhook | `verifySecret` kini memakai `timingSafeEqual` (helper `safeEquals` lokal); header `x-webhook-secret`/`Authorization: Bearer` diprioritaskan atas query string `?secret=` (yang terekam di access log) namun query string tetap diterima demi kompatibilitas GOWA. |
+| P0-2 / C-7 — scope UPDATE peserta | `00078_guard_participant_self_update.sql` (applied, 836ms): trigger `BEFORE UPDATE` menutup tiga exploit C-7 — self-confirm (`pending→confirmed`), re-entry setelah dihapus (`cancelled/rejected→confirmed`), dan self-escalate `is_organizer`. Transisi sah dipertahankan: `invited→confirmed/declined/expired` (tanggapan undangan), `pending→cancelled` (batalkan permohonan), non-aktif→`pending` (ajukan ulang via `join_match`), tanpa perubahan status. service_role (auth.uid() NULL) dan jalur organizer tidak terpengaruh; `leave_match` memakai DELETE. Uji rollback 7 skenario: semua lolos. |
+| Gates | typecheck 0 · unit tests **576/576** · `audit:rls` 0 FAIL/0 WARN (82 migrations) · production build exit 0 · CSP diverifikasi terhadap server lokal (beranda, /matches, /leaderboard bebas error CSP; format rating `4.750`/`1.343` terkonfirmasi hidup). |
+
 ### Deferred (with rationale)
 
 | Item | Why deferred |
 |---|---|
-| P0-2 UPDATE-policy scoping (C-7 re-entry: a logged-in user can still rewrite others' rows via UPDATE) | Riskier change; normal flows all go through RPCs or service-role, but scoping UPDATE needs careful review of host/organizer paths. Next candidate after cleanup sign-off. |
 | S-2 logged-in user can rewrite others' ratings via RLS UPDATE on `player_ratings` | Needs an internal guard or `createAdminClient()` refactor in `rating-service.ts` — code change, not DDL. |
 | T3/T4 hard deletes of test data | Awaiting explicit owner sign-off after T1/T2 review. |
 

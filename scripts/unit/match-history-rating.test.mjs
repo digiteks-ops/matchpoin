@@ -30,6 +30,16 @@ test("profile shows the last 5 matches and the full history page exists", () => 
   assert.match(profilePage, /MPR \{entry\.ratingChange > 0 \? "\+" : ""\}/);
 });
 
+test("daftar aktivitas pemain memakai seluruh riwayat, bukan hanya terkonfirmasi (P1-5)", () => {
+  // Audit 2026-12 P1-5: riwayat aktivitas dulu diam-diam membuang pertandingan
+  // pending/disputed/cancelled/expired. Statistik menang/kalah tetap hanya
+  // terkonfirmasi (filter resultStatus === "confirmed" untuk wins/losses),
+  // tetapi daftar aktivitas (withRating -> recentMatches) harus dibangun dari
+  // allHistory agar pemain bisa merekonsiliasi semua pertandingan mereka.
+  assert.match(history, /const withRating = allHistory\.map\(\(entry\)/);
+  assert.match(history, /const history = allHistory\.filter\(\(entry\) => entry\.resultStatus === "confirmed"\)/);
+});
+
 test("pending requests do not reserve a slot while it is not confirmed", () => {
   // Capacity counts only confirmed/invited rows, never pending rows.
   assert.match(migration, /IN \('confirmed', 'invited'\)/);

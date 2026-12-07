@@ -29,6 +29,7 @@ import { PlayerPicker, type PlayerOption } from "@/components/matches/player-pic
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_CITY_NAME, DEFAULT_PROVINCE } from "@/lib/constants/location";
 import { ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import { timeToMinutes, toPlatformIsoString } from "@/lib/utils";
 import {
   HOST_ROLE_LABELS,
@@ -1697,7 +1698,7 @@ export function MatchWizard({
             {isChallengeMatch || isAdmin || isPrivate ? "Privat" : "Publik"}
           </Badge>
           <Badge variant="outline">
-            MPR {minRating || "0"}–{maxRating || "4999"}
+            MPR {formatRatingValue(minRating) ?? "0"}–{formatRatingValue(maxRating) ?? "4999"}
           </Badge>
           <Badge variant="outline">
             {repeatMode === "none"

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ERROR_GENERIC, ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import { Loader2, UserPlus, Users } from "lucide-react";
 
 interface CommunityPlayer {
@@ -252,7 +253,7 @@ export function MatchCommunityAddPanel({
                   <span className="min-w-0 flex-1 truncate font-medium text-slate-800">
                     {player.fullName}
                   </span>
-                  <span className="font-mono text-[11px] text-slate-500">MPR {player.rating}</span>
+                  <span className="font-mono text-[11px] text-slate-500">MPR {formatRatingValue(player.rating) ?? "—"}</span>
                   {checked && showTeamPicker && currentTeam ? (
                     <select
                       aria-label={`Tim untuk ${player.fullName}`}

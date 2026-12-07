@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { PlayerName } from "@/components/players/player-name";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import { CalibrationBadge } from "@/components/players/calibration-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Trophy, Search, MapPin, Medal, Crown, TrendingUp, Users, Building2 } from "lucide-react";
@@ -499,7 +500,7 @@ export default function LeaderboardClient() {
                             Rating
                           </p>
                           <p className={`text-2xl font-extrabold font-heading ${index === 0 ? "text-matchpoin-tennis" : "text-matchpoin-navy"}`}>
-                            {Math.round(p.rating)}
+                            {formatRatingValue(p.rating) ?? "0"}
                           </p>
                         </div>
                         <div className="text-right text-xs">
@@ -593,7 +594,7 @@ export default function LeaderboardClient() {
                         </td>
                         <td className="px-1.5 py-2 align-middle sm:px-5">
                           <span className="stat-num block text-sm font-bold text-matchpoin-navy tabular-nums sm:text-base">
-                            {Math.round(p.rating)}
+                            {formatRatingValue(p.rating) ?? "0"}
                           </span>
                         </td>
                         <td className="px-1.5 py-2 align-middle sm:px-5">

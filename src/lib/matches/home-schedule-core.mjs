@@ -9,6 +9,7 @@
 // Pertandingan seed/uji (metadata.seed = "dummy") tidak ditampilkan di beranda;
 // aturan yang sama dengan daftar pertandingan tersedia (listing-core).
 import { isSeedMatch } from "./listing-core.mjs";
+import { formatRatingValue } from "../players/player-name-core.mjs";
 
 const CATEGORY_LABELS = {
   mens_singles: "Tunggal Putra",
@@ -84,18 +85,21 @@ export function categoryLabel(category) {
 }
 
 /**
- * Rentang MPR yang dicari host, mis. "MPR 1200–1900". Rentang kosong berarti
- * semua level, dan hanya satu batas berarti terbuka sebelah.
+ * Rentang MPR yang dicari host, mis. "MPR 1.200–1.900" (pemisah ribuan
+ * id-ID, audit 2026-12 P1-8). Rentang kosong berarti semua level, dan hanya
+ * satu batas berarti terbuka sebelah.
  */
 export function ratingRangeLabel(minRating, maxRating) {
   const min = integer(minRating);
   const max = integer(maxRating);
+  const minLabel = min !== null ? formatRatingValue(min) : null;
+  const maxLabel = max !== null ? formatRatingValue(max) : null;
   const hasMin = min !== null && min > 0;
   const hasMax = max !== null && max > 0;
   if (!hasMin && !hasMax) return "Semua level MPR";
-  if (hasMin && hasMax) return `MPR ${min}–${max}`;
-  if (hasMin) return `MPR ≥ ${min}`;
-  return `MPR ≤ ${max}`;
+  if (hasMin && hasMax) return `MPR ${minLabel}–${maxLabel}`;
+  if (hasMin) return `MPR ≥ ${minLabel}`;
+  return `MPR ≤ ${maxLabel}`;
 }
 
 function isPrivateMatch(match) {

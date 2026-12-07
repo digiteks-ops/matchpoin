@@ -16,7 +16,7 @@ import {
   Shuffle,
   X,
 } from "lucide-react";
-import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
+import { formatPlayerName, formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import {
   appendRounds,
   assignPlayerInRound,
@@ -944,7 +944,7 @@ export function MatchRotationPanel({
 
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
                 <span>
-                  MPR Tim A {Math.round(teamARating)} · Tim B {Math.round(teamBRating)}
+                  MPR Tim A {formatRatingValue(teamARating) ?? "0"} · Tim B {formatRatingValue(teamBRating) ?? "0"}
                 </span>
                 <Badge
                   variant="outline"

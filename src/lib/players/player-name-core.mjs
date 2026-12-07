@@ -13,16 +13,25 @@ export function playerNameBase(name) {
   return trimmed.length > 0 ? trimmed : PLAYER_NAME_FALLBACK;
 }
 
-/** Rating bulat untuk tampilan; null bila tidak diketahui atau tidak valid. */
+/**
+ * Rating untuk tampilan, dengan pemisah ribuan gaya Indonesia: 3500 -> "3.500".
+ * Konsisten dengan `toLocaleString("id-ID")` yang dipakai halaman profil,
+ * tetapi deterministik (tidak bergantung ICU runtime). null bila tidak
+ * diketahui atau tidak valid. Audit 2026-12 P1-8: skala resmi MPR 0-4.999
+ * harus tampil sebagai "3.500", bukan "3500", di seluruh permukaan.
+ */
 export function formatRatingValue(rating) {
   if (rating === null || rating === undefined) return null;
   if (typeof rating === "string" && rating.trim() === "") return null;
   const value = Number(rating);
   if (!Number.isFinite(value)) return null;
-  return Math.round(value);
+  const rounded = Math.round(value);
+  const sign = rounded < 0 ? "-" : "";
+  const digits = Math.abs(rounded).toString();
+  return sign + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
-/** "Abdi Wahab (1300)". Rating null/tidak valid menghasilkan nama saja. */
+/** "Abdi Wahab (1.300)". Rating null/tidak valid menghasilkan nama saja. */
 export function formatPlayerName(name, rating) {
   const base = playerNameBase(name);
   const value = formatRatingValue(rating);

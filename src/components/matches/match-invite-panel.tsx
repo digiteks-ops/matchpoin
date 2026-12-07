@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ERROR_GENERIC, logError } from "@/lib/errors";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import {
   AlertCircle,
   CheckCircle2,
@@ -392,7 +393,7 @@ export function MatchInvitePanel({
           <div className="space-y-3">
             <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
               <p className="font-semibold text-slate-800">
-                Rentang MPR {preview.minRating}–{preview.maxRating} · {preview.total} kandidat
+                Rentang MPR {formatRatingValue(preview.minRating) ?? preview.minRating}–{formatRatingValue(preview.maxRating) ?? preview.maxRating} · {preview.total} kandidat
               </p>
               <p className="mt-1">
                 Dilewati: {preview.skipped.noPhone} tanpa nomor, {preview.skipped.optOut} opt-out,{" "}
@@ -423,7 +424,7 @@ export function MatchInvitePanel({
                         {candidate.displayName}
                       </span>
                       <span className="font-mono text-[11px] text-slate-500">
-                        MPR {candidate.rating}
+                        MPR {formatRatingValue(candidate.rating) ?? "—"}
                       </span>
                     </label>
                   ))}
@@ -480,7 +481,7 @@ export function MatchInvitePanel({
                       {invitation.displayName}
                       {invitation.rating !== null && (
                         <span className="ml-1.5 font-mono text-[10px] font-normal text-slate-500">
-                          MPR {invitation.rating}
+                          MPR {formatRatingValue(invitation.rating) ?? "—"}
                         </span>
                       )}
                     </p>

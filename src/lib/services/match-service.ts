@@ -19,6 +19,7 @@ import {
   MatchRosterError,
 } from "@/lib/mysql/match-roster-core.mjs";
 import { DUPLICATE_PLAYER_MESSAGE } from "@/lib/matches/lineup-core.mjs";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import {
   readGroupPhoto,
   withGroupPhoto,
@@ -1605,7 +1606,7 @@ export async function listCommunityPlayersForMatch(
           : Number(profile.current_rating);
       let reason: string | null = null;
       if (rating < context.minRating || rating > context.maxRating) {
-        reason = `MPR di luar rentang ${context.minRating}–${context.maxRating}`;
+        reason = `MPR di luar rentang ${formatRatingValue(context.minRating) ?? context.minRating}–${formatRatingValue(context.maxRating) ?? context.maxRating}`;
       } else if (!matchesGender(context.gender, profile.gender)) {
         reason = "Gender tidak sesuai dengan pertandingan";
       }
