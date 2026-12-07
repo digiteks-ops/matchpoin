@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-labelledby="matchpoinSymbolTitle">
+  <title id="matchpoinSymbolTitle">MATCHPOIN symbol-only mark</title>
+  <!-- MATCHPOIN symbol-only master: M + tennis ball.
+       Deep Navy #0B1F44, Tennis Green #A6FF00. Single source of truth for
+       favicon, app icon, and merchandise exports (SVG / PDF / transparent PNG). -->
+  <rect width="40" height="40" rx="10" fill="#0B1F44"/>
+  <path d="M9 29V13L16.5 24L20 18.5L23.5 24L31 13V29" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="20" cy="12" r="5" fill="#A6FF00"/>
+  <path d="M17.5 10C18.5 11.5 18.5 12.5 17.5 14M22.5 10C21.5 11.5 21.5 12.5 22.5 14" fill="none" stroke="#0B1F44" stroke-width="1.1" stroke-linecap="round"/>
+  <path d="M7 32C15 35 25 35 33 32" fill="none" stroke="#A6FF00" stroke-width="2" stroke-linecap="round"/>
+</svg>
