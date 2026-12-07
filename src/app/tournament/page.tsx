@@ -107,7 +107,7 @@ export default function TournamentsPage() {
                 <p className="mt-2 text-sm font-bold">{dateLabel(LEAGUE_START_DATE)}</p>
                 <p className="text-xs text-slate-300">s.d. {dateLabel(LEAGUE_END_DATE)}</p>
               </div>
-              <div className="rounded-lg bg-ball p-4 text-ink">
+              <div className="rounded-lg bg-gradient-to-br from-[#A6FF00] to-[#84CC00] p-4 text-ink">
                 <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider">
                   <Trophy className="h-3.5 w-3.5" /> Main Event
                 </p>
