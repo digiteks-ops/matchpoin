@@ -87,7 +87,7 @@ function ActivityScoreLine({
 export default async function MatchesPage({
   searchParams,
 }: {
-  searchParams?: { date?: string; minRating?: string; maxRating?: string };
+  searchParams?: { date?: string; minRating?: string; maxRating?: string; includeFull?: string };
 }) {
   const supabase = createClient();
   const {
@@ -100,10 +100,15 @@ export default async function MatchesPage({
       : null;
   const filterMin = Number(searchParams?.minRating ?? "");
   const filterMax = Number(searchParams?.maxRating ?? "");
+  // Filter eksplisit "tampilkan yang penuh": hanya aktif bila parameter ada dan
+  // bernilai "1"/"true". Secara default pertandingan penuh tidak ditampilkan.
+  const includeFull =
+    searchParams?.includeFull === "1" || searchParams?.includeFull === "true";
   const hasFilter = Boolean(
     filterDate ||
       (Number.isFinite(filterMin) && filterMin > 0) ||
-      (Number.isFinite(filterMax) && filterMax > 0)
+      (Number.isFinite(filterMax) && filterMax > 0) ||
+      includeFull
   );
 
   const [openResult, activityResult] = await Promise.allSettled([
@@ -111,6 +116,7 @@ export default async function MatchesPage({
       date: filterDate,
       minRating: Number.isFinite(filterMin) && filterMin > 0 ? filterMin : null,
       maxRating: Number.isFinite(filterMax) && filterMax > 0 ? filterMax : null,
+      includeFull,
     }),
     getRecentMatchActivity(8),
   ]);
@@ -196,6 +202,7 @@ export default async function MatchesPage({
             filterDate={filterDate}
             filterMin={filterMin}
             filterMax={filterMax}
+            includeFull={includeFull}
             hasFilter={hasFilter}
             className="grid gap-3 border-t border-slate-100 p-4"
           />
@@ -206,6 +213,7 @@ export default async function MatchesPage({
             filterDate={filterDate}
             filterMin={filterMin}
             filterMax={filterMax}
+            includeFull={includeFull}
             hasFilter={hasFilter}
             className="grid gap-3 rounded-xl border border-line bg-paper p-4 sm:grid-cols-4 sm:items-end"
           />
@@ -421,12 +429,14 @@ function FilterForm({
   filterDate,
   filterMin,
   filterMax,
+  includeFull,
   hasFilter,
   className,
 }: {
   filterDate: string | null;
   filterMin: number;
   filterMax: number;
+  includeFull: boolean;
   hasFilter: boolean;
   className?: string;
 }) {
@@ -472,7 +482,23 @@ function FilterForm({
           className="h-10"
         />
       </div>
-      <div className="flex gap-2">
+      <div className="flex items-center">
+        <label
+          htmlFor="includeFull"
+          className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-600"
+        >
+          <input
+            id="includeFull"
+            name="includeFull"
+            type="checkbox"
+            value="1"
+            defaultChecked={includeFull}
+            className="h-4 w-4 rounded border-line text-matchpoin-tennis focus:ring-matchpoin-tennis"
+          />
+          Tampilkan yang penuh
+        </label>
+      </div>
+      <div className="flex gap-2 sm:col-span-4">
         <Button type="submit" variant="tennis" size="sm" className="w-full text-matchpoin-navy font-bold">
           Terapkan
         </Button>

@@ -566,7 +566,7 @@ real-device touch-target sizing, and production INP/TTFB.
 |---|---|---|---|
 | P0-1 | **Apply migration 00069** (closes C-1, C-2, C-4's scale half, and the whole of §4) | S | ✅ Done (2026-12-08, prod) |
 | P0-2 | **Scope `match_participants` self-insert/update** — prevent self-confirm + re-entry (C-7) | M | 🟡 Partial (INSERT scoped; UPDATE deferred — riskier) |
-| P0-3 | **Exclude `full` from the default match listing** + add an opt-in filter (C-3) | M | ⬜ Open |
+| P0-3 | **Exclude `full` from the default match listing** + add an opt-in filter (C-3) | M | ✅ Done (code, Phase C) |
 | P0-4 | **Test-data cleanup T0→T1→T2** with a fresh backup (§2.5) | M | ⬜ Open (T0 backup done; T1/T2 need sign-off) |
 | P0-5 | **Fix `audit:rls` regex** so the gate is trustworthy (§6.3) | XS | ✅ Done |
 
@@ -713,6 +713,15 @@ out in Phase E/F or before launch — see §3.3.
 | Apply 00069 (2468ms) | v4 constraints present, v3 gone, `current_rating` default = 1000, all 65 rows now `rating_algorithm_version=4`, range 782–4750, `migration_markers` row inserted. `anon` EXECUTE = **false** on all 4 rating RPCs; `authenticated` EXECUTE = true (retained deliberately — app calls these RPCs via user client when `asAdmin` false, `rating-service.ts:1028,1039,1365`). |
 | 00074 security hardening (1130ms) | `match_participants` INSERT policy scoped to self/pending/non-organizer (`(SELECT auth.uid())` per codebase convention); `guard_verified_player()` BEFORE UPDATE trigger on `player_profiles` (mirrors `guard_role_column` pattern — only `postgres`/`supabase_admin`/`service_role` may change `is_verified_player`; app never writes it from user clients, so no path breaks); `award_match_exp` anon EXECUTE revoked. |
 | Re-verification | `audit:rls` 0 FAIL / 0 WARN / exit 0 (78 migrations, 110 policies) · anon REST probes all 200: `public_players`, `matches`, `player_ratings` return rows; `users` 0 rows for anon — **app verified working after all changes**. |
+
+### Phase C — Listing correctness (code only) — ✅ complete
+
+| Step | Result |
+|---|---|
+| Exclude `full` from `getOpenMatches()` (C-3/P0-3) | Filtering done **after** hydration on *effective* status (not the stored status): `hydrateMatches` recomputes `full`↔`open` from the confirmed roster, so filtering at the DB level would hide a stored-`full` match that has since freed a slot. New pure module `src/lib/matches/listing-core.mjs` (`isInAvailableListing` / `filterAvailableListing`). |
+| Opt-in "show full" filter | `OpenMatchFilters.includeFull`; `/matches` page reads `?includeFull=1` and renders a "Tampilkan yang penuh" checkbox in `FilterForm` (mobile + desktop). Default off. `/api/matches` GET inherits the default-exclusion (no frontend consumer found in `src`). |
+| Unaffected surfaces | Home schedule (`selectScheduleCards`, labelled "Penuh"), `/matches/mine`, host management, history/activity — all use separate queries, untouched. |
+| Regression test | `scripts/unit/match-listing-visibility.test.mjs` — 5 tests (runtime predicate + source wiring locks). Suite: **568/568 pass**, typecheck 0, `audit:rls` 0 FAIL/0 WARN. |
 
 ### Deferred (with rationale)
 

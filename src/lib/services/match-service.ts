@@ -61,6 +61,7 @@ import {
   matchStartInstant,
   normalizeRatingRange,
 } from "@/lib/matches/challenge-core.mjs";
+import { filterAvailableListing } from "@/lib/matches/listing-core.mjs";
 import { notifyChallengeViaWhatsapp } from "@/lib/notifications/whatsapp-service";
 import {
   buildChallengeMessage,
@@ -2710,10 +2711,20 @@ export interface OpenMatchFilters {
   minRating?: number | null;
   /** Batas atas MPR yang dicari; match ditampilkan bila rentangnya beririsan. */
   maxRating?: number | null;
+  /**
+   * Sertakan pertandingan yang sudah penuh. Default `false`: daftar tersedia
+   * hanya menampilkan laga yang masih punya slot. Diisi `true` hanya oleh
+   * filter eksplisit "tampilkan yang penuh".
+   */
+  includeFull?: boolean;
 }
 
 /**
- * Returns open/full matches for the match list.
+ * Returns matches for the available-match list (/matches).
+ *
+ * By default only matches with open slots are returned: matches whose effective
+ * status is `full` (derived from the confirmed roster, see `hydrateMatches`) are
+ * excluded. Pass `includeFull: true` to also show full matches (opt-in filter).
  */
 export async function getOpenMatches(
   limit = 50,
@@ -2747,7 +2758,12 @@ export async function getOpenMatches(
   const hydrated = await hydrateMatches((matches ?? []) as unknown as MatchRow[]);
   const nowMs = Date.now();
   const upcoming = hydrated.filter((match) => isUpcomingMatch(match, nowMs));
-  return filterByRatingRange(upcoming, filters.minRating, filters.maxRating).slice(0, limit);
+  // Pertandingan penuh tidak tampil di daftar tersedia secara default; hanya
+  // muncul bila filter eksplisit "tampilkan yang penuh" aktif. Status efektif
+  // dipakai (bukan status tersimpan) supaya laga `full` yang kebetulan sudah
+  // ada slot tetap terlihat sebagai tersedia.
+  const visible = filterAvailableListing(upcoming, { includeFull: filters.includeFull });
+  return filterByRatingRange(visible, filters.minRating, filters.maxRating).slice(0, limit);
 }
 
 /**
