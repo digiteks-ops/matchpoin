@@ -14,19 +14,24 @@ import { PlayerName } from "@/components/players/player-name";
 import { CalibrationBadge } from "@/components/players/calibration-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Trophy, Search, MapPin, Medal, Crown, TrendingUp, Users, Building2 } from "lucide-react";
-import {
-  RATING_TIER_OPTIONS,
-  ratingTierLabel,
-} from "@/lib/rating/rating-tier-core.mjs";
+import { RATING_TIERS } from "@/lib/rating/rating-tier-core.mjs";
 import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
 import { DEFAULT_PROVINCE, findDefaultCity } from "@/lib/constants/location";
-import { LeagueQualificationLeaderboard } from "@/components/tournaments/league-qualification-leaderboard";
 import {
   fetchPublicPlayerPage,
   type SupabasePublicPlayer,
   type SupabasePlayerCity,
 } from "@/lib/players/public-player-client";
 import { LEADERBOARD_PAGE_SIZE, parsePageParam } from "@/lib/players/pagination";
+
+/**
+ * Filter kelas MPR di atas daftar peringkat. Mengikuti gaya filter kartu
+ * Kualifikasi Turnamen: empat kelas bawah; Advanced tidak disertakan.
+ */
+const LEVEL_FILTERS = RATING_TIERS.filter((tier) => tier.level !== "advanced").map((tier) => ({
+  value: tier.level,
+  label: tier.label,
+}));
 
 interface LeaderboardRow {
   userId: string;
@@ -291,7 +296,6 @@ export default function LeaderboardClient() {
     return rows.map((row, index) => ({
       ...row,
       rank: offset + index + 1,
-      level: ratingTierLabel(row.rating),
     }));
   }, [rows, dataPage, pageSize]);
 
@@ -359,7 +363,7 @@ export default function LeaderboardClient() {
             </span>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="leaderboard-search" className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Cari Pemain</Label>
               <div className="relative">
@@ -409,28 +413,6 @@ export default function LeaderboardClient() {
                 <option value="all">Semua Kota</option>
                 {filteredCities.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="leaderboard-level" className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Level</Label>
-              <select
-                id="leaderboard-level"
-                value={selectedLevel}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  updateParams(
-                    { level: value === "all" ? null : value },
-                    { resetPage: true, push: true }
-                  );
-                }}
-                className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 focus:border-matchpoin-tennis"
-              >
-                {RATING_TIER_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
                 ))}
               </select>
             </div>
@@ -534,6 +516,33 @@ export default function LeaderboardClient() {
             )}
 
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+              {/* Filter kelas MPR — gaya sama dengan kartu Kualifikasi Turnamen. */}
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 px-3 py-3 sm:px-5">
+                {LEVEL_FILTERS.map((option) => {
+                  const active = selectedLevel === option.value;
+                  return (
+                    <Button
+                      key={option.value}
+                      type="button"
+                      size="sm"
+                      variant={active ? "tennis" : "outline"}
+                      className={
+                        active
+                          ? "text-[11px] font-bold text-matchpoin-navy"
+                          : "text-[11px] font-semibold"
+                      }
+                      onClick={() =>
+                        updateParams(
+                          { level: active ? null : option.value },
+                          { resetPage: true, push: true }
+                        )
+                      }
+                    >
+                      {option.label}
+                    </Button>
+                  );
+                })}
+              </div>
               <table className="w-full table-fixed text-sm">
                   <colgroup>
                     <col className="w-[54%] sm:w-[34%]" />
@@ -547,7 +556,7 @@ export default function LeaderboardClient() {
                       <th scope="col" className="px-3 py-3 text-left sm:px-5">Pemain</th>
                       <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Provinsi</th>
                       <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota/Kab</th>
-                      <th scope="col" className="px-3 py-3 text-left sm:px-5">Level</th>
+                      <th scope="col" className="px-3 py-3 text-left sm:px-5">MPR</th>
                       <th scope="col" className="px-3 py-3 text-center sm:px-5">Tantang</th>
                     </tr>
                   </thead>
@@ -564,12 +573,12 @@ export default function LeaderboardClient() {
                                 </Link>
                                 <CalibrationBadge validMatchCount={p.validMatchCount} />
                               </div>
-                              <div className="mt-0.5 flex items-center gap-1.5 text-[10px] leading-tight">
-                                <span className="font-bold text-matchpoin-navy tabular-nums">
-                                  MPR {Math.round(p.rating)}
+                              <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] leading-tight">
+                                <span className="truncate text-slate-500">
+                                  {p.cityName || "-"}
                                 </span>
                                 <span className="text-slate-300">•</span>
-                                <span className="truncate text-slate-400">
+                                <span className="whitespace-nowrap text-slate-400">
                                   {p.wins}W {p.losses}L
                                 </span>
                               </div>
@@ -583,9 +592,9 @@ export default function LeaderboardClient() {
                           <span className="block truncate">{p.cityName || "-"}</span>
                         </td>
                         <td className="px-1.5 py-2 align-middle sm:px-5">
-                          <Badge variant="outline" className="px-1 text-[8px] font-semibold leading-tight text-slate-600 sm:px-2.5 sm:text-[10px]">
-                            {p.level}
-                          </Badge>
+                          <span className="stat-num block text-sm font-bold text-matchpoin-navy tabular-nums sm:text-base">
+                            {Math.round(p.rating)}
+                          </span>
                         </td>
                         <td className="px-1.5 py-2 align-middle sm:px-5">
                           <Link
@@ -605,8 +614,6 @@ export default function LeaderboardClient() {
             </div>
           </>
         )}
-
-        <LeagueQualificationLeaderboard />
 
         {!isLoading && !loadError && communityRankings.length > 0 && (
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">

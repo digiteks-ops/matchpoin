@@ -333,6 +333,63 @@ export async function notifyResultSubmitted(
   });
 }
 
+/**
+ * Notifikasi audit khusus untuk akun super admin MATCHPOIN
+ * (matchpoin.id@gmail.com). Skor yang dikirim host dipisahkan dari skor yang
+ * dikirim pemain (non-host) supaya tim bisa sewaktu-waktu melakukan random
+ * check terhadap foto bukti yang diunggah.
+ */
+const RESULT_AUDIT_EMAIL = "matchpoin.id@gmail.com";
+
+export async function notifyResultAuditAdmins(input: {
+  matchId: string;
+  matchTitle: string;
+  score: string;
+  submitterName: string;
+  submittedByHost: boolean;
+}): Promise<void> {
+  const client = admin();
+
+  let ids: string[] = [];
+  const { data: byEmail } = await client
+    .from("users")
+    .select("id")
+    .eq("email", RESULT_AUDIT_EMAIL)
+    .limit(5);
+  ids = ((byEmail ?? []) as { id: string }[]).map((row) => row.id).filter(Boolean);
+
+  if (ids.length === 0) {
+    const { data: roles } = await client
+      .from("user_roles")
+      .select("user_id, roles!inner(code)")
+      .is("revoked_at", null)
+      .eq("roles.code", "super_admin");
+    ids = Array.from(
+      new Set(((roles ?? []) as { user_id: string }[]).map((row) => row.user_id).filter(Boolean))
+    );
+  }
+
+  if (ids.length === 0) return;
+
+  await createNotificationsForUsers(ids, {
+    type: "result_submitted",
+    title: input.submittedByHost
+      ? "Skor Dikirim oleh Host"
+      : "Skor Dikirim oleh Pemain",
+    message: `Skor "${input.matchTitle}" ${input.score} dikirim oleh ${input.submitterName} (${
+      input.submittedByHost ? "Host" : "Pemain"
+    }). Cek foto bukti saat random check.`,
+    data: {
+      matchId: input.matchId,
+      score: input.score,
+      submitterName: input.submitterName,
+      submittedByHost: input.submittedByHost,
+      audit: true,
+    },
+    referenceId: input.matchId,
+  });
+}
+
 export async function notifyResultResolved(
   participantIds: string[],
   matchId: string,

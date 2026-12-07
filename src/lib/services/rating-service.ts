@@ -5,6 +5,7 @@ import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { hasRole } from "@/lib/auth/roles";
 import { matchProofObjectExists, signMatchProofUrls } from "@/lib/storage/supabase";
 import {
+  notifyResultAuditAdmins,
   notifyResultConfirmed,
   notifyResultDisputed,
   notifyResultResolved,
@@ -574,6 +575,14 @@ export async function submitMatchResult(
       userId,
       [...team1, ...team2].map((participant) => participant.user_id)
     );
+    notifyResultAuditBestEffort(
+      input.matchId,
+      match.title ?? "Pertandingan",
+      teamSnapshot,
+      userId,
+      match.organizer_id,
+      `${input.team1Score}-${input.team2Score}`
+    );
   }
 
   return toMatchResultView(data as MatchResultRow);
@@ -632,6 +641,14 @@ export async function submitMatchResult(
       userId,
       [...team1, ...team2].map((participant) => participant.user_id)
     );
+    notifyResultAuditBestEffort(
+      input.matchId,
+      match.title ?? "Pertandingan",
+      teamSnapshot,
+      userId,
+      match.organizer_id,
+      `${input.team1Score}-${input.team2Score}`
+    );
   }
 
   return toMatchResultView(data as MatchResultRow);
@@ -665,6 +682,31 @@ async function notifyOpponentsResultSubmitted(
   } catch (error) {
     logError("result.submit.notify.whatsapp", error, { matchId });
   }
+}
+
+/**
+ * Notifikasi audit ke super admin: pisahkan skor yang dikirim host dari skor
+ * yang dikirim pemain (non-host) untuk random check foto bukti.
+ */
+function notifyResultAuditBestEffort(
+  matchId: string,
+  matchTitle: string,
+  teamSnapshot: MatchResultTeamSnapshot,
+  submitterId: string,
+  organizerId: string | null,
+  score: string
+): void {
+  const submitterName =
+    [...teamSnapshot.team1, ...teamSnapshot.team2].find(
+      (player) => player.userId === submitterId
+    )?.name ?? "Pemain";
+  void notifyResultAuditAdmins({
+    matchId,
+    matchTitle,
+    score,
+    submitterName,
+    submittedByHost: Boolean(organizerId && organizerId === submitterId),
+  }).catch((error) => logError("result.submit.audit_notify", error, { matchId }));
 }
 
 /**
