@@ -160,9 +160,6 @@ export default async function HomePage() {
       {/* Top Scoreboard Ticker */}
       <div className="border-b-2 border-ball bg-ink text-white">
         <div className="page-shell flex items-center gap-6 overflow-x-auto py-2 text-xs whitespace-nowrap">
-          <span className="rounded bg-ball px-2 py-0.5 font-display text-[11px] font-extrabold uppercase tracking-wider text-ink">
-            Makassar Circuit
-          </span>
           <span className="text-slate-300">
             <strong className="text-white">Grand Slam Scoreboard</strong> • Sistem Rating MPR 0–4.999
           </span>
