@@ -8,9 +8,9 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
-  { href: "/matches", label: "Laga", icon: Swords },
   { href: "/communities", label: "Liga", icon: Users },
   { href: "/tournament", label: "Turnamen", icon: Trophy },
+  { href: "/matches", label: "Laga", icon: Swords },
   { href: "/leaderboard", label: "Peringkat", icon: BarChart3 },
   { href: "/player", label: "Profil", icon: User },
 ] as const;
@@ -52,7 +52,7 @@ export function MobileTabBar() {
       <ul className="flex h-14 items-stretch">
         {ITEMS.map((item) => {
           const isProfile = item.href === "/player";
-          const isCenterTournament = item.href === "/tournament";
+          const isCenterMatch = item.href === "/matches";
           const href = isProfile && signedIn === false ? "/login" : item.href;
           const isActive =
             pathname === item.href || pathname.startsWith(`${item.href}/`) ||
@@ -69,7 +69,7 @@ export function MobileTabBar() {
                   isActive ? "text-ink" : "text-slate-500 hover:text-ink"
                 )}
               >
-                {isCenterTournament ? (
+                {isCenterMatch ? (
                   <span
                     className={cn(
                       "flex h-7 w-10 items-center justify-center rounded-full transition-colors",
@@ -81,7 +81,7 @@ export function MobileTabBar() {
                 ) : (
                   <Icon className="h-[22px] w-[22px]" strokeWidth={isActive ? 2.4 : 1.9} />
                 )}
-                <span className={cn("max-w-full truncate text-[10px] leading-none", isCenterTournament || isActive ? "font-bold" : "font-semibold")}>
+                <span className={cn("max-w-full truncate text-[10px] leading-none", isCenterMatch || isActive ? "font-bold" : "font-semibold")}>
                   {item.label}
                 </span>
                 <span
