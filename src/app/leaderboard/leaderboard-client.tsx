@@ -534,7 +534,6 @@ export default function LeaderboardClient() {
             )}
 
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
               <table className="w-full table-fixed text-sm">
                   <colgroup>
                     <col className="w-[52%] sm:w-[34%]" />
@@ -549,7 +548,7 @@ export default function LeaderboardClient() {
                       <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Provinsi</th>
                       <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota/Kab</th>
                       <th scope="col" className="px-3 py-3 text-left sm:px-5">Level</th>
-                      <th scope="col" className="px-3 py-3 text-left sm:px-5">Aksi</th>
+                      <th scope="col" className="px-3 py-3 text-center sm:px-5">Tantang</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -599,8 +598,7 @@ export default function LeaderboardClient() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </table>
               <div className="border-t border-slate-100 px-5 py-4">
                 <Pagination page={dataPage} totalPages={totalPages} hrefForPage={hrefForPage} />
               </div>
@@ -630,10 +628,10 @@ export default function LeaderboardClient() {
               <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
                 <tr>
                   <th scope="col" className="px-2 py-3 text-left sm:px-5">#</th>
-                  <th scope="col" className="px-2 py-3 text-left sm:px-5">Komunitas</th>
+                  <th scope="col" className="px-2 py-3 text-center sm:px-5">Komunitas</th>
                   <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota</th>
-                  <th scope="col" className="px-2 py-3 text-left sm:px-5">Anggota</th>
-                  <th scope="col" className="px-2 py-3 text-left sm:px-5">Match</th>
+                  <th scope="col" className="px-2 py-3 text-center sm:px-5">Anggota</th>
+                  <th scope="col" className="px-2 py-3 text-center sm:px-5">Match</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
