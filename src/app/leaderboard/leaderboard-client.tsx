@@ -619,22 +619,21 @@ export default function LeaderboardClient() {
                 Semua Komunitas
               </Link>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full table-fixed text-sm sm:min-w-[640px]">
-                <colgroup>
-                  <col className="w-[12%] sm:w-[10%]" />
-                  <col className="w-[42%] sm:w-[44%]" />
-                  <col className="hidden w-[16%] sm:table-column" />
-                  <col className="w-[14%] sm:w-[15%]" />
-                  <col className="w-[14%] sm:w-[15%]" />
-                </colgroup>
-                <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
-                  <tr>
-                    <th scope="col" className="px-2 py-3 text-left sm:px-5">#</th>
-                    <th scope="col" className="px-2 py-3 text-left sm:px-5">Komunitas</th>
-                    <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota</th>
-                    <th scope="col" className="px-2 py-3 text-left sm:px-5">Anggota</th>
-                    <th scope="col" className="px-2 py-3 text-left sm:px-5">M. Valid</th>
+            <table className="w-full table-fixed text-sm sm:min-w-[640px]">
+              <colgroup>
+                <col className="w-[12%] sm:w-[10%]" />
+                <col className="w-[46%] sm:w-[44%]" />
+                <col className="hidden w-[16%] sm:table-column" />
+                <col className="w-[12%] sm:w-[15%]" />
+                <col className="w-[12%] sm:w-[15%]" />
+              </colgroup>
+              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
+                <tr>
+                  <th scope="col" className="px-2 py-3 text-left sm:px-5">#</th>
+                  <th scope="col" className="px-2 py-3 text-left sm:px-5">Komunitas</th>
+                  <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota</th>
+                  <th scope="col" className="px-2 py-3 text-left sm:px-5">Anggota</th>
+                  <th scope="col" className="px-2 py-3 text-left sm:px-5">Match</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -657,8 +656,7 @@ export default function LeaderboardClient() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+            </table>
           </div>
         )}
 

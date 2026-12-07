@@ -41,11 +41,11 @@ type ClassFilter = (typeof CLASS_OPTIONS)[number]["value"];
 
 const CLASS_NOTE: Record<ClassFilter, string> = {
   beginner:
-    "Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event. Slot setiap kategori adalah 8 pemain single atau 8 team doubles.",
+    "Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event. Slot setiap kategori adalah 8 pemain atau 8 tim.",
   intermediate:
-    "Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event. Slot setiap kategori adalah 8 pemain single atau 8 team doubles.",
+    "Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event. Slot setiap kategori adalah 8 pemain atau 8 tim.",
   advanced:
-    "Kelas Advanced ditampilkan sebagai informasi. Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event (slot setiap kategori adalah 8 pemain single atau 8 team doubles).",
+    "Kelas Advanced ditampilkan sebagai informasi. Pemain dengan rating tertinggi setiap kategori bisa daftar ke Main Event (slot setiap kategori adalah 8 pemain atau 8 tim).",
 };
 
 /**
@@ -138,8 +138,8 @@ export function LeagueQualificationLeaderboard() {
             <CardDescription className="mt-1 text-xs">
               Klasemen dari pertandingan komunitas yang dicatat Host Komunitas dan hasilnya
               sudah dikonfirmasi. Pemain dengan rating tertinggi setiap kategori bisa daftar ke
-              Main Event. Slot setiap kategori adalah {QUALIFICATION_SLOTS} pemain single atau{" "}
-              {QUALIFICATION_SLOTS} team doubles.
+              Main Event. Slot setiap kategori adalah {QUALIFICATION_SLOTS} pemain atau{" "}
+              {QUALIFICATION_SLOTS} tim.
             </CardDescription>
           </div>
         </div>
