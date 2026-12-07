@@ -126,24 +126,26 @@ export function validateHostMatchOptions(input) {
   }
 
   const openSlotsRaw = toInt(options.openSlots);
-  // Host yang mengunci partner tetap menempati dua slot tim sendiri, sehingga
-  // jumlah slot lawan minimum berkurang satu (ganda: 2, bukan 3).
+  // Mode Fix Partner: host mengunci beberapa pasangan pemain. Setiap pemain
+  // terkunci mengurangi jumlah slot yang masih harus dibuka.
   const fixedPartner =
     options.fixedPartner === true && kind === "double" && hostRole === "host_and_play";
-  const hostRows = kind === "coaching" || hostRole === "host_only" ? 0 : fixedPartner ? 2 : 1;
+  const hostRows = kind === "coaching" || hostRole === "host_only" ? 0 : 1;
+  const lockedRows =
+    hostRows + (fixedPartner ? 1 : 0) + Math.max(0, toInt(options.lockedPlayerCount) ?? 0);
   // Tidak ada batas maksimum slot: host bebas membuka slot sebanyak yang
   // dibutuhkan (format mexicano merotasi pemain). Yang dijaga hanya minimum
   // pemain inti agar pertandingan bisa dimainkan.
-  const minSlots = Math.max(1, minimumPlayersForKind(kind) - hostRows);
+  const minSlots = Math.max(0, minimumPlayersForKind(kind) - lockedRows);
   const openSlots =
-    openSlotsRaw && openSlotsRaw >= 1
+    openSlotsRaw !== null && openSlotsRaw >= 0
       ? Math.max(openSlotsRaw, minSlots)
       : Math.max(defaultOpenSlotsForKind(kind, hostRole), minSlots);
 
   // Lebih dari 4 pemain tidak lagi cocok untuk format standar: rotasi
   // Mexicano dipakai otomatis supaya semua pemain kebagian bermain. Aturan ini
   // diulang di server agar klien lama / permintaan langsung tetap konsisten.
-  const totalPlayers = hostRows + openSlots;
+  const totalPlayers = lockedRows + openSlots;
   const format =
     totalPlayers > 4 ? "mexicano" : normalizeMatchFormat(cleanText(options.format));
 

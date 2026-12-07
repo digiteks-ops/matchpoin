@@ -13,6 +13,7 @@ import {
 } from "@/lib/utils";
 import {
   buildExplicitTeamRoster,
+  buildFixedPairRoster,
   buildHostOnlyRoster,
   buildMatchRoster,
   MatchRosterError,
@@ -494,6 +495,31 @@ async function assertChallengeQuota(
 }
 
 /**
+ * Menormalkan daftar pasangan tetap dari payload klien. Pasangan yang tidak
+ * valid (kurang dari dua pemain, pemain sama, atau id kosong) dibuang di sini;
+ * aturan lengkap (duplikasi lintas pasangan, posisi host) divalidasi oleh
+ * `buildFixedPairRoster`.
+ */
+function normalizeFixedPartnerPairs(value: unknown): string[][] {
+  if (!Array.isArray(value)) return [];
+  const pairs: string[][] = [];
+  for (const entry of value) {
+    if (!Array.isArray(entry) || entry.length < 2) continue;
+    const a = typeof entry[0] === "string" ? entry[0].trim() : "";
+    const b = typeof entry[1] === "string" ? entry[1].trim() : "";
+    if (!a || !b || a === b) continue;
+    pairs.push([a, b]);
+  }
+  return pairs;
+}
+
+/** Daftar pasangan tetap yang tersimpan di metadata; null bila tidak ada. */
+function normalizeStoredFixedPairs(value: unknown): string[][] | null {
+  const pairs = normalizeFixedPartnerPairs(value);
+  return pairs.length > 0 ? pairs : null;
+}
+
+/**
  * Creates a new Open Match in Supabase. Must be called from a server context.
  */
 export async function createOpenMatch(
@@ -594,6 +620,26 @@ export async function createOpenMatch(
   const ratingRange = normalizeRatingRange(input.minRating, input.maxRating);
   const inviteOpponent = input.inviteOpponent === true;
 
+  // Mode Fix Partner: host mengunci beberapa pasangan pemain sejak pembuatan.
+  // Hanya berlaku untuk ganda di luar turnamen dan bukan ajakan sparring.
+  const fixedPartnerPairs = normalizeFixedPartnerPairs(input.fixedPartnerPairs);
+  const usesFixedPairs =
+    fixedPartnerPairs.length > 0 &&
+    !inviteOpponent &&
+    !tournamentId &&
+    (input.matchKind ?? (input.category.includes("doubles") ? "double" : "single")) === "double";
+  const lockedPairIds = new Set<string>();
+  for (const pair of fixedPartnerPairs) {
+    for (const id of pair) lockedPairIds.add(id);
+  }
+  const hostPlaysForPairs = (input.hostRole ?? "host_and_play") !== "host_only";
+  const lockedPlayerCount = usesFixedPairs
+    ? Math.max(
+        0,
+        lockedPairIds.size - (hostPlaysForPairs && lockedPairIds.has(userId) ? 1 : 0)
+      )
+    : 0;
+
   // Phase 2: pilihan host (jenis, gender, peran host, "Carikan Sparring").
   // Divalidasi di modul murni supaya aturannya bisa diuji tanpa database.
   // Form lama tidak mengirim `matchKind`, jadi jenisnya diturunkan dari kategori
@@ -606,7 +652,8 @@ export async function createOpenMatch(
       gender: input.gender,
       hostRole: input.hostRole,
       format: input.format,
-      fixedPartner: input.fixedPartner === true,
+      fixedPartner: input.fixedPartner === true && !usesFixedPairs,
+      lockedPlayerCount,
       minRating: input.minRating,
       maxRating: input.maxRating,
       openSlots: input.openSlots,
@@ -646,7 +693,16 @@ export async function createOpenMatch(
 
   let roster: BuiltRoster;
   try {
-    if (explicitTeam1.length > 0 || explicitTeam2.length > 0) {
+    if (usesFixedPairs) {
+      // Mode Fix Partner: seluruh pasangan dikunci sejak pembuatan; sisa slot
+      // tetap terbuka untuk pemain tanpa pasangan.
+      roster = buildFixedPairRoster({
+        category: input.category,
+        organizerId: userId,
+        hostRole,
+        pairs: fixedPartnerPairs,
+      }) as BuiltRoster;
+    } else if (explicitTeam1.length > 0 || explicitTeam2.length > 0) {
       roster = buildExplicitTeamRoster({
         category: input.category,
         team1UserIds: explicitTeam1,
@@ -693,13 +749,21 @@ export async function createOpenMatch(
   const matchType = roster.matchType;
   const remainingSlots = Math.max(0, roster.maxPlayers - roster.currentPlayers);
   let openSlots: number | null = null;
-  if (matchType === "open" && remainingSlots > 0) {
-    // Host menentukan jumlah slot yang dibuka; tidak lagi dipotong kapasitas
-    // inti supaya pemain tambahan bisa ikut rotasi (mexicano).
-    openSlots = Math.max(hostOptions.openSlots, remainingSlots);
+  if (matchType === "open") {
+    if (usesFixedPairs) {
+      // Slot terbuka untuk pemain tanpa pasangan; host boleh menutup seluruh
+      // slot bila semua pemain sudah dikunci berpasangan.
+      openSlots = Math.max(hostOptions.openSlots, remainingSlots);
+      if (openSlots <= 0) openSlots = null;
+    } else if (remainingSlots > 0) {
+      // Host menentukan jumlah slot yang dibuka; tidak lagi dipotong kapasitas
+      // inti supaya pemain tambahan bisa ikut rotasi (mexicano).
+      openSlots = Math.max(hostOptions.openSlots, remainingSlots);
+    }
   }
   // Kapasitas pertandingan mengikuti slot yang benar-benar dibuka.
   const capacity = openSlots ? roster.currentPlayers + openSlots : roster.maxPlayers;
+  const fixedPairsFull = usesFixedPairs && !openSlots && roster.currentPlayers >= capacity;
   const playerIds = Array.from(new Set(roster.participants.map((participant) => participant.userId)));
   const referencedPlayers = playerIds.filter((id) => id !== userId);
 
@@ -783,6 +847,11 @@ export async function createOpenMatch(
     // Tidak ada batas bermain dengan pemain yang sama dalam 7 hari terakhir.
   }
 
+  const organizerPair = fixedPartnerPairs.find((pair) => pair.includes(userId));
+  const fixedPartnerUserId = organizerPair
+    ? organizerPair.find((id) => id !== userId) ?? null
+    : null;
+
   const metadata: MatchMetadata = {
     category: input.category,
     match_type: matchType,
@@ -811,10 +880,12 @@ export async function createOpenMatch(
     gender: hostOptions.gender,
     host_role: hostRole,
     format: hostOptions.format,
-    fixed_partner_user_id:
-      input.fixedPartner === true && matchKind === "double" && hostRole === "host_and_play" && !inviteOpponent
+    fixed_partner_user_id: usesFixedPairs
+      ? fixedPartnerUserId
+      : input.fixedPartner === true && matchKind === "double" && hostRole === "host_and_play" && !inviteOpponent
         ? (input.partnerUserId ?? "").trim() || null
         : null,
+    fixed_partner_pairs: usesFixedPairs ? fixedPartnerPairs : null,
     match_finder: hostOptions.matchFinder,
     repeat: hostOptions.repeat,
     rematch_warning: rematchWarning,
@@ -862,7 +933,7 @@ export async function createOpenMatch(
       duration_minutes: duration,
       max_players: capacity,
       current_players: 0,
-      status: isChallenge || openSlots ? "open" : roster.status,
+      status: isChallenge || openSlots ? "open" : fixedPairsFull ? "full" : roster.status,
       // Privasi terpisah dari tipe pertandingan: pertandingan host selalu
       // terbuka untuk pengajuan slot, tetapi dapat disembunyikan dari daftar
       // terbuka bila host memilih "Privat".
@@ -2952,6 +3023,7 @@ function buildMatchDetail(
       typeof meta.fixed_partner_user_id === "string" && meta.fixed_partner_user_id.trim()
         ? meta.fixed_partner_user_id
         : null,
+    fixedPartnerPairs: normalizeStoredFixedPairs(meta.fixed_partner_pairs),
     rematchWarning:
       typeof meta.rematch_warning === "string" && meta.rematch_warning.trim()
         ? meta.rematch_warning

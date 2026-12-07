@@ -129,6 +129,98 @@ export function buildHostOnlyRoster(input) {
   };
 }
 
+/**
+ * Roster untuk mode "Fix Partner": host mengunci beberapa pasangan pemain.
+ *
+ * Setiap pasangan wajib berisi dua pemain berbeda dan tidak boleh dipakai di
+ * pasangan lain. Ketika host ikut bermain (`host_and_play`) host harus tepat
+ * berada di satu pasangan; ketika host hanya mengelola (`host_only`) host tidak
+ * menjadi peserta. Sisa slot tetap terbuka untuk pemain tanpa pasangan.
+ */
+export function buildFixedPairRoster(input) {
+  const category = input?.category;
+  if (!VALID_CATEGORIES.has(category)) {
+    throw new MatchRosterError("Kategori pertandingan tidak valid.");
+  }
+  if (!isDoublesCategory(category)) {
+    throw new MatchRosterError("Pasangan tetap hanya berlaku untuk pertandingan ganda.");
+  }
+
+  const organizerId = cleanId(input.organizerId);
+  if (!organizerId) {
+    throw new MatchRosterError("Penyelenggara pertandingan tidak valid.");
+  }
+
+  const hostPlays = input?.hostRole !== "host_only";
+  const rawPairs = Array.isArray(input?.pairs) ? input.pairs : [];
+  if (rawPairs.length === 0) {
+    throw new MatchRosterError("Pasangan tetap minimal satu pasangan.");
+  }
+
+  const seen = new Set();
+  const pairs = rawPairs.map((pair) => {
+    const a = cleanId(Array.isArray(pair) ? pair[0] : null);
+    const b = cleanId(Array.isArray(pair) ? pair[1] : null);
+    if (!a || !b) {
+      throw new MatchRosterError("Setiap pasangan tetap harus berisi dua pemain.");
+    }
+    if (a === b) {
+      throw new MatchRosterError("Pasangan tetap harus berisi dua pemain berbeda.");
+    }
+    for (const id of [a, b]) {
+      if (seen.has(id)) {
+        throw new MatchRosterError("Setiap pemain hanya boleh mengisi satu posisi.");
+      }
+      seen.add(id);
+    }
+    return [a, b];
+  });
+
+  const organizerInPair = pairs.findIndex((pair) => pair.includes(organizerId));
+  if (hostPlays && organizerInPair === -1) {
+    throw new MatchRosterError("Host harus berada di salah satu pasangan tetap.");
+  }
+  if (!hostPlays && organizerInPair !== -1) {
+    throw new MatchRosterError(
+      "Host hanya mengelola, sehingga tidak boleh menjadi pemain yang dikunci."
+    );
+  }
+
+  const participants = [];
+  // Pasangan bergantian mengisi tim 1 dan tim 2. Bila host ikut bermain,
+  // pasangan yang berisi host selalu ditempatkan di tim 1.
+  const teams = pairs.map((_, index) => (index % 2 === 0 ? 1 : 2));
+  if (hostPlays && organizerInPair > 0) {
+    teams[organizerInPair] = 1;
+    teams[0] = 2;
+  }
+  pairs.forEach((pair, index) => {
+    for (const userId of pair) {
+      const isOrganizer = userId === organizerId;
+      participants.push({
+        userId,
+        team: isOrganizer ? 1 : teams[index],
+        isOrganizer,
+        role: isOrganizer ? "organizer" : index === organizerInPair ? "host_partner" : "opponent",
+      });
+    }
+  });
+
+  const currentPlayers = participants.length;
+  return {
+    category,
+    matchType: "open",
+    isPrivate: false,
+    maxPlayers: Math.max(logicalRosterSize(category), currentPlayers),
+    currentPlayers,
+    status: "open",
+    participants,
+    playerIdsToVerify: participants
+      .filter((participant) => !participant.isOrganizer)
+      .map((participant) => participant.userId),
+  };
+}
+
 export function buildMatchRoster(input) {
   const category = input?.category;
   if (!VALID_CATEGORIES.has(category)) {

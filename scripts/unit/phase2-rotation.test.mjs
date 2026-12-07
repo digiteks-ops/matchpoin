@@ -35,6 +35,19 @@ test("rotasi memakai generator Mexicano dan menghitung jumlah main", () => {
   assert.match(panel, /Acak ulang/);
 });
 
+test("pasangan tetap dari Fix Partner diteruskan ke generator rotasi", () => {
+  assert.match(panel, /partnerLocks\?: Array<\[string, string\]>;/);
+  assert.match(panel, /const lockPairs = useMemo/);
+  assert.equal(
+    (panel.match(/partnerLocks: lockPairs/g) ?? []).length,
+    6,
+    "generateSchedule, appendRounds, dan regenerateAfterSwap harus menerima kunci pasangan"
+  );
+  assert.match(detail, /match\.fixedPartnerPairs/);
+  assert.match(detail, /partnerLocks=\{fixedPartnerLocks\}/);
+  assert.match(detail, /Pasangan Tetap/);
+});
+
 test("tim rotasi menampilkan saran keseimbangan dan bisa diubah host", () => {
   assert.match(panel, /Seimbang/);
   assert.match(panel, /MPR Tim A/);

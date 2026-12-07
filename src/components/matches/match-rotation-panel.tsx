@@ -104,6 +104,7 @@ export function MatchRotationPanel({
   maxPlayers,
   mode,
   canManage,
+  partnerLocks,
 }: {
   parentMatchId: string;
   hostId: string;
@@ -112,6 +113,8 @@ export function MatchRotationPanel({
   maxPlayers: number;
   mode: "singles" | "doubles";
   canManage: boolean;
+  /** Pasangan yang dikunci sejak pembuatan match (mode Fix Partner). */
+  partnerLocks?: Array<[string, string]>;
 }) {
   const router = useRouter();
   const players = useMemo(
@@ -123,6 +126,25 @@ export function MatchRotationPanel({
       })),
     [participants]
   );
+  // Hanya kunci yang menunjuk dua pemain terkonfirmasi dan tidak bertabrakan
+  // yang diteruskan ke generator Mexicano.
+  const lockPairs = useMemo(() => {
+    const known = new Set(players.map((player) => player.id));
+    const seen = new Set<string>();
+    const pairs: Array<[string, string]> = [];
+    for (const lock of partnerLocks ?? []) {
+      if (!Array.isArray(lock) || lock.length < 2) continue;
+      const a = lock[0];
+      const b = lock[1];
+      if (!a || !b || a === b) continue;
+      if (!known.has(a) || !known.has(b)) continue;
+      if (seen.has(a) || seen.has(b)) continue;
+      seen.add(a);
+      seen.add(b);
+      pairs.push([a, b]);
+    }
+    return pairs;
+  }, [partnerLocks, players]);
   const [matchCount, setMatchCount] = useState(0);
   const [rounds, setRounds] = useState<RotationRound[]>([]);
   const [seedOrder, setSeedOrder] = useState<string[]>([]);
@@ -152,8 +174,16 @@ export function MatchRotationPanel({
     const target = Math.min(max, Math.max(players.length, 4));
     setSeedOrder(seeded);
     setMatchCount(target);
-    setRounds(generateSchedule({ players, mode, seedOrder: seeded, matchCount: target }));
-  }, [players, mode]);
+    setRounds(
+      generateSchedule({
+        players,
+        mode,
+        seedOrder: seeded,
+        matchCount: target,
+        partnerLocks: lockPairs,
+      })
+    );
+  }, [players, mode, lockPairs]);
 
   useEffect(() => {
     try {
@@ -358,6 +388,7 @@ export function MatchRotationPanel({
           mode,
           seedOrder: order,
           count: target - current,
+          partnerLocks: lockPairs,
         });
         if (next === rounds) {
           setError("Tidak dapat menambah match. Periksa jumlah pemain terkonfirmasi.");
@@ -397,7 +428,15 @@ export function MatchRotationPanel({
     }
 
     setMatchCount(target);
-    setRounds(generateSchedule({ players, mode, seedOrder: order, matchCount: target }));
+    setRounds(
+      generateSchedule({
+        players,
+        mode,
+        seedOrder: order,
+        matchCount: target,
+        partnerLocks: lockPairs,
+      })
+    );
   };
 
   /**
@@ -418,6 +457,7 @@ export function MatchRotationPanel({
       mode,
       seedOrder,
       count: 1,
+      partnerLocks: lockPairs,
     });
     if (next === rounds) {
       setError("Tidak dapat menambah match. Periksa jumlah pemain terkonfirmasi.");
@@ -467,6 +507,7 @@ export function MatchRotationPanel({
       roundIndex: match.roundIndex,
       fromId,
       toId,
+      partnerLocks: lockPairs,
     });
     setRounds(result.rounds as RotationRound[]);
     setSeedOrder(result.seedOrder as string[]);
@@ -479,7 +520,15 @@ export function MatchRotationPanel({
     }
     const nextOrder = [...seedOrder].reverse();
     setSeedOrder(nextOrder);
-    setRounds(generateSchedule({ players, mode, seedOrder: nextOrder, matchCount }));
+    setRounds(
+      generateSchedule({
+        players,
+        mode,
+        seedOrder: nextOrder,
+        matchCount,
+        partnerLocks: lockPairs,
+      })
+    );
   };
 
   const updateScore = (

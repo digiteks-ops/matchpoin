@@ -13,12 +13,14 @@ import {
   Loader2,
   Lock,
   MapPin,
+  Plus,
   Repeat,
   Search,
   Sparkles,
   Swords,
   Trophy,
   Users,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -187,7 +189,10 @@ export function MatchWizard({
   const [playersLoading, setPlayersLoading] = useState(false);
   const [teamACaptainUserId, setTeamACaptainUserId] = useState(isAdmin ? "" : currentUserId);
   const [partnerUserId, setPartnerUserId] = useState("");
-  const [fixedPartner, setFixedPartner] = useState(false);
+  // Format Open Match ganda: "mexicano" merotasi pasangan, "fix_partner"
+  // mengunci pasangan yang host pilih sejak pembuatan pertandingan.
+  const [openMatchFormat, setOpenMatchFormat] = useState<"mexicano" | "fix_partner">("mexicano");
+  const [fixedPairs, setFixedPairs] = useState<Array<[string, string]>>([]);
   const [opponentUserId, setOpponentUserId] = useState(inviteUserId ?? "");
   const [opponentPartnerUserId, setOpponentPartnerUserId] = useState("");
   const [team1Score, setTeam1Score] = useState("");
@@ -295,18 +300,49 @@ export function MatchWizard({
   const isDoubles = matchKind === "double";
   const isChallengeMatch = !isAdmin && createMode === "challenge";
   const canAttachCommunity = !isAdmin && isHost && communities.length > 0;
-  const canFixPartner = !isAdmin && !isChallengeMatch && isDoubles && hostRole === "host_and_play";
-  const isFixedPartnerActive = canFixPartner && fixedPartner;
+  // Fix Partner tersedia untuk ganda Open Match, baik host ikut bermain maupun
+  // hanya mengelola. Host yang tidak bermain tetap dapat mengunci pasangan
+  // pemain lain.
+  const canFixPartner = !isAdmin && !isChallengeMatch && isDoubles;
+  const isFixPartnerActive = canFixPartner && openMatchFormat === "fix_partner";
 
   const slotsLocked = matchKind === "coaching";
   const minTotalPlayers = minimumPlayersForKind(matchKind);
-  const minSlots = isFixedPartnerActive
-    ? Math.max(1, minTotalPlayers - 2)
+  const lockedPairCount = isFixPartnerActive ? fixedPairs.length : 0;
+  const lockedPlayerCount = lockedPairCount * 2;
+  const minSlots = isFixPartnerActive
+    ? Math.max(0, minTotalPlayers - lockedPlayerCount)
     : minOpenSlotsForKind(matchKind, hostRole);
   // Open Match selalu memakai rotasi Mexicano. Mode Ajak Sparring tetap memakai
   // format standar karena sparringnya sudah ditentukan saat pembuatan.
   const effectiveFormat: MatchFormat =
     isChallengeMatch || isAdmin ? "standard" : "mexicano";
+
+  const lockedPairIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const pair of fixedPairs) {
+      for (const id of pair) if (id) ids.add(id);
+    }
+    return ids;
+  }, [fixedPairs]);
+
+  const addFixedPair = () => {
+    if (fixedPairs.length >= 8) return;
+    setFixedPairs((current) => [...current, ["", ""]]);
+  };
+
+  const removeFixedPair = (index: number) => {
+    setFixedPairs((current) => current.filter((_, position) => position !== index));
+  };
+
+  const updateFixedPair = (index: number, slot: 0 | 1, value: string) => {
+    setFixedPairs((current) =>
+      current.map((pair, position) => {
+        if (position !== index) return pair;
+        return slot === 0 ? [value, pair[1]] : [pair[0], value];
+      })
+    );
+  };
 
   const autoTitle = useMemo(() => {
     const kindLabel = MATCH_KIND_LABELS[matchKind].split(" (")[0];
@@ -321,7 +357,8 @@ export function MatchWizard({
     );
     if (next === "coaching") setHostRole("host_only");
     if (next !== "double") {
-      setFixedPartner(false);
+      setOpenMatchFormat("mexicano");
+      setFixedPairs([]);
     }
     if (next === "single") {
       setPartnerUserId("");
@@ -332,7 +369,8 @@ export function MatchWizard({
   const changeMode = (next: CreateMode) => {
     if (isAdmin) return;
     setCreateMode(next);
-    setFixedPartner(false);
+    setOpenMatchFormat("mexicano");
+    setFixedPairs([]);
     if (next === "open") {
       setOpponentUserId("");
       setPartnerUserId("");
@@ -349,8 +387,10 @@ export function MatchWizard({
     if ((isChallengeMatch || isAdmin) && next === "host_only") return;
     setHostRole(next);
     if (next === "host_only") {
-      setFixedPartner(false);
       setPartnerUserId("");
+      // Host tidak bermain, sehingga tidak ada pasangan yang dikunci ke host.
+      setOpenMatchFormat("mexicano");
+      setFixedPairs([]);
     }
     if (matchKind !== "coaching") {
       setOpenSlots(
@@ -359,21 +399,20 @@ export function MatchWizard({
     }
   };
 
-  const toggleFixedPartner = () => {
+  const changeOpenMatchFormat = (next: "mexicano" | "fix_partner") => {
     if (!canFixPartner) return;
-    const next = !fixedPartner;
-    setFixedPartner(next);
-    if (next) {
-      const current = Number(openSlots);
-      if (!Number.isInteger(current) || current === 3 || current < 2) {
-        setOpenSlots("2");
-      }
+    setOpenMatchFormat(next);
+    if (next === "fix_partner") {
+      // Baris pertama dikunci ke host saat host ikut bermain.
+      setFixedPairs(
+        hostRole === "host_and_play" && currentUserId ? [[currentUserId, ""]] : [["", ""]]
+      );
+      setOpenSlots(String(Math.max(0, minTotalPlayers - 2)));
     } else {
-      setPartnerUserId("");
-      const current = Number(openSlots);
-      if (!Number.isInteger(current) || current < 3) {
-        setOpenSlots("3");
-      }
+      setFixedPairs([]);
+      setOpenSlots(
+        String(Math.max(defaultOpenSlotsForKind(matchKind, hostRole), minOpenSlotsForKind(matchKind, hostRole)))
+      );
     }
   };
 
@@ -449,20 +488,40 @@ export function MatchWizard({
           return "Setiap pemain hanya boleh mengisi satu posisi.";
         }
       } else {
-        if (isFixedPartnerActive) {
-          if (!partnerUserId) {
-            return "Pilih partner tetap Anda terlebih dahulu.";
+        if (isFixPartnerActive) {
+          if (fixedPairs.length === 0) {
+            return "Tambahkan minimal satu pasangan tetap.";
           }
-          if (currentUserId && partnerUserId === currentUserId) {
-            return "Partner host harus berbeda dari Anda.";
+          const seen = new Set<string>();
+          for (const [a, b] of fixedPairs) {
+            if (!a || !b) {
+              return "Lengkapi kedua pemain pada setiap pasangan tetap.";
+            }
+            if (a === b) {
+              return "Pasangan tetap harus berisi dua pemain berbeda.";
+            }
+            for (const id of [a, b]) {
+              if (seen.has(id)) {
+                return "Setiap pemain hanya boleh mengisi satu posisi.";
+              }
+              seen.add(id);
+            }
+          }
+          if (hostRole === "host_and_play" && currentUserId && !seen.has(currentUserId)) {
+            return "Anda harus berada di salah satu pasangan tetap.";
+          }
+          if (hostRole === "host_only" && currentUserId && seen.has(currentUserId)) {
+            return "Host hanya mengelola, sehingga tidak boleh menjadi pemain yang dikunci.";
           }
         }
-        const slots = Number(openSlots);
-        if (!openSlots.trim() || !Number.isInteger(slots) || slots < 1) {
-          return "Jumlah slot minimal 1.";
-        }
-        if (slots < minSlots) {
-          return `Slot minimal ${minSlots} agar total pemain mencapai ${minTotalPlayers} orang (${MATCH_KIND_LABELS[matchKind]}).`;
+        if (minSlots > 0) {
+          const slots = Number(openSlots);
+          if (!openSlots.trim() || !Number.isInteger(slots) || slots < 1) {
+            return "Jumlah slot minimal 1.";
+          }
+          if (slots < minSlots) {
+            return `Slot minimal ${minSlots} agar total pemain mencapai ${minTotalPlayers} orang (${MATCH_KIND_LABELS[matchKind]}).`;
+          }
         }
       }
     }
@@ -614,14 +673,17 @@ export function MatchWizard({
           province,
           cityName,
           courtName: courtName.trim(),
-          openSlots: isChallengeMatch || isAdmin ? undefined : Number(openSlots),
+          openSlots: isChallengeMatch || isAdmin
+            ? undefined
+            : isFixPartnerActive && minSlots === 0
+            ? 0
+            : Number(openSlots),
           format: effectiveFormat,
           matchType: isChallengeMatch || isAdmin || isPrivate ? "private" : "open",
           isPrivate: isChallengeMatch || isAdmin ? true : isPrivate,
           inviteOpponent: isChallengeMatch,
-          fixedPartner: isFixedPartnerActive,
-          partnerUserId:
-            (isChallengeMatch && isDoubles) || isFixedPartnerActive ? partnerUserId : undefined,
+          fixedPartnerPairs: isFixPartnerActive ? fixedPairs : undefined,
+          partnerUserId: isChallengeMatch && isDoubles ? partnerUserId : undefined,
           opponentUserId: isChallengeMatch ? opponentUserId : undefined,
           opponentPartnerUserId:
             isChallengeMatch && isDoubles ? opponentPartnerUserId : undefined,
@@ -816,6 +878,40 @@ export function MatchWizard({
               <p className="text-[11px] leading-relaxed text-slate-500">
                 Sesi coaching sedang disiapkan dan akan tersedia pada pembaruan berikutnya.
               </p>
+              {!isAdmin && (
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold text-slate-700">
+                    Host Ikut Bermain?
+                  </Label>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(["host_and_play", "host_only"] as HostRole[]).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        onClick={() => changeHostRole(option)}
+                        disabled={matchKind === "coaching" || isChallengeMatch}
+                        className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all disabled:opacity-60 ${
+                          hostRole === option
+                            ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                        }`}
+                      >
+                        <span className="text-xs font-bold">{HOST_ROLE_LABELS[option]}</span>
+                        <span className="text-[10px] text-slate-400">
+                          {option === "host_and_play"
+                            ? "Host menempati satu slot pemain."
+                            : "Host hanya mengatur jadwal dan menyetujui permohonan."}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {isChallengeMatch && (
+                    <p className="text-[11px] text-slate-500">
+                      Mode Ajak Sparring mengharuskan host ikut bermain.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -1273,125 +1369,179 @@ export function MatchWizard({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="space-y-2">
-                    <Label className="text-xs font-semibold text-slate-700">
-                      Host Ikut Bermain?
-                    </Label>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {(["host_and_play", "host_only"] as HostRole[]).map((option) => (
-                        <button
-                          key={option}
-                          type="button"
-                          onClick={() => changeHostRole(option)}
-                          disabled={matchKind === "coaching"}
-                          className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all disabled:opacity-60 ${
-                            hostRole === option
-                              ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
-                              : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                          }`}
-                        >
-                          <span className="text-xs font-bold">{HOST_ROLE_LABELS[option]}</span>
-                          <span className="text-[10px] text-slate-400">
-                            {option === "host_and_play"
-                              ? "Host menempati satu slot pemain."
-                              : "Host hanya mengatur jadwal dan menyetujui permohonan."}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
                   {canFixPartner && (
                     <div className="space-y-2">
-                      <button
-                        type="button"
-                        onClick={toggleFixedPartner}
-                        aria-pressed={fixedPartner}
-                        className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-all ${
-                          fixedPartner
-                            ? "border-matchpoin-navy bg-matchpoin-navy/[0.05]"
-                            : "border-slate-200 bg-white hover:border-slate-300"
-                        }`}
-                      >
-                        <span
-                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
-                            fixedPartner
-                              ? "border-matchpoin-navy bg-matchpoin-navy text-white"
-                              : "border-slate-300 bg-white"
-                          }`}
-                        >
-                          {fixedPartner && <Check className="h-3 w-3" />}
-                        </span>
-                        <span>
-                          <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                            <Users className="h-3.5 w-3.5 text-matchpoin-navy" />
-                            Fix Partner (Partner Tetap)
-                          </span>
-                          <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">
-                            Kunci 1 partner di tim Anda sejak awal; pemain lain mengisi slot terbuka.
-                          </span>
-                        </span>
-                      </button>
-
-                      {fixedPartner && (
-                        <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3">
-                          <Label
-                            htmlFor="openPartnerUserId"
-                            className="text-xs font-semibold text-slate-700"
-                          >
-                            Partner Tetap Host
-                          </Label>
-                          <PlayerPicker
-                            id="openPartnerUserId"
-                            value={partnerUserId}
-                            onChange={setPartnerUserId}
-                            players={players}
-                            loading={playersLoading}
+                      <Label className="text-xs font-semibold text-slate-700">
+                        Format Pasangan
+                      </Label>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {(
+                          [
+                            {
+                              id: "mexicano" as const,
+                              label: "Mexicano",
+                              desc: "Pasangan dirotasi agar semua pemain kebagian bermain.",
+                            },
+                            {
+                              id: "fix_partner" as const,
+                              label: "Fix Partner",
+                              desc: "Kunci pasangan tetap; pemain tanpa pasangan mengisi slot terbuka.",
+                            },
+                          ] as const
+                        ).map((option) => (
+                          <button
+                            key={option.id}
+                            type="button"
+                            onClick={() => changeOpenMatchFormat(option.id)}
                             disabled={isSubmitting}
-                            placeholder="Cari partner tetap Anda"
-                            excludeIds={currentUserId ? [currentUserId] : []}
-                          />
-                          <p className="text-[11px] text-slate-500">
-                            Partner langsung masuk ke tim Anda sebagai peserta terkonfirmasi.
-                          </p>
-                        </div>
-                      )}
+                            aria-pressed={openMatchFormat === option.id}
+                            className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
+                              openMatchFormat === option.id
+                                ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
+                                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                            }`}
+                          >
+                            <span className="text-xs font-bold">{option.label}</span>
+                            <span className="text-[10px] text-slate-400">{option.desc}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   )}
 
-                  <Label htmlFor="openSlots" className="text-xs font-semibold text-slate-700">
-                    Jumlah Slot Pemain yang Dibuka
-                  </Label>
-                  <div className="flex items-center gap-3">
-                    <Input
-                      id="openSlots"
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      autoComplete="off"
-                      value={openSlots}
-                      disabled={slotsLocked}
-                      onChange={(event) => setOpenSlots(event.target.value.replace(/\D/g, ""))}
-                      className="w-24"
-                    />
-                    <span className="text-xs text-slate-500">
-                      minimal {minSlots} slot · total minimal {minTotalPlayers} pemain
-                    </span>
-                  </div>
-                  <p className="text-[11px] leading-relaxed text-slate-500">
-                    {hostRole === "host_only"
-                      ? "Host tidak bermain, sehingga seluruh slot pemain terbuka."
-                      : isFixedPartnerActive
-                      ? `Host dan partner tetap menempati 2 slot, jadi ${minSlots} slot lagi sudah memenuhi pertandingan ${MATCH_KIND_LABELS[matchKind]}.`
-                      : `Host menempati satu slot, jadi ${minSlots} slot sparring/partner sudah memenuhi pertandingan ${MATCH_KIND_LABELS[matchKind]}.`}{" "}
-                    Ketik jumlah slot yang ingin dibuka; tidak ada batas maksimum.
-                  </p>
+                  {isFixPartnerActive && (
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                          <Users className="h-3.5 w-3.5 text-matchpoin-navy" />
+                          Pasangan Tetap
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 gap-1 text-[11px]"
+                          disabled={isSubmitting || fixedPairs.length >= 8}
+                          onClick={addFixedPair}
+                        >
+                          <Plus className="h-3 w-3" /> Tambah pasangan
+                        </Button>
+                      </div>
+                      <div className="space-y-2">
+                        {fixedPairs.map((pair, index) => {
+                          const hostAnchored = hostRole === "host_and_play" && index === 0;
+                          const exclude = [
+                            ...Array.from(lockedPairIds),
+                            ...(hostRole === "host_only" && currentUserId
+                              ? [currentUserId]
+                              : []),
+                          ];
+                          return (
+                            <div
+                              key={index}
+                              className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                            >
+                              {hostAnchored ? (
+                                <div className="flex h-10 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-600">
+                                  Anda (Host)
+                                </div>
+                              ) : (
+                                <PlayerPicker
+                                  id={`fixedPairA-${index}`}
+                                  value={pair[0]}
+                                  onChange={(value) => updateFixedPair(index, 0, value)}
+                                  players={players}
+                                  loading={playersLoading}
+                                  disabled={isSubmitting}
+                                  placeholder="Pemain 1"
+                                  excludeIds={exclude}
+                                />
+                              )}
+                              <PlayerPicker
+                                id={`fixedPairB-${index}`}
+                                value={pair[1]}
+                                onChange={(value) => updateFixedPair(index, 1, value)}
+                                players={players}
+                                loading={playersLoading}
+                                disabled={isSubmitting}
+                                placeholder="Pemain 2"
+                                excludeIds={exclude}
+                              />
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="h-10 w-10 shrink-0 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                disabled={isSubmitting || hostAnchored}
+                                onClick={() => removeFixedPair(index)}
+                                aria-label="Lepas pasangan tetap"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-slate-500">
+                        {hostRole === "host_only"
+                          ? "Host tidak bermain, sehingga semua pasangan dipilih dari pemain terdaftar."
+                          : "Anda menempati satu pasangan; pasangan lain bebas dipilih."}{" "}
+                        Pasangan yang dikunci langsung terkonfirmasi dan tidak dirotasi.
+                      </p>
+                    </div>
+                  )}
+
+                  {minSlots > 0 ? (
+                    <>
+                      <Label htmlFor="openSlots" className="text-xs font-semibold text-slate-700">
+                        Jumlah Slot Pemain yang Dibuka
+                      </Label>
+                      <div className="flex items-center gap-3">
+                        <Input
+                          id="openSlots"
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          autoComplete="off"
+                          value={openSlots}
+                          disabled={slotsLocked}
+                          onChange={(event) => setOpenSlots(event.target.value.replace(/\D/g, ""))}
+                          className="w-24"
+                        />
+                        <span className="text-xs text-slate-500">
+                          minimal {minSlots} slot · total minimal {minTotalPlayers} pemain
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-slate-500">
+                        {hostRole === "host_only"
+                          ? "Host tidak bermain, sehingga seluruh slot pemain terbuka."
+                          : isFixPartnerActive
+                          ? `${lockedPlayerCount} pemain sudah dikunci berpasangan, jadi ${minSlots} slot lagi sudah memenuhi pertandingan ${MATCH_KIND_LABELS[matchKind]}.`
+                          : `Host menempati satu slot, jadi ${minSlots} slot sparring/partner sudah memenuhi pertandingan ${MATCH_KIND_LABELS[matchKind]}.`}{" "}
+                        Ketik jumlah slot yang ingin dibuka; tidak ada batas maksimum.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-[11px] leading-relaxed text-slate-500">
+                      Seluruh pemain sudah dikunci berpasangan, sehingga tidak ada slot terbuka.
+                    </p>
+                  )}
 
                   <div className="flex items-start gap-2 rounded-xl border border-matchpoin-navy/30 bg-matchpoin-navy/[0.04] p-3 text-[11px] leading-relaxed text-slate-600">
                     <Repeat className="mt-0.5 h-3.5 w-3.5 shrink-0 text-matchpoin-tennis" />
                     <span>
-                      <strong className="text-matchpoin-navy">Format Mexicano otomatis.</strong>{" "}
-                      Open Match memakai rotasi pasangan agar semua pemain kebagian bermain.
+                      {isFixPartnerActive ? (
+                        <>
+                          <strong className="text-matchpoin-navy">Fix Partner aktif.</strong>{" "}
+                          Pasangan yang dikunci selalu bermain bersama; pemain tanpa pasangan
+                          tetap ikut rotasi.
+                        </>
+                      ) : (
+                        <>
+                          <strong className="text-matchpoin-navy">Format Mexicano otomatis.</strong>{" "}
+                          Open Match memakai rotasi pasangan agar semua pemain kebagian bermain.
+                        </>
+                      )}
                     </span>
                   </div>
                 </div>
@@ -1693,13 +1843,13 @@ export function MatchWizard({
           {!isChallengeMatch && !isAdmin && (
             <Badge variant="outline" className="gap-1">
               <Users className="h-3 w-3" />
-              {openSlots} slot · {HOST_ROLE_LABELS[hostRole]}
+              {minSlots > 0 ? `${openSlots} slot` : "Tanpa slot terbuka"} ·{" "}
+              {HOST_ROLE_LABELS[hostRole]}
             </Badge>
           )}
-          {isFixedPartnerActive && partnerUserId && (
+          {isFixPartnerActive && fixedPairs.length > 0 && (
             <Badge variant="outline" className="gap-1">
-              Fix Partner:{" "}
-              {players.find((player) => player.user_id === partnerUserId)?.display_name ?? "Dipilih"}
+              Fix Partner: {fixedPairs.length} pasangan
             </Badge>
           )}
           <Badge variant="outline" className="gap-1">

@@ -86,6 +86,8 @@ export interface CreateOpenMatchInput {
   opponentPartnerUserId?: string;
   /** Open Match ganda: partner host dikunci sejak pembuatan match. */
   fixedPartner?: boolean;
+  /** Open Match ganda: beberapa pasangan dikunci sejak pembuatan match. */
+  fixedPartnerPairs?: string[][];
   tournamentId?: string | null;
   team1UserIds?: string[];
   team2UserIds?: string[];
@@ -172,6 +174,8 @@ export interface OpenMatchDetail {
   format?: "standard" | "mexicano";
   /** Open Match ganda dengan partner host yang dikunci sejak pembuatan. */
   fixedPartnerUserId?: string | null;
+  /** Open Match ganda: daftar pasangan yang dikunci sejak pembuatan. */
+  fixedPartnerPairs?: string[][] | null;
   /** Peringatan non-blokir, mis. sparring yang sama sudah pernah dipertemukan. */
   rematchWarning?: string | null;
   umpireOption: UmpirePreference;

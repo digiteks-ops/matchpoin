@@ -233,6 +233,31 @@ export function MatchDetailClient({
   // Host dapat menghapus pemain yang sudah terdaftar (bukan hanya permohonan
   // pending) selama pertandingan belum berjalan.
   const canRemovePlayers = canManageRotation;
+  // Pasangan tetap (mode Fix Partner) hanya diteruskan ke generator rotasi
+  // bila kedua pemainnya masih terkonfirmasi di pertandingan ini.
+  const fixedPartnerLocks = useMemo(() => {
+    const pairs = match.fixedPartnerPairs;
+    if (!Array.isArray(pairs) || pairs.length === 0) return undefined;
+    const confirmed = new Set(
+      match.participants
+        .filter((player) => player.status === "confirmed")
+        .map((player) => player.userId)
+    );
+    const seen = new Set<string>();
+    const locks: Array<[string, string]> = [];
+    for (const pair of pairs) {
+      if (!Array.isArray(pair) || pair.length < 2) continue;
+      const a = pair[0];
+      const b = pair[1];
+      if (typeof a !== "string" || typeof b !== "string" || !a || !b || a === b) continue;
+      if (!confirmed.has(a) || !confirmed.has(b)) continue;
+      if (seen.has(a) || seen.has(b)) continue;
+      seen.add(a);
+      seen.add(b);
+      locks.push([a, b]);
+    }
+    return locks.length > 0 ? locks : undefined;
+  }, [match.fixedPartnerPairs, match.participants]);
   const hostId = match.organizerId;
   const hostStoredTeam: 1 | 2 = 1;
   const side2Team: 1 | 2 = 2;
@@ -883,11 +908,15 @@ export function MatchDetailClient({
                         {HOST_ROLE_LABELS.host_only}
                       </Badge>
                     )}
-                    {match.fixedPartnerUserId && (
+                    {(match.fixedPartnerPairs?.length ?? 0) > 0 || match.fixedPartnerUserId ? (
                       <Badge variant="outline" className="text-[10px]">
-                        Partner Tetap
+                        {`Pasangan Tetap${
+                          (match.fixedPartnerPairs?.length ?? 0) > 1
+                            ? ` · ${match.fixedPartnerPairs?.length} pasangan`
+                            : ""
+                        }`}
                       </Badge>
-                    )}
+                    ) : null}
                   </div>
                   {viewer.isAdmin && (
                     <a
@@ -1042,6 +1071,7 @@ export function MatchDetailClient({
                       maxPlayers={match.maxPlayers}
                       mode={isSinglesMatch ? "singles" : "doubles"}
                       canManage={canManageRotation}
+                      partnerLocks={fixedPartnerLocks}
                     />
                     {canRemovePlayers && (
                       <div className="rounded-xl border border-slate-200 bg-white p-3">

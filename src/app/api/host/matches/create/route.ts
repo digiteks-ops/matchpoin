@@ -116,13 +116,38 @@ export async function POST(request: Request) {
     );
   }
 
+  // Mode Fix Partner: host mengunci beberapa pasangan pemain. Pasangan yang
+  // tidak valid dibuang di sini; aturan lengkap divalidasi di lapisan roster.
+  const fixedPartnerPairs: string[][] = [];
+  if (Array.isArray(payload.fixedPartnerPairs)) {
+    for (const entry of payload.fixedPartnerPairs as unknown[]) {
+      if (!Array.isArray(entry) || entry.length < 2) continue;
+      const a = text(entry[0]);
+      const b = text(entry[1]);
+      if (!a || !b || a === b) continue;
+      fixedPartnerPairs.push([a, b]);
+    }
+  }
+  const usesFixedPairs = fixedPartnerPairs.length > 0 && matchKind === "double";
+  const lockedPairIds = new Set<string>();
+  for (const pair of fixedPartnerPairs) {
+    for (const id of pair) lockedPairIds.add(id);
+  }
+  const lockedPlayerCount = usesFixedPairs
+    ? Math.max(
+        0,
+        lockedPairIds.size - (hostRole === "host_only" ? 0 : lockedPairIds.has(hostId) ? 1 : 0)
+      )
+    : 0;
+
   let options;
   try {
     options = validateHostMatchOptions({
       matchKind,
       gender,
       hostRole,
-      fixedPartner: payload.fixedPartner === true,
+      fixedPartner: payload.fixedPartner === true && !usesFixedPairs,
+      lockedPlayerCount,
       minRating: payload.minRating,
       maxRating: payload.maxRating,
       openSlots: payload.openSlots,
@@ -201,6 +226,8 @@ export async function POST(request: Request) {
       repeat,
       inviteOpponent,
       fixedPartner: payload.fixedPartner === true && !inviteOpponent && !usesExplicitTeams,
+      fixedPartnerPairs:
+        usesFixedPairs && !inviteOpponent && !usesExplicitTeams ? fixedPartnerPairs : undefined,
       partnerUserId:
         inviteOpponent || (payload.fixedPartner === true && !usesExplicitTeams)
           ? text(payload.partnerUserId) || undefined

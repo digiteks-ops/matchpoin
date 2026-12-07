@@ -57,5 +57,15 @@ export interface HostOnlyRosterInput {
   matchType?: MatchType | string | null;
 }
 
+/** Roster untuk mode "Fix Partner" (beberapa pasangan dikunci). */
+export interface FixedPairRosterInput {
+  category: MatchCategory | string;
+  organizerId: string;
+  hostRole?: "host_and_play" | "host_only" | string | null;
+  pairs: string[][];
+}
+
+export function buildFixedPairRoster(input: FixedPairRosterInput): MatchRoster;
+
 /** Roster untuk pertandingan "host hanya mengelola" (tanpa baris host). */
 export function buildHostOnlyRoster(input: HostOnlyRosterInput): MatchRoster;

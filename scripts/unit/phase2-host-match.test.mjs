@@ -91,6 +91,34 @@ test("pilihan host divalidasi sebelum pertandingan dibuat", () => {
     "mexicano"
   );
 
+  // Fix Partner multi-pasangan: jumlah pemain terkunci mengurangi slot minimum.
+  assert.equal(
+    validateHostMatchOptions({
+      matchKind: "double",
+      hostRole: "host_and_play",
+      lockedPlayerCount: 3,
+      openSlots: 0,
+    }).openSlots,
+    0
+  );
+  assert.equal(
+    validateHostMatchOptions({
+      matchKind: "double",
+      hostRole: "host_only",
+      lockedPlayerCount: 2,
+      openSlots: 0,
+    }).openSlots,
+    2
+  );
+  assert.equal(
+    validateHostMatchOptions({
+      matchKind: "double",
+      lockedPlayerCount: 1,
+      openSlots: 4,
+    }).format,
+    "mexicano"
+  );
+
   // Tidak ada batas atas: host bebas membuka slot sesuai kebutuhan.
   assert.equal(validateHostMatchOptions({ matchKind: "single", openSlots: 15 }).openSlots, 15);
   assert.equal(validateHostMatchOptions({ matchKind: "single", openSlots: 16 }).openSlots, 16);
@@ -382,8 +410,24 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
   assert.doesNotMatch(wizard, /label: "Standar"/);
   assert.match(wizard, /Format Mexicano otomatis\./);
   assert.match(wizard, /format: effectiveFormat/);
-  // Peran host dipilih di langkah Mode & Pemain, bukan langkah Pengulangan.
+  // Peran host pindah ke langkah Format (langkah 1), bukan lagi di langkah
+  // Mode & Pemain.
   assert.match(wizard, /Host Ikut Bermain\?/);
+  assert.doesNotMatch(wizard, /toggleFixedPartner/);
+  // Open Match ganda punya pilihan format: Mexicano (rotasi) atau Fix Partner.
+  assert.match(wizard, /label: "Mexicano"/);
+  assert.match(wizard, /label: "Fix Partner"/);
+  assert.match(wizard, /changeOpenMatchFormat/);
+  // Builder pasangan: host ikut bermain mengunci baris pertama, host hanya
+  // mengelola memilih pasangan dari pemain terdaftar.
+  assert.match(wizard, /Tambah pasangan/);
+  assert.match(wizard, /updateFixedPair/);
+  assert.match(wizard, /removeFixedPair/);
+  assert.match(wizard, /Anda \(Host\)/);
+  assert.match(wizard, /Host tidak bermain, sehingga semua pasangan dipilih dari pemain terdaftar\./);
+  // Payload mengirim daftar pasangan, bukan satu partner tunggal.
+  assert.match(wizard, /fixedPartnerPairs: isFixPartnerActive \? fixedPairs : undefined/);
+  assert.doesNotMatch(wizard, /fixedPartner: isFixedPartnerActive/);
 });
 
 test("pencarian lokasi memakai Google Maps bila tersedia dan tetap bisa manual", async () => {
