@@ -13,6 +13,7 @@ import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { matchStatusLabel } from "@/lib/matches/constants";
 import { matchStartInstant } from "@/lib/matches/challenge-core.mjs";
 import { ERROR_LOAD, logError } from "@/lib/errors";
+import { CollapsibleSection } from "@/components/matches/collapsible-section";
 
 export const dynamic = "force-dynamic";
 
@@ -169,10 +170,9 @@ export default async function MyMatchesPage() {
         )}
 
         {sections.map((section) => (
-          <details
+          <CollapsibleSection
             key={section.key}
-            open={section.key !== "awaiting_result" && section.key !== "completed"}
-            className="group space-y-3"
+            defaultOpen={section.key !== "awaiting_result" && section.key !== "completed"}
           >
             <summary className="flex cursor-pointer list-none items-start justify-between gap-3 marker:hidden [&::-webkit-details-marker]:hidden">
               <div className="min-w-0">
@@ -290,7 +290,7 @@ export default async function MyMatchesPage() {
                 </Link>
               ))}
             </div>
-          </details>
+          </CollapsibleSection>
         ))}
       </div>
     </div>
