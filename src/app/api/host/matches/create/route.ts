@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseSession } from "@/lib/auth/supabase-auth";
 import { hasRole } from "@/lib/auth/roles";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { trackEvent, ANALYTICS_EVENTS } from "@/lib/analytics";
 import { createOpenMatch } from "@/lib/services/match-service";
@@ -166,7 +166,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Pilihan pertandingan tidak valid.",
+        message: safeApiErrorMessage(error, "Pilihan pertandingan tidak valid."),
       },
       { status: 400 }
     );
@@ -181,7 +181,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Jadwal berulang tidak valid.",
+        message: safeApiErrorMessage(error, "Jadwal berulang tidak valid."),
       },
       { status: 400 }
     );
@@ -289,7 +289,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Pertandingan gagal dibuat.",
+        message: safeApiErrorMessage(error, "Pertandingan gagal dibuat."),
       },
       { status: 400 }
     );

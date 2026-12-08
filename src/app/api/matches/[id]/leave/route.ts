@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { leaveMatch } from "@/lib/services/match-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ export async function POST(
       message: "Anda telah keluar dari pertandingan.",
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Gagal keluar dari pertandingan.";
+    const message = safeApiErrorMessage(err, "Gagal keluar dari pertandingan.");
     logError("match.leave.route", err, { matchId: params.id, userId: user.id });
     return NextResponse.json({ success: false, message }, { status: 400 });
   }

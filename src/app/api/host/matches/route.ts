@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth/guards";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import {
   HostRecordError,
   recordHostMatch,
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
       {
         success: false,
         message:
-          error instanceof Error ? error.message : "Hasil pertandingan gagal dicatat.",
+          safeApiErrorMessage(error, "Hasil pertandingan gagal dicatat."),
       },
       { status }
     );

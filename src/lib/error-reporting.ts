@@ -1,5 +1,15 @@
 // src/lib/error-reporting.ts
-import { createAdminClient } from "@/lib/supabase/admin";
+//
+// Tidak mengimpor createAdminClient secara statis: file ini ikut ter-bundle
+// oleh client component src/app/chat/page.tsx lewat `@/lib/errors`, sehingga
+// import statis ke modul service-role (yang kini ber-guard "server-only")
+// menggagalkan build. Supabase admin client dimuat dinamis hanya saat
+// reportError berjalan di server.
+type AdminClient = {
+  from: (table: string) => {
+    insert: (row: Record<string, unknown>) => Promise<{ error: { message?: string } | null }>;
+  };
+};
 
 /**
  * Persistensi error sisi server (temuan audit Phase 1 — error monitoring).
@@ -18,8 +28,10 @@ export async function reportError(
   error: unknown,
   context?: Record<string, unknown>
 ): Promise<void> {
+  if (typeof window !== "undefined") return;
   try {
-    const admin = createAdminClient();
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const admin = createAdminClient() as unknown as AdminClient | null;
     if (!admin) return;
 
     const err = error as { message?: string; code?: string } | undefined;

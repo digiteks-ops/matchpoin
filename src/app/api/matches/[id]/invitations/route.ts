@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import {
   listMatchInvitations,
   sendMatchInvitations,
@@ -38,7 +38,7 @@ export async function GET(
   } catch (error) {
     logError("invite.list", error, { matchId: params.id, userId: user.id });
     return NextResponse.json(
-      { success: false, message: error instanceof Error ? error.message : "Gagal memuat undangan." },
+      { success: false, message: safeApiErrorMessage(error, "Gagal memuat undangan.") },
       { status: 400 }
     );
   }
@@ -103,7 +103,7 @@ export async function POST(
   } catch (error) {
     logError("invite.send", error, { matchId: params.id, userId: user.id });
     return NextResponse.json(
-      { success: false, message: error instanceof Error ? error.message : "Gagal mengirim undangan." },
+      { success: false, message: safeApiErrorMessage(error, "Gagal mengirim undangan.") },
       { status: 400 }
     );
   }

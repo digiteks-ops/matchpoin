@@ -4,7 +4,7 @@ import { createClient as createServerClient } from '@/lib/supabase/server';
 import { requestJoinOpenMatch } from '@/lib/services/match-service';
 import { notifyOpenMatchJoined } from '@/lib/notifications/notification-service';
 import { formatPlayerName } from '@/lib/players/player-name-core.mjs';
-import { logError } from '@/lib/errors';
+import { logError, safeApiErrorMessage } from '@/lib/errors';
 import { enforceRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -53,6 +53,10 @@ export async function POST(request: Request, { params }: { params: { id: string 
     return NextResponse.json({ success: true, message: 'Permohonan terkirim. Menunggu persetujuan host.' });
   } catch (err: any) {
     console.error('Join request error:', err);
-    return NextResponse.json({ success: false, message: err.message || 'Gagal mengajukan permohonan.' }, { status: 400 });
+    // Audit 2026-12: pesan DB mentah tidak boleh sampai ke klien.
+    return NextResponse.json(
+      { success: false, message: safeApiErrorMessage(err, 'Gagal mengajukan permohonan.') },
+      { status: 400 }
+    );
   }
 }

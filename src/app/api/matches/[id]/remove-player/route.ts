@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { removeMatchParticipant } from "@/lib/services/match-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +48,7 @@ export async function POST(
     await removeMatchParticipant(params.id, user.id, payload.participantUserId);
     return NextResponse.json({ success: true, message: "Pemain dihapus dari pertandingan." });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Gagal menghapus pemain.";
+    const message = safeApiErrorMessage(err, "Gagal menghapus pemain.");
     logError("match.remove_player", err, {
       matchId: params.id,
       participantUserId: payload.participantUserId,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { updateMatchCapacity } from "@/lib/services/match-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +51,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Gagal mengubah jumlah pemain.",
+        message: safeApiErrorMessage(error, "Gagal mengubah jumlah pemain."),
       },
       { status: 400 }
     );

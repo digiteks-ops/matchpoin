@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/supabase-session";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import { getProfile, updateProfile, type ProfileInput } from "@/lib/supabase/profile-service";
 import { signAvatarUrl } from "@/lib/storage/supabase";
 
@@ -131,7 +131,7 @@ export async function PUT(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Gagal menyimpan profil.",
+        message: safeApiErrorMessage(error, "Gagal menyimpan profil."),
       },
       { status: 400 }
     );

@@ -6,7 +6,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { cancelJoinRequest } from "@/lib/services/match-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ export async function POST(
       message: "Permohonan dibatalkan. Anda tidak lagi menunggu persetujuan host.",
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Permohonan gagal dibatalkan.";
+    const message = safeApiErrorMessage(err, "Permohonan gagal dibatalkan.");
     logError("match.cancel_request.route", err, { matchId: params.id, userId: user.id });
     return NextResponse.json({ success: false, message }, { status: 400 });
   }

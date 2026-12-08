@@ -310,7 +310,12 @@ async function checkProduction() {
   if (res.status !== 200) return warn("Halaman /login", `HTTP ${res.status}`);
 
   const html = await res.text();
-  const hasGoogle = /Lanjutkan dengan Google|dengan Google/.test(html);
+  // Label tombol Google hidup di HTML (src/components/auth/oauth-buttons.tsx).
+  // Regex lama mencari label Indonesia lama ("Lanjutkan dengan Google") yang
+  // sudah diganti "Sign in with Google" saat rename auth, sehingga tombol yang
+  // sebenarnya tampil dianggap hilang (false FAIL).
+  const hasGoogle =
+    /Lanjutkan dengan Google|dengan Google|Sign in with Google|Sign up with Google/.test(html);
   const hasFacebook = /Facebook/.test(html);
   const refMatch = html.match(/https:\/\/([a-z0-9]+)\.supabase\.co/);
 

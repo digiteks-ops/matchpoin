@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth/guards";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import {
   HostRecordError,
   updateHostMatchScore,
@@ -66,7 +66,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Skor gagal diperbarui.",
+        message: safeApiErrorMessage(error, "Skor gagal diperbarui."),
       },
       { status }
     );

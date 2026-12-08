@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { confirmMatchResult } from "@/lib/services/rating-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import { trackEvent, ANALYTICS_EVENTS } from "@/lib/analytics";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ export async function POST(
     });
     return NextResponse.json({ ...result, success: true });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Hasil gagal dikonfirmasi.";
+    const message = safeApiErrorMessage(err, "Hasil gagal dikonfirmasi.");
     logError("result.confirm", err, { matchId: params.id, userId: user.id });
     return NextResponse.json({ success: false, message }, { status: 400 });
   }

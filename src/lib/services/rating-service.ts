@@ -476,9 +476,19 @@ export async function submitMatchResult(
     )
     .slice(0, 3);
 
+  // Audit 2026-12: hanya object key bucket sendiri (matches/<matchId>/proof/
+  // <userId>/...) atau URL Supabase yang sah. URL eksternal arbitrary bisa
+  // dipakai menyisipkan pelacak/pixel ke halaman hasil milik pemain lain.
+  // Format lama (sebelum bucket privat, URL publik absolut) tetap diterima.
   const photos = (input.photoUrls ?? [])
     .map((url) => (typeof url === "string" ? url.trim() : ""))
-    .filter((url) => url.length > 0);
+    .filter((url) => url.length > 0)
+    .filter(
+      (url) =>
+        (url.startsWith(`matches/${input.matchId}/proof/${userId}/`) && !url.includes("..")) ||
+        /^https:\/\/[a-z0-9]+\.supabase\.co\//i.test(url)
+    )
+    .slice(0, 6);
 
   let isVerifiedHost = false;
   if (!asAdmin && match.organizer_id === userId) {

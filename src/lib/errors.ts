@@ -7,6 +7,8 @@
  * - Technical detail goes to the developer log only (logError).
  */
 
+import { isDbDetailMessage } from "./errors-core.mjs";
+
 export const ERROR_LOAD = "Gagal memuat data. Coba lagi.";
 export const ERROR_CREATE_MATCH = "Pertandingan gagal dibuat.";
 export const ERROR_INVITE = "Undangan gagal dikirim.";
@@ -53,10 +55,30 @@ function isNetworkError(error: unknown): boolean {
 /**
  * Maps an internal error to a short message safe to display.
  * `fallback` should describe the action the user was attempting.
+ *
+ * Audit 2026-12: pesan Error whose message carries a PostgREST/Postgres shape
+ * (`Could not find ...`, `relation ... does not exist`, `violates row-level
+ * security`, a `(... code: XXXXX)` / bare-CODE suffix, or a URL — the forms
+ * `throw new Error(error.message)` sites produce after a failed query) is
+ * treated as raw DB detail and collapsed to the fallback. Friendly messages
+ * thrown by services and RPC `result.message` strings do not match, so they
+ * still reach the user; the dev console keeps the full error via logError.
  */
 export function toUserMessage(error: unknown, fallback: string = ERROR_GENERIC): string {
   if (isOffline()) return ERROR_NETWORK;
   if (isNetworkError(error)) return ERROR_NETWORK;
+
+  // Raw DB message (PostgREST error passed through a service's Error): never
+  // show its text, only the mapped fallback. Services that wrap a failed query
+  // in a friendly Indonesian sentence keep the original `.code` on the Error
+  // (rating-service, player-service), so they are excluded here.
+  if (
+    error instanceof Error &&
+    !(error as { code?: string }).code &&
+    isDbDetailMessage(error.message)
+  ) {
+    return fallback;
+  }
 
   const code = (error as ErrorLike)?.code;
   switch (code) {
@@ -75,6 +97,19 @@ export function toUserMessage(error: unknown, fallback: string = ERROR_GENERIC):
       break;
   }
 
+  return fallback;
+}
+
+/**
+ * Pesan yang aman untuk respons API: pakai `error.message` HANYA bila bukan
+ * pesan DB mentah (lihat errors-core.mjs), selain itu pakai fallback.
+ * Dipakai route handler pada blok catch; detail teknis tetap masuk log via
+ * logError sebelum respons dikirim.
+ */
+export function safeApiErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && !isDbDetailMessage(error.message)) {
+    return error.message;
+  }
   return fallback;
 }
 

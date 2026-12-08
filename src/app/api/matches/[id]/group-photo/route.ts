@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { clearMatchGroupPhoto, setMatchGroupPhoto } from "@/lib/services/match-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import {
   GROUP_PHOTO_MAX_BYTES,
   validateGroupPhoto,
@@ -78,7 +78,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
       {
         success: false,
         message:
-          error instanceof Error ? error.message : "Foto bersama gagal diunggah. Coba lagi.",
+          safeApiErrorMessage(error, "Foto bersama gagal diunggah. Coba lagi."),
       },
       { status: 400 }
     );
@@ -103,7 +103,7 @@ export async function DELETE(_request: Request, { params }: { params: { id: stri
       {
         success: false,
         message:
-          error instanceof Error ? error.message : "Foto bersama gagal dihapus. Coba lagi.",
+          safeApiErrorMessage(error, "Foto bersama gagal dihapus. Coba lagi."),
       },
       { status: 400 }
     );

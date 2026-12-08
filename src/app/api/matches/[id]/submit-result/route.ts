@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { submitMatchResult } from "@/lib/services/rating-service";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { hasRole } from "@/lib/auth/roles";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -106,7 +106,7 @@ export async function POST(
     });
     return NextResponse.json({ success: true, result });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Hasil gagal dikirim.";
+    const message = safeApiErrorMessage(err, "Hasil gagal dikirim.");
     logError("result.submit", err, { matchId: params.id, userId: user.id });
     return NextResponse.json({ success: false, message }, { status: 400 });
   }

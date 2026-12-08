@@ -9,6 +9,7 @@ import { trackEvent, ANALYTICS_EVENTS } from '@/lib/analytics';
 import { getUserRoles } from '@/lib/supabase/rbac-service';
 import { hasRole } from '@/lib/auth/roles';
 import { VALID_CATEGORIES } from '@/lib/matches/constants';
+import { safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = 'force-dynamic';
 
@@ -155,7 +156,7 @@ export async function POST(request: Request) {
   } catch (err) {
     logError('match.create.route', err, { userId: user.id, courtId: payload.courtId ?? null, courtName: payload.courtName ?? null });
     return NextResponse.json(
-      { success: false, message: err instanceof Error ? err.message : ERROR_CREATE_MATCH },
+      { success: false, message: safeApiErrorMessage(err, ERROR_CREATE_MATCH) },
       { status: 400 }
     );
   }

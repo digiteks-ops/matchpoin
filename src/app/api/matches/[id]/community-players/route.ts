@@ -4,7 +4,7 @@ import {
   addCommunityPlayersToMatch,
   listCommunityPlayersForMatch,
 } from "@/lib/services/match-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +32,7 @@ export async function GET(
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Gagal memuat anggota komunitas.",
+        message: safeApiErrorMessage(error, "Gagal memuat anggota komunitas."),
       },
       { status: 400 }
     );
@@ -104,7 +104,7 @@ export async function POST(
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Gagal menambahkan pemain komunitas.",
+        message: safeApiErrorMessage(error, "Gagal menambahkan pemain komunitas."),
       },
       { status: 400 }
     );

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { acceptParticipantRequest } from "@/lib/services/match-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +43,7 @@ export async function POST(
     await acceptParticipantRequest(params.id, user.id, payload.participantUserId);
     return NextResponse.json({ success: true, message: "Peserta diterima." });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Gagal menerima peserta.";
+    const message = safeApiErrorMessage(err, "Gagal menerima peserta.");
     logError("match.accept", err, { matchId: params.id, participantUserId: payload.participantUserId });
     return NextResponse.json({ success: false, message }, { status: 400 });
   }

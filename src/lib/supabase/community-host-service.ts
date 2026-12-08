@@ -610,7 +610,12 @@ export async function decideHostRequest(input: {
   );
 
   if (error) {
-    const message = error.message?.replace(/^.*?:\s*/, "") ?? "";
+    // RPC ini melempar pesan Indonesia yang sudah ditulis untuk admin
+    // (migrasi 00065: "Hanya host utama komunitas yang dapat memutuskan
+    // pengajuan ini." dsb). Pre-fix code membuang prefix "NNNNN: " agar pesan
+    // RPC tampil utuh; jangan pakai safeApiErrorMessage di sini karena pesan
+    // ramah tidak mengandung pola DB — cukup ambil apa adanya.
+    const message = error.message?.replace(/^[0-9A-Z]{4,10}:\s*/i, "") ?? "";
     throw new HostRequestError(message || "Keputusan pengajuan host gagal disimpan.");
   }
 
