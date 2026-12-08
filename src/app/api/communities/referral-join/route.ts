@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import {
   isReferralCode,
   normalizeReferralCode,
@@ -34,6 +35,10 @@ export async function POST(request: Request) {
       { status: 401 }
     );
   }
+
+  // Rate limit (audit Phase 1): cegah spam auto-join dari tautan referral.
+  const limited = await enforceRateLimit(`referral-join:${user.id}`, 10, 600);
+  if (limited) return limited;
 
   let payload: Payload;
   try {

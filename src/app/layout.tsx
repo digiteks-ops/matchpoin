@@ -80,11 +80,22 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
+    // Preview WhatsApp/Telegram/social (temuan audit Phase 1 — Medium):
+    // tanpa image, tautan yang dibagikan hanya menampilkan teks.
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: SITE_TITLE,
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
+    images: ["/og-image.png"],
   },
   // PWA: manifest membuat Chrome/Edge/Samsung Internet di Android menawarkan
   // "Add to Home Screen" (dan memasang sebagai aplikasi). iOS memakai

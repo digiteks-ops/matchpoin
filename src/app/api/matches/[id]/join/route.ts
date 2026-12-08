@@ -5,6 +5,7 @@ import { requestJoinOpenMatch } from '@/lib/services/match-service';
 import { notifyOpenMatchJoined } from '@/lib/notifications/notification-service';
 import { formatPlayerName } from '@/lib/players/player-name-core.mjs';
 import { logError } from '@/lib/errors';
+import { enforceRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,10 @@ export async function POST(request: Request, { params }: { params: { id: string 
   if (authError || !user) {
     return NextResponse.json({ success: false, message: 'Anda harus masuk untuk mengajukan partisipasi.' }, { status: 401 });
   }
+
+  // Rate limit (audit Phase 1): cegah spam pengajuan partisipasi.
+  const limited = await enforceRateLimit(`join:${user.id}`, 10, 600);
+  if (limited) return limited;
 
   try {
     const body = (await request.json().catch(() => ({}))) as { team?: number };

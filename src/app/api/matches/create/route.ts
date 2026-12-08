@@ -4,6 +4,8 @@ import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createOpenMatch } from '@/lib/services/match-service';
 import type { CreateOpenMatchInput } from '@/lib/services/match-service';
 import { ERROR_CREATE_MATCH, logError } from '@/lib/errors';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { trackEvent, ANALYTICS_EVENTS } from '@/lib/analytics';
 import { getUserRoles } from '@/lib/supabase/rbac-service';
 import { hasRole } from '@/lib/auth/roles';
 import { VALID_CATEGORIES } from '@/lib/matches/constants';
@@ -25,6 +27,10 @@ export async function POST(request: Request) {
       { status: 401 }
     );
   }
+
+  // Rate limit (audit Phase 1): cegah spam pembuatan pertandingan.
+  const limited = await enforceRateLimit(`match-create:${user.id}`, 5, 600);
+  if (limited) return limited;
 
   let roles: Awaited<ReturnType<typeof getUserRoles>> = [];
   try {
@@ -140,6 +146,10 @@ export async function POST(request: Request) {
       opponentUserId: usesExplicitTeams ? undefined : payload.opponentUserId,
       opponentPartnerUserId: usesExplicitTeams ? undefined : payload.opponentPartnerUserId,
       matchType: usesExplicitTeams ? 'private' : matchType,
+    });
+    void trackEvent(ANALYTICS_EVENTS.MATCH_CREATED, {
+      userId: user.id,
+      properties: { matchId, matchType: usesExplicitTeams ? 'private' : matchType, source: 'matches.create' },
     });
     return NextResponse.json({ success: true, matchId, message: 'Pertandingan dibuat.' });
   } catch (err) {

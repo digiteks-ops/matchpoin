@@ -23,9 +23,16 @@ type ErrorLike = {
 export function logError(scope: string, error: unknown, context?: Record<string, unknown>) {
   if (process.env.NODE_ENV === "production") {
     console.error(`[${scope}]`, error);
-    return;
+  } else {
+    console.error(`[${scope}]`, error, context ?? {});
   }
-  console.error(`[${scope}]`, error, context ?? {});
+  // Error monitoring (audit Phase 1): simpan juga di `public.app_errors`
+  // saat berjalan di server. Fire-and-forget, tidak pernah melempar.
+  if (typeof window === "undefined") {
+    void import("./error-reporting")
+      .then((mod) => mod.reportError(scope, error, context))
+      .catch(() => {});
+  }
 }
 
 export function isOffline(): boolean {

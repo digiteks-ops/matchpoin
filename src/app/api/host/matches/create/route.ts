@@ -3,6 +3,8 @@ import { getSupabaseSession } from "@/lib/auth/supabase-auth";
 import { hasRole } from "@/lib/auth/roles";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { logError } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
+import { trackEvent, ANALYTICS_EVENTS } from "@/lib/analytics";
 import { createOpenMatch } from "@/lib/services/match-service";
 import {
   HOST_ROLES,
@@ -45,6 +47,10 @@ export async function POST(request: Request) {
     );
   }
   const hostId = session.user.id;
+
+  // Rate limit (audit Phase 1): cegah spam pembuatan pertandingan.
+  const limited = await enforceRateLimit(`match-create:${hostId}`, 5, 600);
+  if (limited) return limited;
 
   let isAdmin = false;
   try {
@@ -238,6 +244,11 @@ export async function POST(request: Request) {
         : undefined,
       team1UserIds: usesExplicitTeams ? explicitTeam1 : undefined,
       team2UserIds: usesExplicitTeams ? explicitTeam2 : undefined,
+    });
+
+    void trackEvent(ANALYTICS_EVENTS.MATCH_CREATED, {
+      userId: hostId,
+      properties: { matchId, matchType: matchTypeForCreate, source: "host.matches.create" },
     });
 
     // "Carikan Sparring": undang otomatis pemain yang MPR-nya di dalam rentang.

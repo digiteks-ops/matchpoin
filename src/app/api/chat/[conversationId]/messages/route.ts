@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getConversation, markConversationRead, sendChatMessage } from "@/lib/services/chat-service";
 import { ERROR_GENERIC, logError } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +93,10 @@ export async function POST(
       { status: 401 }
     );
   }
+
+  // Rate limit (audit Phase 1): cegah spam pesan chat.
+  const limited = await enforceRateLimit(`chat:${user.id}`, 20, 60);
+  if (limited) return limited;
 
   let payload: { content?: unknown };
   try {
