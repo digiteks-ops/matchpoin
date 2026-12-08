@@ -27,6 +27,13 @@
 export const MPR_MIN_RATING = 0;
 /** Batas atas skala MPR. */
 export const MPR_MAX_RATING = 4999;
+/**
+ * Alias nama pendek konstanta skala bersama (Phase 2 audit): gunakan
+ * `MPR_MIN`/`MPR_MAX` di seluruh skema validasi, input UI, dan perhitungan
+ * supaya tidak ada angka hardcoded lagi.
+ */
+export const MPR_MIN = MPR_MIN_RATING;
+export const MPR_MAX = MPR_MAX_RATING;
 /** Faktor K Elo. */
 export const MPR_K_FACTOR = 130;
 /** Pembagi selisih rating pada rumus Elo. */
@@ -147,7 +154,7 @@ export const MPR_CATEGORIES = [
     key: "advanced",
     label: "Advanced",
     minRating: 4000,
-    maxRating: 4999,
+    maxRating: MPR_MAX_RATING,
     rangeLabel: "4.000 – 4.999",
     description: "Pemain kompetitif, universitas, hingga turnamen.",
   },

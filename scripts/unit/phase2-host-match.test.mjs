@@ -134,15 +134,15 @@ test("pilihan host divalidasi sebelum pertandingan dibuat", () => {
   assert.throws(() => validateHostMatchOptions({ hostRole: "wasit" }), /Peran host/);
   assert.throws(
     () => validateHostMatchOptions({ minRating: 1400, maxRating: 1000 }),
-    /MPR minimal tidak boleh lebih besar/
+    /Rekomendasi MPR minimum tidak boleh lebih besar/
   );
   assert.throws(
     () => validateHostMatchOptions({ minRating: -1 }),
-    /MPR minimal harus antara/
+    /Rekomendasi MPR minimum harus antara/
   );
   assert.throws(
     () => validateHostMatchOptions({ maxRating: 5000 }),
-    /MPR maksimal harus antara/
+    /Rekomendasi MPR maksimum harus antara/
   );
 });
 
@@ -383,7 +383,7 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
   assert.match(wizard, /Carikan Sparring/);
   assert.match(wizard, /setHostRole\("host_only"\)/);
   assert.match(wizard, /Jam selesai harus setelah jam mulai\./);
-  assert.match(wizard, /MPR minimal tidak boleh lebih besar dari MPR maksimal\./);
+  assert.match(wizard, /Rekomendasi MPR minimum tidak boleh lebih besar dari maksimum\./);
   assert.match(wizard, /Open Match/);
   assert.match(wizard, /Ajak Sparring/);
   assert.match(wizard, /Susunan tim \(Admin\)/);

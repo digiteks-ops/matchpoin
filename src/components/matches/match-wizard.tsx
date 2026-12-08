@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlayerPicker, type PlayerOption } from "@/components/matches/player-picker";
 import { createClient } from "@/lib/supabase/client";
+import { MPR_MIN, MPR_MAX } from "@/lib/rating/mpr-core.mjs";
 import { DEFAULT_CITY_NAME, DEFAULT_PROVINCE } from "@/lib/constants/location";
 import { ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
 import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
@@ -454,12 +455,12 @@ export function MatchWizard({
       const min = minRating === "" ? null : Number(minRating);
       const max = maxRating === "" ? null : Number(maxRating);
       for (const value of [min, max]) {
-        if (value !== null && (!Number.isInteger(value) || value < 0 || value > 4999)) {
-          return "Rentang MPR harus berupa angka 0–4.999.";
+        if (value !== null && (!Number.isInteger(value) || value < MPR_MIN || value > MPR_MAX)) {
+          return "Rekomendasi MPR harus berupa angka 0–4.999.";
         }
       }
       if (min !== null && max !== null && min > max) {
-        return "MPR minimal tidak boleh lebih besar dari MPR maksimal.";
+        return "Rekomendasi MPR minimum tidak boleh lebih besar dari maksimum.";
       }
     }
     if (current === 5) {
@@ -1426,38 +1427,40 @@ export function MatchWizard({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="minRating" className="text-xs font-semibold text-slate-700">
-                    MPR Minimal
+                    Rekomendasi MPR (minimum)
                   </Label>
                   <Input
                     id="minRating"
                     type="number"
-                    min={0}
-                    max={4999}
+                    min={MPR_MIN}
+                    max={MPR_MAX}
                     step={100}
                     value={minRating}
                     onChange={(event) => setMinRating(event.target.value)}
-                    placeholder="0"
+                    placeholder={String(MPR_MIN)}
                   />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="maxRating" className="text-xs font-semibold text-slate-700">
-                    MPR Maksimal
+                    Rekomendasi MPR (maksimum)
                   </Label>
                   <Input
                     id="maxRating"
                     type="number"
-                    min={0}
-                    max={4999}
+                    min={MPR_MIN}
+                    max={MPR_MAX}
                     step={100}
                     value={maxRating}
                     onChange={(event) => setMaxRating(event.target.value)}
-                    placeholder="4999"
+                    placeholder={String(MPR_MAX)}
                   />
                 </div>
               </div>
               <p className="text-[11px] leading-relaxed text-slate-500">
-                Pemain di luar rentang ini tidak dapat mengajukan diri. Rentang yang sama dipakai
-                opsi <strong>Carikan Sparring</strong> untuk mengundang pemain otomatis.
+                Rentang ini bersifat <strong>rekomendasi</strong>, bukan syarat: semua pemain
+                tetap dapat mengajukan slot dan host yang memutuskan. Kosongkan untuk menerima
+                semua level. Rentang yang sama dipakai opsi <strong>Carikan Sparring</strong> untuk
+                mengundang pemain otomatis.
               </p>
             </div>
           )}
@@ -1592,7 +1595,7 @@ export function MatchWizard({
                     </span>
                     <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">
                       Sistem otomatis mengundang pemain yang MPR-nya di dalam rentang{" "}
-                      {minRating || "0"}–{maxRating || "4999"} setelah pertandingan dibuat.
+                      {minRating || MPR_MIN}–{maxRating || MPR_MAX} setelah pertandingan dibuat.
                     </span>
                   </span>
                 </button>
@@ -1698,7 +1701,7 @@ export function MatchWizard({
             {isChallengeMatch || isAdmin || isPrivate ? "Privat" : "Publik"}
           </Badge>
           <Badge variant="outline">
-            MPR {formatRatingValue(minRating) ?? "0"}–{formatRatingValue(maxRating) ?? "4999"}
+            MPR {formatRatingValue(minRating) ?? String(MPR_MIN)}–{formatRatingValue(maxRating) ?? String(MPR_MAX)}
           </Badge>
           <Badge variant="outline">
             {repeatMode === "none"

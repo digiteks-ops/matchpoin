@@ -27,9 +27,12 @@ export const WA_MAX_GLOBAL_PER_HOUR = 60;
 export const WA_MAX_FAILURES_PER_NUMBER = 3;
 /** Rentang rating undangan: target +/- 100 (inklusif). */
 export const INVITE_RATING_RANGE = 100;
-/** Rentang MPR yang dianggap masuk akal untuk input target undangan. */
-export const MPR_MIN = 0;
-export const MPR_MAX = 4999;
+/**
+ * Skala MPR bersama — satu sumber kebenaran ada di `mpr-core.mjs` (Phase 2
+ * audit). Diekspor ulang di sini agar import lama (`whatsapp-core`) tetap
+ * valid tanpa duplikasi angka.
+ */
+export { MPR_MIN, MPR_MAX } from "../rating/mpr-core.mjs";
 /** Jumlah undangan maksimum dalam satu klik kirim (menjaga batas waktu server). */
 export const MAX_INVITES_PER_SEND = 50;
 

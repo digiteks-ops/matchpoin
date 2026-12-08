@@ -6,6 +6,8 @@
  * dan aturan peran host.
  */
 
+import { MPR_MIN, MPR_MAX } from "../rating/mpr-core.mjs";
+
 export const MATCH_KINDS = ["single", "double", "coaching"];
 export const MATCH_GENDERS = ["male", "female", "mixed", "any"];
 export const HOST_ROLES = ["host_and_play", "host_only"];
@@ -115,14 +117,14 @@ export function validateHostMatchOptions(input) {
     ? null
     : toInt(options.maxRating);
 
-  if (minRating !== null && (minRating < 0 || minRating > 4999)) {
-    throw new HostMatchError("MPR minimal harus antara 0 dan 4.999.");
+  if (minRating !== null && (minRating < MPR_MIN || minRating > MPR_MAX)) {
+    throw new HostMatchError("Rekomendasi MPR minimum harus antara 0 dan 4.999.");
   }
-  if (maxRating !== null && (maxRating < 0 || maxRating > 4999)) {
-    throw new HostMatchError("MPR maksimal harus antara 0 dan 4.999.");
+  if (maxRating !== null && (maxRating < MPR_MIN || maxRating > MPR_MAX)) {
+    throw new HostMatchError("Rekomendasi MPR maksimum harus antara 0 dan 4.999.");
   }
   if (minRating !== null && maxRating !== null && minRating > maxRating) {
-    throw new HostMatchError("MPR minimal tidak boleh lebih besar dari MPR maksimal.");
+    throw new HostMatchError("Rekomendasi MPR minimum tidak boleh lebih besar dari maksimum.");
   }
 
   const openSlotsRaw = toInt(options.openSlots);
