@@ -709,11 +709,12 @@ Fix those five (Phases B, C, D) and this becomes a **GO**.
 > redirect `/tournaments/daftar` masih 404) — push + deploy owner adalah langkah wajib sebelum
 > launch. Keputusan owner tersisa didaftar di §13.
 
-> **Addendum (2026-12-08, phase K) — hard-delete akun tes atas persetujuan owner; siap launch:**
+> **Addendum (2026-12-08, phase K) — hard-delete akun tes atas persetujuan owner; LAUNCH EKSEKUSI:**
 > 8 akun tes dihapus (Ryan Achmad, E2E organizer, Rekemon, admin.komunitas1-5) beserta 60 match,
 > 5 komunitas, percakapan, rating, dan objek storage terkait — 0 orphan, 8 pengguna nyata tersisa,
-> 20 match tersisa. Secret Vercel production terverifikasi lengkap. Push + `vercel --prod`
-> dieksekusi di sesi yang sama; verifikasi pasca-deploy dicatat di §12 Fase K.
+> 20 match tersisa. Secret Vercel production terverifikasi lengkap. Push `0dd67f0` + `vercel --prod`
+> (`dpl_D8ZEQhHGX6tjP4viRr4yX3CLFwEA`, READY) selesai; semua verifikasi pasca-deploy hijau
+> (CSP aktif, redirect rute benar, halaman kunci 200). **Status: siap launch.**
 
 **Do not launch before:** a verified backup exists, 00069 is applied and re-verified, the rating RPC
 grants are revoked, `match_participants` RLS is scoped, and the cleanup tier is explicitly approved
@@ -852,7 +853,8 @@ Owner: *"hapus semua akun tes, kita siap launching — perbaikan semua yang krit
 | Hasil | users 14→**8** (semua nyata: aabdiar, Syauqi, matchpoin.id, digiteks, Bumi Tennis, Ahmad Faisal Qayyum, Uni Bosar, Rusdi Nur) · auth.users 16→8 · matches 80→**20** · participants 204→28 · communities 6→**1** · conversations 10→**4** · ratings 14→8 · results 33→4. `rating_history` 34 baris tersisa, 26 menunjuk match yang dihapus (tanpa FK ke matches — pola sama dengan Fase H; tak terlihat oleh UI karena join ke matches gagal; recalculation RPC aman). |
 | Cleanup tambahan | 2 percakapan probe yatim ("probe svc", "probe minimal" — member 0) dihapus. Storage `avatars`: 6 objek yatim/tes dihapus (2 avatar akun tes, 1 avatar `9a8b56ca` era Fase H, 1 `hack.png` placeholder, 2 avatar `cc4846d9`/`ef34c840` era Fase H) → tersisa hanya folder 3 user nyata. |
 | Verifikasi pasca | Situs live semua 200 (`/`, `/matches`, `/leaderboard`, `/players`, `/communities`) dengan data baru. Secret Vercel production terverifikasi lengkap: `CRON_SECRET`, `GOWA_WEBHOOK_SECRET`, `GOWA_BASIC_AUTH`, `GOWA_ENABLED`, `GOWA_BASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (SMTP tidak diperlukan — `forgot-password` memakai `supabase.auth.resetPasswordForEmail`; `WHATSAPP_API_*` alternatif opsional; `GOOGLE_MAPS_API_KEY` opsional dengan fallback OSM). |
-| Gate | typecheck 0 · unit 576/576 · `audit:migrations` BERSIH · `audit:policies` drift=0. Deploy: `vercel --prod` setelah commit (lihat §13 — item 1 closure). |
+| Gate | typecheck 0 · unit 576/576 · `audit:migrations` BERSIH · `audit:policies` drift=0. |
+| Deploy & verifikasi | Push `d98c0f2..0dd67f0` ke `origin/release/audit-2026-12` ✅ · `vercel --prod` deploy `dpl_D8ZEQhHGX6tjP4viRr4yX3CLFwEA` READY, di-alias ke `https://matchpoin.web.id` ✅. Verifikasi pasca-deploy: header **CSP ADA** (build baru aktif — blocker Fase J tertutup) · `/tournaments/daftar` → **307** ke `/tournament/daftar` (200) · `/tournaments` → 307 ke `/tournament` (200) · `/host/matches` → 307 ke login (route hidup, auth-gated) · `/`, `/matches`, `/leaderboard`, `/players`, `/communities`, `/login`, `/forgot-password`, profil `/players/725d4c8c…` semua **200** · format rating id-ID (`3.500`) terkode di `formatRatingValue`/`toLocaleString("id-ID")` pada build baru · meta deskripsi skala resmi "0-4.999" tampil. |
 
 ### Deferred (with rationale)
 
@@ -873,7 +875,7 @@ Owner: *"hapus semua akun tes, kita siap launching — perbaikan semua yang krit
 
 | # | Item | Status / tindakan | Prioritas |
 |---|---|---|---|
-| 1 | **Deploy produksi tertinggal** | **DIEKSEKUSI di Fase K** — push branch `release/audit-2026-12` + `vercel --prod`, lalu verifikasi: header CSP, redirect `/tournaments/daftar`, format rating `3.500`, route `/host/matches`. | 🔴 Selesai dengan deploy ini |
+| 1 | **Deploy produksi tertinggal** | **SELESAI (Fase K)** — push `release/audit-2026-12` (commit `0dd67f0`) + deploy Vercel `dpl_D8ZEQhHGX6tjP4viRr4yX3CLFwEA` READY. Verifikasi: header CSP ADA, `/tournaments/daftar` 307→`/tournament/daftar` 200, route `/host/matches` hidup, semua halaman kunci 200, format rating id-ID pada build baru. | ✅ Selesai |
 | 2 | **Secret Vercel** | **TERVERIFIKASI Fase K**: `CRON_SECRET`, `GOWA_WEBHOOK_SECRET`, `GOWA_BASIC_AUTH`, `GOWA_ENABLED`, `GOWA_BASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` semua terpasang di environment Production. SMTP tidak diperlukan (forgot-password via `supabase.auth.resetPasswordForEmail`); `WHATSAPP_API_*` alternatif opsional; `GOOGLE_MAPS_API_KEY` opsional (fallback OSM). | ✅ Selesai |
 | 3 | **Keputusan akun tes** | **DIEKSEKUSI Fase K** atas persetujuan owner: 8 akun tes dihapus (Ryan Achmad, E2E organizer, Rekemon, admin.komunitas1-5) beserta 60 match, 5 komunitas, percakapan, rating, dan objek storage terkait. **Tersisa keputusan owner**: 5 turnamen "Season 1" (Nov, 3 registration_open) + 5 liga "Q1 2027" kosong — bukan milik akun; hapus/arsipkan atau pertahankan? | 🟡 Turnamen/liga: keputusan owner |
 | 4 | **Cap starting level mandiri** | Keputusan produk: batasi pilihan mandiri di `/api/profile/starting-level` + registration ke intermediate (3500); 3750/4000 hanya kalibrasi admin. (Kasus Rekemon sudah hilang bersama akunnya.) | 🟡 Keputusan produk |
