@@ -67,8 +67,13 @@ test("rentang MPR dinormalisasi dan dievaluasi di server", () => {
   assert.equal(isWithinRatingRange(999, 1000, 1400), false);
   assert.equal(isWithinRatingRange(1401, 1000, 1400), false);
   assert.equal(isWithinRatingRange(1200, null, null), true);
-  assert.equal(ratingRangeLabel(1000, 1400), "MPR 1.000–1.400");
-  assert.equal(ratingRangeLabel(null, null), "Semua level MPR");
+  // Phase 2 audit: rentang host adalah rekomendasi, bukan gerbang — label
+  // menyebut "Disarankan" dan rentang default (0–4999) berarti semua level.
+  assert.equal(ratingRangeLabel(1000, 1400), "Disarankan MPR 1.000–1.400");
+  assert.equal(ratingRangeLabel(null, null), "Semua level");
+  assert.equal(ratingRangeLabel(0, 4999), "Semua level");
+  assert.equal(ratingRangeLabel(1200, 4999), "Disarankan MPR ≥ 1.200");
+  assert.equal(ratingRangeLabel(0, 1800), "Disarankan MPR ≤ 1.800");
 });
 
 test("dua pertandingan dengan lawan sama dalam 7 hari masih diperbolehkan", () => {

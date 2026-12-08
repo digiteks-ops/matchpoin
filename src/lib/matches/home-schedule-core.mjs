@@ -94,12 +94,15 @@ export function ratingRangeLabel(minRating, maxRating) {
   const max = integer(maxRating);
   const minLabel = min !== null ? formatRatingValue(min) : null;
   const maxLabel = max !== null ? formatRatingValue(max) : null;
+  // Rentang kosong = semua level. Batas 0/4999 dianggap "tidak dibatasi"
+  // karena model daftar mengisi default 0 dan 4999 saat host tidak memilih
+  // rentang (Phase 2 audit: MPR adalah rekomendasi, bukan gerbang).
   const hasMin = min !== null && min > 0;
-  const hasMax = max !== null && max > 0;
-  if (!hasMin && !hasMax) return "Semua level MPR";
-  if (hasMin && hasMax) return `MPR ${minLabel}–${maxLabel}`;
-  if (hasMin) return `MPR ≥ ${minLabel}`;
-  return `MPR ≤ ${maxLabel}`;
+  const hasMax = max !== null && max > 0 && max < 4999;
+  if (!hasMin && !hasMax) return "Semua level";
+  if (hasMin && hasMax) return `Disarankan MPR ${minLabel}–${maxLabel}`;
+  if (hasMin) return `Disarankan MPR ≥ ${minLabel}`;
+  return `Disarankan MPR ≤ ${maxLabel}`;
 }
 
 function isPrivateMatch(match) {

@@ -52,10 +52,13 @@ test("jam dan tanggal ditulis dalam format Indonesia", () => {
 
 test("rentang MPR menyebut batas yang benar-benar dipakai", () => {
   // Audit 2026-12 P1-8: pemisah ribuan id-ID ("1.200", bukan "1200").
-  assert.equal(ratingRangeLabel(1200, 1900), "MPR 1.200–1.900");
-  assert.equal(ratingRangeLabel(1200, 0), "MPR ≥ 1.200");
-  assert.equal(ratingRangeLabel(0, 1900), "MPR ≤ 1.900");
-  assert.equal(ratingRangeLabel(0, 0), "Semua level MPR");
+  // Phase 2 audit: MPR adalah rekomendasi host — label "Disarankan MPR";
+  // rentang default 0–4999 berarti "Semua level".
+  assert.equal(ratingRangeLabel(1200, 1900), "Disarankan MPR 1.200–1.900");
+  assert.equal(ratingRangeLabel(1200, 0), "Disarankan MPR ≥ 1.200");
+  assert.equal(ratingRangeLabel(0, 1900), "Disarankan MPR ≤ 1.900");
+  assert.equal(ratingRangeLabel(0, 0), "Semua level");
+  assert.equal(ratingRangeLabel(0, 4999), "Semua level");
 });
 
 test("ringkasan pemain menghitung peserta terkonfirmasi saja", () => {
@@ -89,7 +92,7 @@ test("kartu jadwal memuat semua keterangan yang dibaca pemain", () => {
   assert.equal(card.date, "Jum, 4 Des");
   assert.equal(card.time, "16.00–17.30 WITA");
   assert.equal(card.court, "PLN · Makassar");
-  assert.equal(card.ratingRange, "MPR 1.200–1.900");
+  assert.equal(card.ratingRange, "Disarankan MPR 1.200–1.900");
   assert.equal(card.players, "2/4 terisi");
 
   // Laga penuh memakai label berbeda supaya tidak terbaca "masih bisa join".

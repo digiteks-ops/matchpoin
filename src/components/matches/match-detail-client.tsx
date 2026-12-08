@@ -35,6 +35,7 @@ import {
 import { SITE_URL } from "@/lib/site-config";
 import type { OpenMatchDetail } from "@/lib/services/match-service";
 import { DEFAULT_COURT_SWITCH_AT, DEFAULT_RACE_TO_SCORE, HOST_ROLE_LABELS, MATCH_GENDER_LABELS } from "@/lib/matches/constants";
+import { isWithinRatingRange, ratingRangeLabel } from "@/lib/matches/challenge-core.mjs";
 import type { MatchRatingChangeRow, MatchResultView } from "@/lib/services/rating-service";
 import { addMinutesToTime, formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { normalizeImageUrl } from "@/lib/utils/image";
@@ -759,6 +760,18 @@ export function MatchDetailClient({
               <p className="text-[10px] text-slate-400">
                 {p.team === 2 ? "Tim Lawan" : "Tim Host"}
               </p>
+              {/* Phase 2 audit: MPR host adalah rekomendasi, bukan gerbang.
+                  Pemain di luar rentang hanya ditandai — host tetap boleh
+                  menerima atau menolak. */}
+              {Number.isFinite(Number(p.rating)) &&
+                !isWithinRatingRange(p.rating, match.minRating, match.maxRating) && (
+                  <Badge
+                    variant="outline"
+                    className="mt-1 w-fit border-amber-300 bg-amber-50 text-[9px] text-amber-700"
+                  >
+                    Di luar rekomendasi
+                  </Badge>
+                )}
             </div>
             <Button
               size="sm"
@@ -1022,7 +1035,7 @@ export function MatchDetailClient({
             <div className="flex flex-wrap gap-2 text-[11px] text-slate-500">
               <Badge variant="secondary">{match.umpireOption === "dengan_wasit" ? "Dengan Wasit" : "Tanpa Wasit"}</Badge>
               {match.umpireName && <Badge variant="secondary">Wasit: {match.umpireName}</Badge>}
-              <Badge variant="secondary">Rating MPR {formatRatingValue(match.minRating) ?? "0"}+</Badge>
+              <Badge variant="secondary">{ratingRangeLabel(match.minRating, match.maxRating)}</Badge>
               <Badge variant="secondary">Saran: Race to {raceTo}</Badge>
               <Badge variant="secondary">Saran: ganti sisi di {switchAt} poin</Badge>
               {match.status !== "cancelled" && (
