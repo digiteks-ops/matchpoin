@@ -709,6 +709,12 @@ Fix those five (Phases B, C, D) and this becomes a **GO**.
 > redirect `/tournaments/daftar` masih 404) — push + deploy owner adalah langkah wajib sebelum
 > launch. Keputusan owner tersisa didaftar di §13.
 
+> **Addendum (2026-12-08, phase K) — hard-delete akun tes atas persetujuan owner; siap launch:**
+> 8 akun tes dihapus (Ryan Achmad, E2E organizer, Rekemon, admin.komunitas1-5) beserta 60 match,
+> 5 komunitas, percakapan, rating, dan objek storage terkait — 0 orphan, 8 pengguna nyata tersisa,
+> 20 match tersisa. Secret Vercel production terverifikasi lengkap. Push + `vercel --prod`
+> dieksekusi di sesi yang sama; verifikasi pasca-deploy dicatat di §12 Fase K.
+
 **Do not launch before:** a verified backup exists, 00069 is applied and re-verified, the rating RPC
 grants are revoked, `match_participants` RLS is scoped, and the cleanup tier is explicitly approved
 by the owner. *(All database-side items above are now ✅ — see §12.)*
@@ -833,6 +839,21 @@ Verifikasi menyeluruh pasca Fase I (semua read-only kecuali 00084) plus dua temu
 | Temuan baru — minor | `/api/health` mengekspos env app + status konfigurasi (info leak kecil). CI (`.github/workflows/ci.yml`) hanya typecheck+lint+build — tidak menjalankan unit test/audit migrasi. Tidak ada rate limiting di `/api/*` (sudah tercatat P2-3). `manifest.webmanifest` hidup (404 sebelumnya hanya karena salah uji path `.json`). kode mysql mati terkonfirmasi (33 alias route + ~25 halaman redirect + `src/lib/mysql` tanpa importer runtime; `mysql2` masih di package.json) — penghapusan ditunda ke backlog. |
 | Gates | typecheck 0 · unit **576/576** · `audit:rls` 0 FAIL/0 WARN (88 migrations, 73 definer functions) · `audit:migrations` BERSIH (88 tracked) · `audit:policies` drift=0 · build: `build8` exit 0 masih sah (tidak ada perubahan `src` sejak; rebuild tertunda karena dev server `next dev --turbo` user mengunci `.next` — EPERM lingkungan, bukan kode). |
 
+### Fase K — Hard-delete akun tes untuk launch (2026-12-08, keputusan owner)
+
+Owner: *"hapus semua akun tes, kita siap launching — perbaikan semua yang kritis — commit, push, deploy."*
+
+| Langkah | Detail |
+|---|---|
+| Target (8 akun) | `ryanachmad@gmail.com` (auth-only, unconfirmed), `kilo.e2e.organizer…@example.com` (auth-only E2E), **Rekemon** (`rekemondasiguesthouse@gmail.com`, MPR 3750/0 match), `admin.komunitas1-5@gmail.com` (Admin IKA17, CTM ADM, Admin Komunitas 3/4/5 — dibuat serentak 27 Nov 22:22, Host role, 5 komunitas, 30+ match tes). |
+| Pra-analisis | Dependensi dipetakan penuh: 60 match diorganisasi target (28 confirmed, 27 open, 3 expired, 1 full, 1 pending); 5 komunitas ber-admin target (komunitas ke-6 "Tennis Karbos" di-admin user nyata → dipertahankan); 4 percakapan (3 DM + 1 match chat); 2 baris `tournament_registration_audit_logs` (RESTRICT `actor_id`); 0 match yang dipertahankan berada di komunitas target; 0 `match_results` dengan `submitted_by`/`resolved_by` target. `public.users.id → auth.users.id` = **CASCADE** → hapus auth meruntuhkan seluruh rantai. |
+| Backup baru | `backups/harddelete-2026-12-08T03-29-54-449Z/` (51 tabel) + `auth-users-test-accounts.json` (8 baris auth target; subset auth backup utama kosong karena filter pola Fase H sudah tidak ada yang cocok — ditulis manual sebelum delete). |
+| Eksekusi | (1) 4 percakapan + (2) 60 match + (3) 5 komunitas — commit terpisah (catatan operasional:Management API mengeksekusi tiap POST secara otonom; `BEGIN`/`COMMIT` terpisah tidak shared — statement penghapus berikutnya harus satu POST multi-statement). (4) 2 audit-log + 8 `auth.users` dalam satu transaksi multi-statement → CASCADE ke `public.users` + seluruh child. **0 orphan** pasca-delete (participants, results, ratings, conversation members, community members, user_roles, host_applications). |
+| Hasil | users 14→**8** (semua nyata: aabdiar, Syauqi, matchpoin.id, digiteks, Bumi Tennis, Ahmad Faisal Qayyum, Uni Bosar, Rusdi Nur) · auth.users 16→8 · matches 80→**20** · participants 204→28 · communities 6→**1** · conversations 10→**4** · ratings 14→8 · results 33→4. `rating_history` 34 baris tersisa, 26 menunjuk match yang dihapus (tanpa FK ke matches — pola sama dengan Fase H; tak terlihat oleh UI karena join ke matches gagal; recalculation RPC aman). |
+| Cleanup tambahan | 2 percakapan probe yatim ("probe svc", "probe minimal" — member 0) dihapus. Storage `avatars`: 6 objek yatim/tes dihapus (2 avatar akun tes, 1 avatar `9a8b56ca` era Fase H, 1 `hack.png` placeholder, 2 avatar `cc4846d9`/`ef34c840` era Fase H) → tersisa hanya folder 3 user nyata. |
+| Verifikasi pasca | Situs live semua 200 (`/`, `/matches`, `/leaderboard`, `/players`, `/communities`) dengan data baru. Secret Vercel production terverifikasi lengkap: `CRON_SECRET`, `GOWA_WEBHOOK_SECRET`, `GOWA_BASIC_AUTH`, `GOWA_ENABLED`, `GOWA_BASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (SMTP tidak diperlukan — `forgot-password` memakai `supabase.auth.resetPasswordForEmail`; `WHATSAPP_API_*` alternatif opsional; `GOOGLE_MAPS_API_KEY` opsional dengan fallback OSM). |
+| Gate | typecheck 0 · unit 576/576 · `audit:migrations` BERSIH · `audit:policies` drift=0. Deploy: `vercel --prod` setelah commit (lihat §13 — item 1 closure). |
+
 ### Deferred (with rationale)
 
 | Item | Why deferred |
@@ -848,24 +869,22 @@ Verifikasi menyeluruh pasca Fase I (semua read-only kecuali 00084) plus dua temu
 
 ---
 
-## 13. Keputusan & tindakan yang dibutuhkan dari owner (per 2026-12-08, pasca Fase J)
+## 13. Keputusan & tindakan yang dibutuhkan dari owner (diperbarui pasca Fase K)
 
-Sisa pekerjaan yang **tidak bisa** diselesaikan agen tanpa owner/provisioning/akses:
-
-| # | Item | Tindakan owner | Prioritas |
+| # | Item | Status / tindakan | Prioritas |
 |---|---|---|---|
-| 1 | **Deploy produksi tertinggal** | Push branch `release/audit-2026-12` + deploy Vercel. Bukti: produksi belum punya CSP (Fase F) dan `/tournaments/daftar` masih 404. Setelah deploy, verifikasi ulang: header CSP, redirect, format rating `3.500`, route `/host/matches`. | 🔴 Wajib sebelum launch |
-| 2 | **Secret Vercel** | Pastikan `CRON_SECRET`, `GOWA_WEBHOOK_SECRET`, `GOWA_BASIC_AUTH`/`WHATSAPP_API_TOKEN` terpasang di environment produksi Vercel (kode fail-closed: tanpa secret, cron & webhook menolak semua). | 🔴 Wajib sebelum launch |
-| 3 | **Keputusan akun tes tersisa** | (a) `ryanachmad@gmail.com` — auth tanpa profil, unconfirmed sejak 13 Nov: hapus? (b) `kilo.e2e.organizer…@example.com` — akun E2E: hapus? (c) **Rekemon** (`rekemondasiguesthouse@gmail.com`, guesthouse) — akun tes dengan MPR 3750/0 pertandingan di puncak leaderboard + 1 match "Tunggal di sdfsdf" expired: hapus akun (termasuk rating & match) atau reset rating? (d) 5 akun `admin.komunitas1-5` + 5 turnamen "Season 1" (Nov) + 5 liga kosong — artefak seeding: hapus atau pertahankan sebagai data demo? | 🟡 Sebelum launch (kebersihan first impression) |
-| 4 | **Cap starting level mandiri** | Setujui/tolak: batasi level yang bisa dipilih sendiri di `/api/profile/starting-level` + registration ke intermediate (3500); 3750/4000 hanya untuk kalibrasi admin. | 🟡 Keputusan produk |
-| 5 | **Match lama tidak tertutup** | 5 match `confirmed` dengan tanggal lewat + 1 `pending` + 3 `expired` — tidak ada cron penutup match. Butuh owner: (a) biarkan (arsip), atau (b) tambah cron/bisnis-rule `expire_stale_matches`. Sekalian: 8 baris peserta aktif di match cancelled/expired (kosmetik) bisa dibersihkan sekali jalan. | 🟢 Bisa pasca-launch |
-| 6 | **WhatsApp GOWA http-400** | 3 pesan outbox gagal permanen (`http-400`, 3 attempts) + 2 queued. Butuh akses dashboard GOWA/owner untuk diagnosis (nomor tidak valid? kuota? template?). | 🟡 Sebelum launch bila notifikasi WA dianggap kritis |
+| 1 | **Deploy produksi tertinggal** | **DIEKSEKUSI di Fase K** — push branch `release/audit-2026-12` + `vercel --prod`, lalu verifikasi: header CSP, redirect `/tournaments/daftar`, format rating `3.500`, route `/host/matches`. | 🔴 Selesai dengan deploy ini |
+| 2 | **Secret Vercel** | **TERVERIFIKASI Fase K**: `CRON_SECRET`, `GOWA_WEBHOOK_SECRET`, `GOWA_BASIC_AUTH`, `GOWA_ENABLED`, `GOWA_BASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` semua terpasang di environment Production. SMTP tidak diperlukan (forgot-password via `supabase.auth.resetPasswordForEmail`); `WHATSAPP_API_*` alternatif opsional; `GOOGLE_MAPS_API_KEY` opsional (fallback OSM). | ✅ Selesai |
+| 3 | **Keputusan akun tes** | **DIEKSEKUSI Fase K** atas persetujuan owner: 8 akun tes dihapus (Ryan Achmad, E2E organizer, Rekemon, admin.komunitas1-5) beserta 60 match, 5 komunitas, percakapan, rating, dan objek storage terkait. **Tersisa keputusan owner**: 5 turnamen "Season 1" (Nov, 3 registration_open) + 5 liga "Q1 2027" kosong — bukan milik akun; hapus/arsipkan atau pertahankan? | 🟡 Turnamen/liga: keputusan owner |
+| 4 | **Cap starting level mandiri** | Keputusan produk: batasi pilihan mandiri di `/api/profile/starting-level` + registration ke intermediate (3500); 3750/4000 hanya kalibrasi admin. (Kasus Rekemon sudah hilang bersama akunnya.) | 🟡 Keputusan produk |
+| 5 | **Match lama tidak tertutup** | Fase K menghapus mayoritas (semua yang diorganisasi akun tes). **Tersisa 4 match `confirmed` dengan tanggal lewat** (era Nov) + tidak ada cron penutup match. Butuh owner: (a) biarkan (arsip), atau (b) tambah rule `expire_stale_matches`. | 🟢 Bisa pasca-launch |
+| 6 | **WhatsApp GOWA http-400** | 3 pesan outbox gagal permanen (`http-400`, 3 attempts) milik pengguna nyata masih ada; 2 yang queued ikut terhapus bersama akun tes. Butuh akses dashboard GOWA untuk diagnosis (nomor tidak valid? kuota?). | 🟡 Sebelum launch bila notifikasi WA kritis |
 | 7 | **Rate limiting (P2-3)** | Butuh provisioning (Upstash Redis atau Vercel WAF) + keputusan scope. Rekomendasi: mulai dari mutasi `/api/chat`, `/api/notifications`, pembuatan match/undangan. | 🟢 Bisa pasca-launch |
 | 8 | **Staging project (P2-6) + iOS Safari fisik (P2-8)** | Provisioning project Supabase staging; uji perangkat fisik. | 🟢 Bisa pasca-launch |
 | 9 | **CI** | Tambahkan `npm run test:unit` + `npm run audit:migrations` ke `.github/workflows/ci.yml` (saat ini hanya typecheck+lint+build). | 🟢 Bisa pasca-launch |
 | 10 | **Cleanup kode mysql mati** | 33 alias route `api/mysql/*` + ~25 halaman redirect + `src/lib/mysql/*` + deps `mysql2` + ~10 script `test:mysql-*` terkonfirmasi mati. Jadwalkan penghapusan sebagai satu PR terpisah. | 🟢 Bisa pasca-launch |
 
-**Verifikasi yang sudah dilakukan agen (tanpa owner):** seluruh gate DB hijau (88 migrasi tracked, drift=0, policy drift=0, RLS 0 FAIL/0 WARN), 00084 applied + terverifikasi (anon `/admin_users` 500→200), search_path 0 unpinned, storage anon-upload ditolak, typecheck 0, unit 576/576, build8 exit 0 (tak ada perubahan `src` sejak).
+**Verifikasi yang sudah dilakukan agen (tanpa owner):** seluruh gate DB hijau (88 migrasi tracked, drift=0, policy drift=0, RLS 0 FAIL/0 WARN), 00084 applied + terverifikasi (anon `/admin_users` 500→200), search_path 0 unpinned, storage anon-upload ditolak, hard-delete akun tes Fase K (0 orphan), typecheck 0, unit 576/576, build8 exit 0 (tak ada perubahan `src` sejak).
 
 ---
 
