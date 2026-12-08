@@ -567,7 +567,7 @@ real-device touch-target sizing, and production INP/TTFB.
 | P0-1 | **Apply migration 00069** (closes C-1, C-2, C-4's scale half, and the whole of §4) | S | ✅ Done (2026-12-08, prod) |
 | P0-2 | **Scope `match_participants` self-insert/update** — prevent self-confirm + re-entry (C-7) | M | ✅ Done (INSERT 00074; UPDATE trigger 00078, prod) |
 | P0-3 | **Exclude `full` from the default match listing** + add an opt-in filter (C-3) | M | ✅ Done (code, Phase C) |
-| P0-4 | **Test-data cleanup T0→T1→T2** with a fresh backup (§2.5) | M | ✅ Done (T1+T2; T3/T4 deferred) |
+| P0-4 | **Test-data cleanup T0→T1→T2** with a fresh backup (§2.5) | M | ✅ Done (T1+T2; T3/T4 executed in Phase H after owner approval) |
 | P0-5 | **Fix `audit:rls` regex** so the gate is trustworthy (§6.3) | XS | ✅ Done |
 
 ### 🟠 P1 — should fix before launch
@@ -694,7 +694,11 @@ Fix those five (Phases B, C, D) and this becomes a **GO**.
 > **Addendum (2026-12-08, phase G) — S-2 closed:** all five rating RPCs revoked from
 > `anon`/`authenticated` (00079); every rating write in `rating-service.ts` now goes through the
 > service-role client. Verified: authenticated calls → `permission denied`; service path intact.
-> Remaining deferred work (T3/T4, P3-1) is post-launch. See §12.
+>
+> **Addendum (2026-12-08, phase H) — T3/T4 + P3-1 executed on owner approval:** 47 dummy accounts
+> and the 4 ambiguous `@makassar.id` accounts hard-deleted (fresh 51-table backup first); 161 test
+> matches (all seed matches + all dummy-organized) removed; 80 real matches kept with zero orphaned
+> references. P2 backlog now in progress. See §12.
 
 **Do not launch before:** a verified backup exists, 00069 is applied and re-verified, the rating RPC
 grants are revoked, `match_participants` RLS is scoped, and the cleanup tier is explicitly approved
@@ -778,11 +782,24 @@ out in Phase E/F or before launch — see §3.3.
 | Verifikasi | Grants pasca-migrasi: `anon=0/5`, `authenticated=0/5`, `service_role=5/5`. Uji exploit `SET ROLE authenticated` + JWT claims: kelima RPC → `permission denied` (DITOLAK-OK). Jalur server (tanpa SET ROLE) tetap `LOLOS`. |
 | Gates | typecheck 0 · unit tests **576/576** · `audit:rls` 0 FAIL/0 WARN (83 migrations) · production build exit 0. |
 
+### Fase H — T3/T4 + P3-1: hard delete data tes (2026-12-08)
+
+Owner menyetujui: hapus permanen 47 akun dummy (T3+T4 — set pola `demo.player.*`/`playerN@gmail.com` merupakan subset), 4 akun ambigu `@makassar.id` (P3-1: Rizky Tennis, Nurul Hidayah, Fauzan Rahman, Dian Sastrowardoyo), dan start backlog P2.
+
+| Langkah | Detail |
+|---|---|
+| Backup baru | `scripts/supabase/backup-harddelete.mjs`: 51 tabel (semua tabel ber-FK ke `users`/`matches` + `leaderboards` + view `public_players`) + subset 51 baris `auth.users` → `backups/harddelete-2026-12-08T02-25-12-437Z/`. Jumlah baris terverifikasi sama dengan baseline produksi (users 65, matches 241, participants 611, ratings 65, history 405, results 192). |
+| pra-analisis | 160 match seed (`metadata.seed='dummy'`) ⊂ 161 match ber-organizer dummy → union 161 dihapus, 80 dipertahankan. 0 match tersisa tanpa peserta nyata. Blocker RESTRICT: 0 percakapan, 0 hasil pertandingan, 0 turnamen; hanya 3 baris `tournament_registration_audit_logs` dihapus dulu. `rating_history` tidak punya FK ke `matches` dan 0 baris pengguna nyata menunjuk match yang dihapus → MPR pemain nyata tidak terdistorsi. |
+| Eksekusi (satu transaksi) | (1) 3 baris audit log; (2) 161 match (cascade ke peserta/hasil/undangan/EXP terkait); (3) 51 baris `auth.users`; (4) 51 baris `public.users` (cascade ke seluruh child; kolom reviewer SET NULL otomatis). Trigger pemicu tidak menghalangi (semua guard BEFORE INSERT/UPDATE). |
+| Hasil | users 65→14 · matches 241→80 · participants 611→204 · player_ratings 65→14 · rating_history 405→65 · match_results 192→33 · auth.users →16. **0 orphan** di semua tabel (rating_history, participants, results, ratings). |
+| Verifikasi | 0 match seed tersisa; 0 match tanpa organizer aktif yang yatim (22 match "tanpa baris organizer aktif" adalah bentuk data lama — organizer hanya lewat kolom `matches.organizer_id`, sudah begitu sejak sebelum delete, dibuktikan dari backup). Rekemon (`rekemondasiguesthouse@gmail.com`, dibuat 25 Nov) bukan anggota P3-1 (audit §2.3: 4 akun = Rizky/Nurul/Fauzan/Dian) → tidak disentuh. |
+| Catatan pemulihan | Restore point: `backups/harddelete-2026-12-08T02-25-12-437Z/` (gitignored). Urutan pulih: `users` dulu lalu child; akun login dari `auth-users-targets.json`. |
+
 ### Deferred (with rationale)
 
 | Item | Why deferred |
 |---|---|
-| T3/T4 hard deletes of test data | Awaiting explicit owner sign-off after T1/T2 review. |
+| P2 backlog (migration tracking, policy consolidation, rate limiting S-6, duplicate policies S-8, dll.) | Sedang dikerjakan owner-request 2026-12-08; bukan blocker launch. |
 
 ---
 
