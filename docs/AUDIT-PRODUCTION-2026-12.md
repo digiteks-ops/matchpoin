@@ -856,6 +856,20 @@ Owner: *"hapus semua akun tes, kita siap launching — perbaikan semua yang krit
 | Gate | typecheck 0 · unit 576/576 · `audit:migrations` BERSIH · `audit:policies` drift=0. |
 | Deploy & verifikasi | Push `d98c0f2..0dd67f0` ke `origin/release/audit-2026-12` ✅ · `vercel --prod` deploy `dpl_D8ZEQhHGX6tjP4viRr4yX3CLFwEA` READY, di-alias ke `https://matchpoin.web.id` ✅. Verifikasi pasca-deploy: header **CSP ADA** (build baru aktif — blocker Fase J tertutup) · `/tournaments/daftar` → **307** ke `/tournament/daftar` (200) · `/tournaments` → 307 ke `/tournament` (200) · `/host/matches` → 307 ke login (route hidup, auth-gated) · `/`, `/matches`, `/leaderboard`, `/players`, `/communities`, `/login`, `/forgot-password`, profil `/players/725d4c8c…` semua **200** · format rating id-ID (`3.500`) terkode di `formatRatingValue`/`toLocaleString("id-ID")` pada build baru · meta deskripsi skala resmi "0-4.999" tampil. |
 
+### Fase L — Cleanup data tes pasca-audit Phase 1 (2026-12-08, eksekusi "ok jalankan")
+
+Audit read-only Phase 1 (laporan terpisah, 0 temuan Critical/High) menemukan 8 match era tes yang tersisa diorganisasi akun tim nyata + artefak storage. Owner menyetujui eksekusi.
+
+| Langkah | Detail |
+|---|---|
+| Pra-analisis | Semua FK ke `matches` = CASCADE/SET NULL (8 tabel anak) → hapus match aman dalam satu transaksi. Dependensi target: 13 peserta, 4 hasil, 8 `match_exp_awards`. Fungsi rekalkulasi tersedia: `mpr_recalculate_all_players()` (rebuild deterministik dari `rating_history`, k=130 v4; peak tidak pernah turun). |
+| Backup baru | `backups/harddelete-2026-12-08T04-04-26-767Z/` (51 tabel). |
+| Eksekusi DB | Satu transaksi: `DELETE` 8 match ("Tes", "Gas1", "Gas2", "asd", "asdasd", "abc", 2× "E2E-Open-…") + `UPDATE rating_history SET reversed_at=now()` untuk 8 baris riwayatnya (soft-reverse, immutable-safe). Hasil: matches 20→**12** (semua nyata), results 4→**0**, participants 28→15, `hist_reversed` 8. **Match `confirmed` dengan tanggal lewat: 4→0** — item §13 lama tertutup otomatis. |
+| Rekalibrasi rating | `mpr_recalculate_all_players()` memproses 8 pemain. Diff vs snapshot: digiteks 2412→2500, matchpoin.id 2506→2500, Syauqi 2374→2500 (ketiganya valid_match 2→0 — semua matchnya tes); aabdiar 1642→**1880** (valid 10→8; 8 baris yatim Fase H/K dipertahankan sesuai keputusan KEEP audit); 4 pemain lain TIDAK berubah (rekalkulasi deterministik tanpa efek samping). |
+| Storage | 30 objek yatim dihapus via exact-path DELETE (API list prefix "" hanya mengembalikan folder marker — harus path persis dari `storage.objects`): 25 `match-proofs` + 3 `match-results` (induk match terhapus) + 2 `community-logos` (komunitas terhapus; logo Tennis Karbos dipertahankan). Sisa: 1 proof (match hidup `d2a89ac5`), 1 logo, avatars hanya folder 3 user nyata. **0 yatim.** |
+| Verifikasi | Situs semua 200 (`/`, `/matches`, `/leaderboard`, `/players`, `/communities`). Leaderboard final: Bumi Tennis 3373 · digiteks/matchpoin.id/Syauqi 2500 (0 match valid) · Ahmad Faisal Qayyum 2247 · aabdiar 1880 · Rusdi Nur/Uni Bosar 1000. |
+| Sisa keputusan owner | 5 turnamen "Season 1" + 5 liga "Q1 2027" kosong (belum disentuh); 26 baris `rating_history` yatim Fase H/K (KEEP — memengaruhi rating aabdiar/Ahmad Faisal/Bumi Tennis); rate limiting, OG image, error monitoring/analytics (temuan Medium audit Phase 1). |
+
 ### Deferred (with rationale)
 
 | Item | Why deferred |
@@ -879,7 +893,7 @@ Owner: *"hapus semua akun tes, kita siap launching — perbaikan semua yang krit
 | 2 | **Secret Vercel** | **TERVERIFIKASI Fase K**: `CRON_SECRET`, `GOWA_WEBHOOK_SECRET`, `GOWA_BASIC_AUTH`, `GOWA_ENABLED`, `GOWA_BASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` semua terpasang di environment Production. SMTP tidak diperlukan (forgot-password via `supabase.auth.resetPasswordForEmail`); `WHATSAPP_API_*` alternatif opsional; `GOOGLE_MAPS_API_KEY` opsional (fallback OSM). | ✅ Selesai |
 | 3 | **Keputusan akun tes** | **DIEKSEKUSI Fase K** atas persetujuan owner: 8 akun tes dihapus (Ryan Achmad, E2E organizer, Rekemon, admin.komunitas1-5) beserta 60 match, 5 komunitas, percakapan, rating, dan objek storage terkait. **Tersisa keputusan owner**: 5 turnamen "Season 1" (Nov, 3 registration_open) + 5 liga "Q1 2027" kosong — bukan milik akun; hapus/arsipkan atau pertahankan? | 🟡 Turnamen/liga: keputusan owner |
 | 4 | **Cap starting level mandiri** | Keputusan produk: batasi pilihan mandiri di `/api/profile/starting-level` + registration ke intermediate (3500); 3750/4000 hanya kalibrasi admin. (Kasus Rekemon sudah hilang bersama akunnya.) | 🟡 Keputusan produk |
-| 5 | **Match lama tidak tertutup** | Fase K menghapus mayoritas (semua yang diorganisasi akun tes). **Tersisa 4 match `confirmed` dengan tanggal lewat** (era Nov) + tidak ada cron penutup match. Butuh owner: (a) biarkan (arsip), atau (b) tambah rule `expire_stale_matches`. | 🟢 Bisa pasca-launch |
+| 5 | **Match lama tidak tertutup** | **TERTUTUP (Fase L)** — 4 match `confirmed` bertanggal lewat ternyata berjudul tes ("Tes", "Gas1", "Gas2", "asd") dan dihapus atas persetujuan owner; now **0** match confirmed lama. Sisa 12 match semua nyata. Cron penutup match tetap opsional. | ✅ Selesai |
 | 6 | **WhatsApp GOWA http-400** | 3 pesan outbox gagal permanen (`http-400`, 3 attempts) milik pengguna nyata masih ada; 2 yang queued ikut terhapus bersama akun tes. Butuh akses dashboard GOWA untuk diagnosis (nomor tidak valid? kuota?). | 🟡 Sebelum launch bila notifikasi WA kritis |
 | 7 | **Rate limiting (P2-3)** | Butuh provisioning (Upstash Redis atau Vercel WAF) + keputusan scope. Rekomendasi: mulai dari mutasi `/api/chat`, `/api/notifications`, pembuatan match/undangan. | 🟢 Bisa pasca-launch |
 | 8 | **Staging project (P2-6) + iOS Safari fisik (P2-8)** | Provisioning project Supabase staging; uji perangkat fisik. | 🟢 Bisa pasca-launch |
