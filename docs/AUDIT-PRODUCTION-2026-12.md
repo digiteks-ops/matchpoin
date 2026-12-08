@@ -4,7 +4,7 @@
 **Target:** https://matchpoin.web.id (Makassar tennis matchmaking)
 **Production backend:** Supabase project `flbiltsyobllkxydyufq`
 **Method:** read-only PostgREST + Supabase Management API SQL + Playwright browser audit + local quality gates.
-**Writes performed:** none. No production data was modified, and no destructive operation has been approved yet.
+**Writes performed:** audit awal read-only; mulai Fase B ke bawah ada tulisan terbatas ke produksi (migrasi, hard-delete dengan persetujuan owner, rekonsiliasi) — semua dicatat per fase di §12. Restore point tersedia di `backups/`.
 
 ---
 
@@ -700,6 +700,15 @@ Fix those five (Phases B, C, D) and this becomes a **GO**.
 > matches (all seed matches + all dummy-organized) removed; 80 real matches kept with zero orphaned
 > references. P2 backlog now in progress. See §12.
 
+> **Addendum (2026-12-08, phases I+J) — P2 quick wins + hardening round 2 selesai:** tracking
+> migrasi + audit drift (`audit:migrations`, `audit:policies`, `audit:rls`), rekonsiliasi 68 policy
+> yatim ke repo (00082, drift=0), pencabutan grant `anon` pada `users` (00080), rekonsiliasi status
+> open/full pasca-hard-delete (00083, divergensi 12→0), pin `search_path` 8 fungsi SECURITY DEFINER +
+> perbaikan rekursi policy `admin_users` (00084). **Satu blocker baru yang terverifikasi:** build
+> Vercel produksi tertinggal dari branch `release/audit-2026-12` (produksi belum punya header CSP dan
+> redirect `/tournaments/daftar` masih 404) — push + deploy owner adalah langkah wajib sebelum
+> launch. Keputusan owner tersisa didaftar di §13.
+
 **Do not launch before:** a verified backup exists, 00069 is applied and re-verified, the rating RPC
 grants are revoked, `match_participants` RLS is scoped, and the cleanup tier is explicitly approved
 by the owner. *(All database-side items above are now ✅ — see §12.)*
@@ -804,14 +813,59 @@ Owner meminta backlog P2 dikerjakan sekarang. Quick wins diselesaikan lebih dulu
 | P2-1 / S-9 — tracking migrasi | `00081_migration_tracking.sql` (applied): tabel `public.schema_migrations` (id, name, content_hash, applied_at, source; RLS tanpa policy = internal). `migration_markers` ad-hoc Fase B dipindah + dihapus. `scripts/supabase/migration-drift.mjs` (`npm run audit:migrations`): membandingkan 85 file repo vs tabel — untracked/ghost/hash-mismatch/collision. Backfill 85 baris (provenance eksplisit: `backfill-assumed-2026-12-08` vs `applied-2026-12-08`). Collision 00065 & 00072 terdeteksi sebagai peringatan. Status: BERSIH. |
 | P2-2 / S-8 — rekonsiliasi policy | `scripts/supabase/policy-audit.mjs` (`npm run audit:policies`): parser 85 file migrasi + pembanding definisi live (pg_get_expr) vs definisi repo terakhir dengan normalisasi kanonik (schema prefix, cast, bentuk auth.uid(), kurung pembungkus, IN→ANY, whitespace). Temuan: 151 policy hidup, 68 di antaranya **tidak punya sumber di repo** (dibuat langsung di luar disiplin migrasi; 1 di antaranya korban name-collision: "Admins can manage members" di-DROP 00068 di `community_members` padahal yang hidup di `conversation_members`). `00082_reconcile_live_policies.sql` (applied, 1262ms+1047ms): 68 policy dibuat ulang sebagai DDL mekanis dari produksi (DROP+CREATE definisi identik, satu transaksi) — repo kini sumber kebenaran. 61 panggilan `auth.uid()` telanjang dibungkus `(select auth.uid())` (pola best practice Supabase; semantik identik) sehingga `audit:rls` kembali 0 WARN. Status: drift=0, semua policy terlacak. |
 | P2-9 — column grants inert | Verifikasi mengoreksi temuan audit: `pg_attribute.attacl` email/phone = NULL — yang tercatat di `column_privileges` hanyalah proyeksi tabel-grant per kolom. `00080_drop_inert_user_column_grants.sql` (applied): `REVOKE SELECT, INSERT, UPDATE, DELETE, REFERENCES ON users FROM anon` (inert — RLS menihilkan; discovery via view `public_players`) + `REVOKE TRUNCATE, TRIGGER ON users FROM anon, authenticated`. Grants authenticated DIPERTAHANKAN (dipakai nyata: profil diri, onboarding `ensurePlayerRecordsWithClient` di browser). Verifikasi: anon GET /rest/v1/users → 401 (sebelumnya 200-0-baris); public_players tetap 200. |
+| P2-4 — status override vs DB | Divergensi terukur pasca Fase H: 12 match `full` ber-slot terbuka (akibat hard-delete peserta dummy). `00083_reconcile_match_status_open_full.sql` (applied, 1396ms): membalik hanya baris yang benar-benar divergen (open↔full, penghitungan sama dengan trigger 00077, hanya match tanpa hasil, idempoten). Hasil: divergensi 12→0; 12 baris `audit_logs.status_changed` tertelusur. Override tampilan `buildMatchDetail` SENGAJA dipertahankan sebagai pengaman race (confirm → update status) dan listing Phase C memang memakai status efektif — kini DB dan tampilan sepakat. |
 | Gates | typecheck 0 · unit **576/576** · `audit:rls` 0 FAIL/0 WARN (86 migrations) · `audit:migrations` BERSIH · `audit:policies` drift=0 · production build exit 0. |
+
+### Fase J — Verifikasi lanjutan + hardening round 2 (2026-12-08, sesi lanjutan)
+
+Verifikasi menyeluruh pasca Fase I (semua read-only kecuali 00084) plus dua temuan baru yang diperbaiki.
+
+| Item | Detail |
+|---|---|
+| Verifikasi state produksi | v4 penuh terpasang: `chk_player_ratings_current_v4` ada, v3 hilang, default `1000`, clamp RPC `GREATEST(0, LEAST(4999,…))`, semua 14 baris `rating_algorithm_version=4`. `mpr_v3_to_v4()` absen **by design** (helper konversi sekali pakai, di-drop di akhir 00069 baris 999). Tracking `schema_migrations` 87→88 baris, drift BERSIH. RLS 42/42 tabel aktif; 4 tabel RLS tanpa policy (`match_status_audit_logs`, `rbac_security_state`, `schema_migrations`, `whatsapp_outbox`) = deny-all internal, benar. 0 orphan di semua tabel FK; 0 duplikat results/ratings/email. |
+| Temuan baru — rekursi policy `admin_users` | Policy `"Super admins can manage admin users"` merujuk tabelnya sendiri di qual → `infinite recursion detected in policy` (HTTP 500, code 42P17) untuk klien apa pun: terverifikasi `anon GET /rest/v1/admin_users` → 500. Tabel legacy 0 baris, tak dipakai kode aplikasi (backfill ke `user_roles` sejak 00013), tapi masih dirujuk `approve_walkover` + `is_admin_or_moderator` → tabel dipertahankan, policy diperbaiki. |
+| Temuan baru — 8 SECURITY DEFINER tanpa `search_path` | `are_users_blocked`, `get_user_city`, `is_admin_or_moderator`, `is_community_admin(uuid)`, `is_community_member(uuid)`, `is_match_organizer(uuid)`, `is_match_participant(uuid)`, `is_owner(uuid)` — semua tanpa pin (pola S-4). |
+| `00084_security_hardening_searchpath_adminusers.sql` (applied, 1279ms) | (1) `ALTER FUNCTION … SET search_path = public, pg_temp` untuk kedelapan fungsi — semantik identik, resolusi nama diketatkan. (2) Helper `public.is_active_super_admin()` (SECURITY DEFINER, search_path pin, tanpa argumen, hanya baca) menggantikan qual rekursif. Verifikasi: definer tanpa search_path = **0**; `anon GET /rest/v1/admin_users` → **200 `[]`** (sebelumnya 500); policy hidup sesuai repo. |
+| Verifikasi storage/klien | Anon upload ke `avatars`/`match-results`/`match-proofs` → 403 RLS (ditolak; policy INSERT hanya `authenticated` dengan batas mime/ukuran). Anon list `avatars` → boleh (bucket publik by design). Anon list `match-proofs` → 0 baris (privat). Anon `GET /rest/v1/users` → 401; `GET /rest/v1/matches` → 200; `player_ratings` publik by design (policy `qual=true`). RPC `leave_match` tanpa JWT → pesan ramah "Anda harus masuk." (guard internal OK). |
+| Verifikasi situs live | `/`, `/matches`, `/leaderboard`, `/players` → 200. Header: HSTS preload, `X-Frame-Options: DENY`, nosniff, Referrer-Policy, Permissions-Policy — **tetapi TIDAK ADA `Content-Security-Policy` di produksi** padahal Fase F menambahkannya di kode; `/tournaments/daftar` masih 404 di produksi padahal redirect Fase F sudah di kode. Kesimpulan: **build Vercel produksi tertinggal** dari branch `release/audit-2026-12` (belum di-push/di-deploy). TTFB 2,3–2,9 dtk (cold start sin1, `X-Vercel-Cache: MISS`) — pantau, bukan blocker. |
+| Temuan baru — starting level bisa dipasung sendiri sampai 3750 | `/api/profile/starting-level` masih menerima level legacy `upper-intermediate` (3750). Kasus nyata: akun "Rekemon" (guesthouse, akun tes) memakai 3750 dengan 0 pertandingan — puncak leaderboard. Guard sekali-pass + `matches_played=0` bekerja, tapi plafonnya terlalu tinggi. Rekomendasi P2: batasi pilihan mandiri ke intermediate (3500), sisakan 3750/4000 untuk kalibrasi admin. (Rekemon sendiri sudah masuk daftar keputusan owner — lihat §13.) |
+| Temuan baru — sisa data tes & lifecycle | (a) 2 `auth.users` tanpa profil: `ryanachmad@gmail.com` (unconfirmed, 13 Nov) + `kilo.e2e.organizer…@example.com` (akun E2E). (b) 5 match `confirmed` dengan `match_date` lewat >7 hari (22–30 Nov) + 1 `pending` (7 Des) + 3 `expired` — tidak ada cron yang menutup match lama; cron hanya auto-confirm & expire-challenge. (c) 8 baris `match_participants` aktif (`left_at IS NULL`) di match cancelled/expired — kosmetik. (d) `whatsapp_outbox`: 3 `failed` (http-400, 3 attempts) + 2 `queued` (attempts 0; cron harian 03:00 UTC). http-400 = penolakan API GOWA — butuh akses owner untuk diagnosis. (e) 5 akun `admin.komunitas1-5` (Host) + 5 turnamen "Season 1" Nov + 5 liga kosong — artefak seeding; butuh keputusan owner (lihat §13). |
+| Temuan baru — minor | `/api/health` mengekspos env app + status konfigurasi (info leak kecil). CI (`.github/workflows/ci.yml`) hanya typecheck+lint+build — tidak menjalankan unit test/audit migrasi. Tidak ada rate limiting di `/api/*` (sudah tercatat P2-3). `manifest.webmanifest` hidup (404 sebelumnya hanya karena salah uji path `.json`). kode mysql mati terkonfirmasi (33 alias route + ~25 halaman redirect + `src/lib/mysql` tanpa importer runtime; `mysql2` masih di package.json) — penghapusan ditunda ke backlog. |
+| Gates | typecheck 0 · unit **576/576** · `audit:rls` 0 FAIL/0 WARN (88 migrations, 73 definer functions) · `audit:migrations` BERSIH (88 tracked) · `audit:policies` drift=0 · build: `build8` exit 0 masih sah (tidak ada perubahan `src` sejak; rebuild tertunda karena dev server `next dev --turbo` user mengunci `.next` — EPERM lingkungan, bukan kode). |
 
 ### Deferred (with rationale)
 
 | Item | Why deferred |
 |---|---|
-| P2-3 rate limiting (S-6), P2-4 hydrateMatches, P2-5 dead enum states, P2-10 fallback rating | Sedang dikerjakan owner-request 2026-12-08; bukan blocker launch. |
-| P2-6 staging project, P2-7 verifikasi cron/email/WhatsApp produksi, P2-8 iOS Safari fisik | Butuh owner (provisioning project/staging, akses produksi, perangkat fisik). |
+| P2-3 rate limiting (S-6) | Bukan blocker launch; butuh desain (Upstash/Vercel WAF). Rekomendasi subagent audit kode: prioritaskan mutasi `/api/chat`, `/api/notifications`, pembuatan match. |
+| P2-4 hydrateMatches / P2-5 dead enum states / P2-10 fallback rating | Verifikasi Fase J: `in_progress` hanya ditulis dead code mysql; `completed` hanya dibaca untuk baris legacy (00048b memigrasi `completed`→`confirmed`) — pertahankan di enum DB, boleh dicabut dari `VALID_STATUSES` setelah baris legacy habis. Bukan blocker. |
+| P2-6 staging project, P2-7 verifikasi cron/email/WhatsApp produksi, P2-8 iOS Safari fisik | Butuh owner (provisioning project/staging, akses produksi, perangkat fisik). Fase J memverifikasi konfigurasi cron/webhook dari kode: `CRON_SECRET` wajib fail-closed di produksi (`src/lib/auth/cron.ts:14`) — owner tetap harus memastikan secret terpasang di Vercel. |
+| Cap starting level mandiri ke 3500 (temuan Fase J) | Perubahan perilaku registration/onboarding — butuh keputusan owner dulu (lihat §13). |
+| Penghapusan kode mysql mati (33 alias route + ~25 halaman + `src/lib/mysql` + deps `mysql2`) | Konfirmasi mati sudah kokoh, tapi penghapusan massal = perubahan besar; jadwalkan sebagai cleanup terpisah dengan `tsc --noEmit` setelahnya. |
+| CI: tambahkan `test:unit` + `audit:migrations` ke `.github/workflows/ci.yml` | Perbaikan proses; bukan blocker launch. |
+
+
+
+---
+
+## 13. Keputusan & tindakan yang dibutuhkan dari owner (per 2026-12-08, pasca Fase J)
+
+Sisa pekerjaan yang **tidak bisa** diselesaikan agen tanpa owner/provisioning/akses:
+
+| # | Item | Tindakan owner | Prioritas |
+|---|---|---|---|
+| 1 | **Deploy produksi tertinggal** | Push branch `release/audit-2026-12` + deploy Vercel. Bukti: produksi belum punya CSP (Fase F) dan `/tournaments/daftar` masih 404. Setelah deploy, verifikasi ulang: header CSP, redirect, format rating `3.500`, route `/host/matches`. | 🔴 Wajib sebelum launch |
+| 2 | **Secret Vercel** | Pastikan `CRON_SECRET`, `GOWA_WEBHOOK_SECRET`, `GOWA_BASIC_AUTH`/`WHATSAPP_API_TOKEN` terpasang di environment produksi Vercel (kode fail-closed: tanpa secret, cron & webhook menolak semua). | 🔴 Wajib sebelum launch |
+| 3 | **Keputusan akun tes tersisa** | (a) `ryanachmad@gmail.com` — auth tanpa profil, unconfirmed sejak 13 Nov: hapus? (b) `kilo.e2e.organizer…@example.com` — akun E2E: hapus? (c) **Rekemon** (`rekemondasiguesthouse@gmail.com`, guesthouse) — akun tes dengan MPR 3750/0 pertandingan di puncak leaderboard + 1 match "Tunggal di sdfsdf" expired: hapus akun (termasuk rating & match) atau reset rating? (d) 5 akun `admin.komunitas1-5` + 5 turnamen "Season 1" (Nov) + 5 liga kosong — artefak seeding: hapus atau pertahankan sebagai data demo? | 🟡 Sebelum launch (kebersihan first impression) |
+| 4 | **Cap starting level mandiri** | Setujui/tolak: batasi level yang bisa dipilih sendiri di `/api/profile/starting-level` + registration ke intermediate (3500); 3750/4000 hanya untuk kalibrasi admin. | 🟡 Keputusan produk |
+| 5 | **Match lama tidak tertutup** | 5 match `confirmed` dengan tanggal lewat + 1 `pending` + 3 `expired` — tidak ada cron penutup match. Butuh owner: (a) biarkan (arsip), atau (b) tambah cron/bisnis-rule `expire_stale_matches`. Sekalian: 8 baris peserta aktif di match cancelled/expired (kosmetik) bisa dibersihkan sekali jalan. | 🟢 Bisa pasca-launch |
+| 6 | **WhatsApp GOWA http-400** | 3 pesan outbox gagal permanen (`http-400`, 3 attempts) + 2 queued. Butuh akses dashboard GOWA/owner untuk diagnosis (nomor tidak valid? kuota? template?). | 🟡 Sebelum launch bila notifikasi WA dianggap kritis |
+| 7 | **Rate limiting (P2-3)** | Butuh provisioning (Upstash Redis atau Vercel WAF) + keputusan scope. Rekomendasi: mulai dari mutasi `/api/chat`, `/api/notifications`, pembuatan match/undangan. | 🟢 Bisa pasca-launch |
+| 8 | **Staging project (P2-6) + iOS Safari fisik (P2-8)** | Provisioning project Supabase staging; uji perangkat fisik. | 🟢 Bisa pasca-launch |
+| 9 | **CI** | Tambahkan `npm run test:unit` + `npm run audit:migrations` ke `.github/workflows/ci.yml` (saat ini hanya typecheck+lint+build). | 🟢 Bisa pasca-launch |
+| 10 | **Cleanup kode mysql mati** | 33 alias route `api/mysql/*` + ~25 halaman redirect + `src/lib/mysql/*` + deps `mysql2` + ~10 script `test:mysql-*` terkonfirmasi mati. Jadwalkan penghapusan sebagai satu PR terpisah. | 🟢 Bisa pasca-launch |
+
+**Verifikasi yang sudah dilakukan agen (tanpa owner):** seluruh gate DB hijau (88 migrasi tracked, drift=0, policy drift=0, RLS 0 FAIL/0 WARN), 00084 applied + terverifikasi (anon `/admin_users` 500→200), search_path 0 unpinned, storage anon-upload ditolak, typecheck 0, unit 576/576, build8 exit 0 (tak ada perubahan `src` sejak).
 
 ---
 
