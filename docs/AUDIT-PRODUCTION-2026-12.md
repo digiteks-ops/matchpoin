@@ -795,11 +795,23 @@ Owner menyetujui: hapus permanen 47 akun dummy (T3+T4 — set pola `demo.player.
 | Verifikasi | 0 match seed tersisa; 0 match tanpa organizer aktif yang yatim (22 match "tanpa baris organizer aktif" adalah bentuk data lama — organizer hanya lewat kolom `matches.organizer_id`, sudah begitu sejak sebelum delete, dibuktikan dari backup). Rekemon (`rekemondasiguesthouse@gmail.com`, dibuat 25 Nov) bukan anggota P3-1 (audit §2.3: 4 akun = Rizky/Nurul/Fauzan/Dian) → tidak disentuh. |
 | Catatan pemulihan | Restore point: `backups/harddelete-2026-12-08T02-25-12-437Z/` (gitignored). Urutan pulih: `users` dulu lalu child; akun login dari `auth-users-targets.json`. |
 
+### Fase I — P2 quick wins: tracking migrasi, rekonsiliasi policy, column grants (2026-12-08)
+
+Owner meminta backlog P2 dikerjakan sekarang. Quick wins diselesaikan lebih dulu:
+
+| Item | Detail |
+|---|---|
+| P2-1 / S-9 — tracking migrasi | `00081_migration_tracking.sql` (applied): tabel `public.schema_migrations` (id, name, content_hash, applied_at, source; RLS tanpa policy = internal). `migration_markers` ad-hoc Fase B dipindah + dihapus. `scripts/supabase/migration-drift.mjs` (`npm run audit:migrations`): membandingkan 85 file repo vs tabel — untracked/ghost/hash-mismatch/collision. Backfill 85 baris (provenance eksplisit: `backfill-assumed-2026-12-08` vs `applied-2026-12-08`). Collision 00065 & 00072 terdeteksi sebagai peringatan. Status: BERSIH. |
+| P2-2 / S-8 — rekonsiliasi policy | `scripts/supabase/policy-audit.mjs` (`npm run audit:policies`): parser 85 file migrasi + pembanding definisi live (pg_get_expr) vs definisi repo terakhir dengan normalisasi kanonik (schema prefix, cast, bentuk auth.uid(), kurung pembungkus, IN→ANY, whitespace). Temuan: 151 policy hidup, 68 di antaranya **tidak punya sumber di repo** (dibuat langsung di luar disiplin migrasi; 1 di antaranya korban name-collision: "Admins can manage members" di-DROP 00068 di `community_members` padahal yang hidup di `conversation_members`). `00082_reconcile_live_policies.sql` (applied, 1262ms+1047ms): 68 policy dibuat ulang sebagai DDL mekanis dari produksi (DROP+CREATE definisi identik, satu transaksi) — repo kini sumber kebenaran. 61 panggilan `auth.uid()` telanjang dibungkus `(select auth.uid())` (pola best practice Supabase; semantik identik) sehingga `audit:rls` kembali 0 WARN. Status: drift=0, semua policy terlacak. |
+| P2-9 — column grants inert | Verifikasi mengoreksi temuan audit: `pg_attribute.attacl` email/phone = NULL — yang tercatat di `column_privileges` hanyalah proyeksi tabel-grant per kolom. `00080_drop_inert_user_column_grants.sql` (applied): `REVOKE SELECT, INSERT, UPDATE, DELETE, REFERENCES ON users FROM anon` (inert — RLS menihilkan; discovery via view `public_players`) + `REVOKE TRUNCATE, TRIGGER ON users FROM anon, authenticated`. Grants authenticated DIPERTAHANKAN (dipakai nyata: profil diri, onboarding `ensurePlayerRecordsWithClient` di browser). Verifikasi: anon GET /rest/v1/users → 401 (sebelumnya 200-0-baris); public_players tetap 200. |
+| Gates | typecheck 0 · unit **576/576** · `audit:rls` 0 FAIL/0 WARN (86 migrations) · `audit:migrations` BERSIH · `audit:policies` drift=0 · production build exit 0. |
+
 ### Deferred (with rationale)
 
 | Item | Why deferred |
 |---|---|
-| P2 backlog (migration tracking, policy consolidation, rate limiting S-6, duplicate policies S-8, dll.) | Sedang dikerjakan owner-request 2026-12-08; bukan blocker launch. |
+| P2-3 rate limiting (S-6), P2-4 hydrateMatches, P2-5 dead enum states, P2-10 fallback rating | Sedang dikerjakan owner-request 2026-12-08; bukan blocker launch. |
+| P2-6 staging project, P2-7 verifikasi cron/email/WhatsApp produksi, P2-8 iOS Safari fisik | Butuh owner (provisioning project/staging, akses produksi, perangkat fisik). |
 
 ---
 

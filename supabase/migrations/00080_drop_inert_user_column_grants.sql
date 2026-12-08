@@ -1,0 +1,42 @@
+-- ============================================================================
+-- 00080 — P2-9 (audit 2026-12 §6.2b): cabut grants inert `users` untuk anon
+-- ============================================================================
+-- Temuan audit: `anon` tercatat memegang SELECT/INSERT/UPDATE/REFERENCES pada
+-- users(email, phone). Verifikasi ulang 2026-12-08 menunjukkan `pg_attribute
+-- .attacl` untuk email/phone = NULL — jadi itu BUKAN column-level ACL, melainkan
+-- tabel-grant yang diproyeksikan per kolom oleh information_schema.column_privileges.
+-- Grant itu INERT: tidak ada policy RLS permissive yang mengembalikan baris untuk
+-- anon ("users can insert themselves" mensyaratkan auth.uid() = NULL → gagal).
+-- Bukti empiris audit (§6.2b): GET /rest/v1/users?select=id,email,phone → 200, 0 rows.
+--
+-- Yang dicabut (tabel-level, dari `anon`):
+--   SELECT, INSERT, UPDATE, DELETE, REFERENCES pada public.users.
+--   - Tidak ada aliran aplikasi yang membaca/menulis users sebagai anon
+--     (discovery pemain lewat view public_players — owner postgres, tak butuh
+--     grant tabel users untuk anon; signup menulis lewat trigger handle_new_user
+--     sebagai owner, dan onboarding ensurePlayerRecordsWithClient memakai JWT
+--     pengguna = authenticated).
+--   - TRUNCATE & TRIGGER juga dicabut dari anon DAN authenticated (tidak pernah
+--     dipakai PostgREST/Supabase-js; TRUNCATE mem-bypass RLS).
+--
+-- Yang DIPERTAHANKAN (sengaja):
+--   - authenticated: SELECT/INSERT/UPDATE/DELETE/REFERENCES penuh pada users —
+--     dipakai nyata (profil diri, onboarding, chat, dsb.) dan dikendalikan RLS.
+--   - postgres/service_role: tidak tersentuh.
+--
+-- Catatan: REVOKE bersifat idempoten; aman dijalankan ulang.
+-- ============================================================================
+
+REVOKE SELECT, INSERT, UPDATE, DELETE, REFERENCES ON public.users FROM anon;
+REVOKE TRUNCATE, TRIGGER ON public.users FROM anon, authenticated;
+
+-- Verifikasi (opsional):
+--   SELECT privilege_type FROM information_schema.table_privileges
+--   WHERE table_schema='public' AND table_name='users' AND grantee='anon';
+--   Diharapkan: 0 baris.
+--   SELECT grantee, column_name, privilege_type
+--   FROM information_schema.column_privileges
+--   WHERE table_schema='public' AND table_name='users'
+--     AND column_name IN ('email','phone') AND grantee IN ('anon','authenticated')
+--   ORDER BY grantee, column_name;
+--   Diharapkan: tidak ada baris grantee='anon'.
