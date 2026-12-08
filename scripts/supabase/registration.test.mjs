@@ -134,5 +134,5 @@ test("doubles require a partner and cannot use yourself", () => {
 test("not logged in: the route returns 401 before touching the database", () => {
   assert.match(routeSource, /if \(authError \|\| !user\)/);
   assert.match(routeSource, /status: 401/);
-  assert.match(routeSource, /Harap masuk untuk mendaftar liga/);
+  assert.match(routeSource, /Harap masuk untuk mendaftar turnamen/);
 });
