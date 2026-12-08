@@ -839,7 +839,7 @@ export function MatchDetailClient({
           </div>
         )}
 
-        {(!viewer.id || (viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && match.status === "open" && !isFull)) && (
+        {(!viewer.id || (viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && (match.status === "open" || match.status === "full"))) && (
           <Card className="lg:hidden border-slate-200">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Aksi</CardTitle>
@@ -856,8 +856,19 @@ export function MatchDetailClient({
                 </>
               )}
 
-              {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && match.status === "open" && !isFull && (
-                isSinglesMatch || isMexicano ? (
+              {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && (match.status === "open" || match.status === "full") && (
+                isFull ? (
+                  <div className="space-y-2">
+                    <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled>
+                      <Users className="w-4 h-4 mr-2" />
+                      Slot penuh
+                    </Button>
+                    <p className="text-[10px] leading-relaxed text-slate-500">
+                      Pertandingan sudah penuh. Host dapat membuka slot tambahan, dan laga
+                      kembali terbuka saat ada pemain yang keluar.
+                    </p>
+                  </div>
+                ) : isSinglesMatch || isMexicano ? (
                   <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled={isBusy} onClick={() => handleJoin()}>
                     {isBusy ? (
                       <>
@@ -1928,8 +1939,19 @@ export function MatchDetailClient({
                   </>
                 )}
 
-                {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && match.status === "open" && !isFull && (
-                  isSinglesMatch || isMexicano ? (
+                {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && (match.status === "open" || match.status === "full") && (
+                  isFull ? (
+                    <div className="space-y-2">
+                      <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled>
+                        <Users className="w-4 h-4 mr-2" />
+                        Slot penuh
+                      </Button>
+                      <p className="text-[10px] leading-relaxed text-slate-500">
+                        Pertandingan sudah penuh. Host dapat membuka slot tambahan, dan laga
+                        kembali terbuka saat ada pemain yang keluar.
+                      </p>
+                    </div>
+                  ) : isSinglesMatch || isMexicano ? (
                     <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled={isBusy} onClick={() => handleJoin()}>
                       {isBusy ? (
                         <>

@@ -151,3 +151,21 @@ test("halaman detail pemain tidak menampilkan akun dummy", async () => {
   const detail = await read("src/app/players/[id]/page.tsx");
   assert.match(detail, /\.eq\("user_id", playerId\)\s*\.eq\("is_dummy", false\)/);
 });
+
+// ---------------------------------------------------------------------------
+// Phase 2 audit (Part C): laga penuh tidak lagi menyembunyikan aksi sama
+// sekali — tombol penggabungan diganti tombol dinonaktifan "Slot penuh"
+// (mobile + desktop) supaya pemain tahu laga masih bisa dibuka host.
+// ---------------------------------------------------------------------------
+
+test("halaman detail menampilkan tombol 'Slot penuh' nonaktif saat penuh", async () => {
+  const detail = await read("src/components/matches/match-detail-client.tsx");
+
+  // Kartu aksi ikut dirender untuk laga penuh (status efektif), bukan disembunyikan.
+  assert.match(detail, /match\.status === "open" \|\| match\.status === "full"/);
+
+  // Tombol disabled "Slot penuh" hadir di kedua kartu (mobile + desktop).
+  const fullButtons =
+    detail.match(/disabled>\s*<Users className="w-4 h-4 mr-2" \/>\s*Slot penuh/g) ?? [];
+  assert.equal(fullButtons.length, 2);
+});
