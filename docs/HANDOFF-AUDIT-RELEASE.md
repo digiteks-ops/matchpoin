@@ -152,9 +152,12 @@ Temuan 1–3 sudah diputuskan dan diterapkan. Temuan 4–5 tetap catatan teknis.
    `resolveMatchShareReferralCode` tidak lagi mengutamakan komunitas pembagi tautan.
    Atribusi selalu ke komunitas laga atau komunitas penyelenggara, sehingga pemain
    lain yang membagikan tautan tidak mengalihkan referral ke komunitasnya.
-4. **Fallback `total_exp` hanya sekali** (nit). Bila migrasi 00073 belum jalan *dan*
-   `last_seen_at` juga tidak ada, rantai fallback tidak mencakup kombinasi itu.
-   Saat ini tidak relevan karena 00073 sudah terpasang di live.
+4. **Fallback `total_exp` hanya sekali** (nit, ditutup Fase P 2026-12-09).
+   Di produksi view `public_players` sempat tidak memuat `total_exp` walau migrasi
+   00073 tercatat; `00090_fix_public_players_total_exp.sql` membuat ulang view sehingga
+   fallback tidak lagi terpakai. Bila migrasi 00073 belum jalan *dan* `last_seen_at`
+   juga tidak ada, rantai fallback tetap tidak mencakup kombinasi itu — kini tidak
+   relevan karena kedua kolom ada di live.
 5. **`scripts/unit/match-detail-layout.test.mjs` bergantung pada line-ending** (nit).
    Sudah dinormalisasi di satu berkas; berkas test lain dengan `readFile` mentah
    berpotensi rapuh yang sama di mesin dengan `core.autocrlf=true` (config mesin ini
