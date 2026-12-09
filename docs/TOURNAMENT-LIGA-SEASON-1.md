@@ -36,7 +36,7 @@ slot. Syarat siapa saja yang boleh tampil di Main Event akan diumumkan menyusul.
 
 | Fase | Tanggal | Yang terjadi |
 | --- | --- | --- |
-| Periode klasemen | **1 Desember 2026 – 31 Maret 2027** | Pertandingan berjalan; hasil dikonfirmasi; klasemen global diperbarui |
+| Periode klasemen | **1 Januari – 31 Maret 2027** | Pertandingan berjalan; hasil dikonfirmasi; klasemen global diperbarui |
 | Penutupan klasemen | 31 Maret 2027 | Peringkat akhir kualifikasi per kategori dikunci |
 | Main Event | **3 - 4 April 2027** | 8 peserta/tim teratas tiap kategori bertanding |
 
