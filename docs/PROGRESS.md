@@ -549,3 +549,22 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - `npm run test:unit` **547/547** lulus, termasuk berkas baru `scripts/unit/mexicano-partner-lock.test.mjs` (9 test) dan tambahan di `scripts/unit/avatar-url.test.mjs`.
 - `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` berhasil.
 - Tidak ada perubahan skema database.
+
+## Phase 5N - Edit Pengaturan Pertandingan Setelah Dibuat (2026-12-10)
+
+### Host dapat "membuat ulang" pengaturan tanpa membuat match baru
+- Modul murni `src/lib/matches/match-settings-core.mjs` (+ `.d.mts`) memuat aturan edit yang sama dengan wizard pembuatan: status yang boleh diedit (`open`/`full`), batas judul 3–100 karakter, jadwal WITA (+08:00) dengan durasi 30 menit–12 jam dan larangan jadwal lampau, normalisasi rentang MPR 0–4.999, normalisasi pengulangan, serta `resolveSettingsCapacity()` yang tidak pernah menurunkan kapasitas di bawah jumlah peserta aktif.
+- `updateMatchSettings()` di `src/lib/services/match-service.ts` hanya untuk penyelenggara (`assertOrganizer`), menolak ajakan sparring (`is_challenge`), dan menghitung ulang `matches.max_players` + `metadata.open_slots` dari baris peserta aktif. Jenis pertandingan tidak diubah di sini; kapasitas/pasangan tetap tetap memakai panel masing-masing.
+- `resolveSettingsCapacity()` menjaga kapasitas tepat sesuai format (tunggal 2, ganda 4, host tidak dihitung dua kali) dan `updateMatchSettings()` ikut menyinkronkan kolom `status` (`full`/`open`) seperti `updateMatchCapacity`, sehingga slot yang dibuka kembali pada pertandingan `full` benar-benar bisa diisi.
+- Rute baru `PATCH /api/matches/[id]/settings` dengan rate limit `match-settings:<userId>` (20 permintaan / 10 menit), `logError`, dan pesan error Indonesia lewat `safeApiErrorMessage`.
+- Privasi kini disinkronkan: `is_private` ditulis bersama `metadata.match_type` (`private`/`open`) agar pemeriksaan "Open Match" pada tambah pemain komunitas, susunan tim, dan kapasitas tidak bertentangan setelah host mengubah privasi.
+
+### Data privasi dan formulir edit di halaman pertandingan
+- `MATCH_SELECT`, `MatchRow`, dan `buildMatchDetail()` kini memuat `is_private`; `OpenMatchDetail.isPrivate` diisi dari kolom tersebut (fallback `metadata.match_type === "private"`), sehingga panel komunitas dan flag privat memakai data yang benar (sebelumnya selalu `undefined`).
+- Komponen baru `src/components/matches/match-settings-panel.tsx` (Card + `PATCH` + `router.refresh()`) dirender di `match-detail-client.tsx` hanya untuk `viewer.isOrganizer`, bukan ajakan sparring, dan selama status `open`/`full`. Form mencakup judul, deskripsi, tanggal/jam/durasi, provinsi/kota, lapangan, rentang MPR, gender, privasi, dan slot terbuka.
+- Halaman `src/app/matches/[id]/page.tsx` memuat provinsi/kota aktif lewat `getActiveCities()` hanya untuk penyelenggara lalu meneruskannya ke panel.
+
+### Verifikasi
+- `npm run test:unit` **621/621** lulus, termasuk berkas baru `scripts/unit/match-settings-edit.test.mjs` (12 test: aturan murni, kapasitas default, sinkronisasi status, dan assertion sumber).
+- `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` berhasil (rute `/api/matches/[id]/settings` ikut ter-build).
+- Tidak ada perubahan skema database; RLS `organizers can update their matches` sudah ada dan kolom `matches.gender`/`is_private` sudah tersedia.

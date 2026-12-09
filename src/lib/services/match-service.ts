@@ -37,6 +37,14 @@ import {
   type HostMatchOptions,
 } from "@/lib/matches/host-match-core.mjs";
 import {
+  MATCH_TITLE_MAX,
+  MATCH_TITLE_MIN,
+  isEditableMatchStatus,
+  normalizeSettingsRatingRange,
+  normalizeSettingsSchedule,
+  resolveSettingsCapacity,
+} from "@/lib/matches/match-settings-core.mjs";
+import {
   DEFAULT_COURT_SWITCH_AT,
   DEFAULT_RACE_TO_SCORE,
   MATCH_CATEGORY_LABELS,
@@ -2098,6 +2106,191 @@ export async function updateFixedPartnerPairs(
   return { pairs };
 }
 
+/** Pengaturan pertandingan yang boleh diubah host setelah pertandingan dibuat. */
+export interface UpdateMatchSettingsInput {
+  title?: string;
+  description?: string | null;
+  matchDate?: string;
+  startTime?: string;
+  endTime?: string;
+  courtName?: string;
+  province?: string;
+  cityName?: string;
+  minRating?: number | string | null;
+  maxRating?: number | string | null;
+  gender?: string;
+  isPrivate?: boolean;
+  openSlots?: number | string | null;
+  /** Komunitas yang dipasang pada pertandingan; null melepas komunitas. */
+  communityId?: string | null;
+}
+
+/**
+ * Mengubah pengaturan pertandingan setelah pertandingan dibuat.
+ *
+ * Ini "membuat pertandingan lagi" tanpa membuat baris baru: host boleh
+ * memperbaiki judul, deskripsi, jadwal, lokasi, rentang MPR rekomendasi, batas
+ * gender, dan slot yang dibuka. Aturan yang dijaga sama dengan alur pembuatan:
+ *
+ *  - hanya penyelenggara pertandingan (`assertOrganizer`);
+ *  - hanya selama pendaftaran masih dibuka (`open`/`full`) — sama seperti
+ *    `updateMatchCapacity`, `updateFixedPartnerPairs`, dan `updateMatchLineup`;
+ *  - ajakan sparring (`is_challenge`) tidak boleh diubah karena lawannya sudah
+ *    diundang dan menunggu jawaban;
+ *  - jenis pertandingan (tunggal/ganda) tidak ikut diubah di sini karena
+ *    kapasitas dan susunan tim sudah dibangun saat pembuatan; ubah lewat
+ *    `updateMatchCapacity`/panel pasangan tetap.
+ *
+ * Kapasitas (`max_players`) tidak pernah turun di bawah jumlah baris peserta
+ * aktif, dan `metadata.open_slots` dihitung ulang dari kapasitas tersebut.
+ */
+export async function updateMatchSettings(
+  matchId: string,
+  organizerUserId: string,
+  input: UpdateMatchSettingsInput
+): Promise<{ matchId: string; maxPlayers: number; openSlots: number }> {
+  const supabase = await assertOrganizer(matchId, organizerUserId);
+
+  const { data: match, error: matchError } = await supabase
+    .from("matches")
+    .select(
+      "id, organizer_id, status, max_players, metadata, match_kind, is_challenge, is_private, match_date, start_time, duration_minutes"
+    )
+    .eq("id", matchId)
+    .maybeSingle();
+  if (matchError) throw new Error(toUserMessage(matchError, "Pertandingan tidak dapat dibaca."));
+  if (!match) throw new Error("Pertandingan tidak ditemukan.");
+  if (!isEditableMatchStatus(match.status)) {
+    throw new Error("Pengaturan hanya dapat diubah selama pendaftaran masih dibuka.");
+  }
+  if (match.is_challenge) {
+    throw new Error("Pengaturan pertandingan tidak dapat diubah pada ajakan sparring.");
+  }
+
+  const meta = asMetadata(match.metadata);
+  const category = normalizeCategory(meta.category ?? "mens_singles");
+  const matchKind =
+    match.match_kind === "double" || match.match_kind === "single" ? match.match_kind : "single";
+  const logicalPlayers = logicalPlayerCap(meta, category, matchKind);
+
+  // ---- Jadwal & lokasi -------------------------------------------------
+  const title = (input.title ?? "").trim();
+  if (title.length < MATCH_TITLE_MIN) {
+    throw new Error(`Judul pertandingan minimal ${MATCH_TITLE_MIN} karakter.`);
+  }
+  if (title.length > MATCH_TITLE_MAX) {
+    throw new Error(`Judul pertandingan maksimal ${MATCH_TITLE_MAX} karakter.`);
+  }
+
+  const schedule = normalizeSettingsSchedule({
+    matchDate: input.matchDate,
+    startTime: input.startTime,
+    endTime: input.endTime,
+  });
+
+  const courtName = (input.courtName ?? "").trim();
+  if (courtName.length < 2) {
+    throw new Error("Nama lapangan minimal 2 karakter.");
+  }
+  const province = (input.province ?? "").trim();
+  const cityName = (input.cityName ?? "").trim();
+
+  // ---- Rentang MPR rekomendasi & batas gender --------------------------
+  const ratingRange = normalizeSettingsRatingRange(input.minRating, input.maxRating);
+  const gender =
+    typeof input.gender === "string" && ["male", "female", "mixed", "any"].includes(input.gender)
+      ? input.gender
+      : typeof meta.gender === "string"
+      ? meta.gender
+      : "any";
+
+  // ---- Slot terbuka & kapasitas ---------------------------------------
+  const { data: roster, error: rosterError } = await supabase
+    .from("match_participants")
+    .select("user_id, is_organizer, metadata, left_at")
+    .eq("match_id", matchId);
+  if (rosterError) throw new Error(toUserMessage(rosterError, "Data peserta tidak dapat dibaca."));
+
+  const activeRows = ((roster ?? []) as Array<{
+    user_id: string;
+    is_organizer: boolean | null;
+    metadata: unknown;
+    left_at: string | null;
+  }>).filter((row) => row.left_at === null);
+  const hostRows = activeRows.filter((row) => row.is_organizer).length;
+  // Status harus mengikuti kapasitas baru: pertandingan `full` yang slotnya
+  // ditambah kembali `open` agar pemain baru bisa diterima.
+  const confirmedRows = activeRows.filter(
+    (row) => row.is_organizer || asParticipantMetadata(row.metadata).status === "confirmed"
+  ).length;
+
+  const capacity = resolveSettingsCapacity({
+    requestedOpenSlots: input.openSlots,
+    activeRowCount: activeRows.length,
+    hostRowCount: hostRows,
+    minimumPlayers: logicalPlayers,
+    logicalPlayers,
+  });
+
+  const isPrivate =
+    input.isPrivate === undefined || input.isPrivate === null
+      ? Boolean(match.is_private) || meta.match_type === "private"
+      : input.isPrivate === true;
+
+  // Komunitas hanya boleh dipasang/dilepas host yang benar-benar mengelolanya;
+  // memakai validator yang sama dengan alur pembuatan pertandingan.
+  let communityId: string | null | undefined;
+  if (input.communityId !== undefined) {
+    const requested = (input.communityId ?? "").trim();
+    if (!requested) {
+      communityId = null;
+    } else {
+      communityId = await resolveMatchCommunityId(supabase, organizerUserId, requested);
+    }
+  }
+
+  const nextMetadata: MatchMetadata = {
+    ...meta,
+    min_rating: ratingRange.min,
+    max_rating: ratingRange.max,
+    end_time: schedule.endTime,
+    open_slots: capacity.openSlots,
+    // Jaga metadata sejalan dengan kolom `is_private` agar pemeriksaan
+    // "Open Match" (mis. tambah pemain komunitas, susunan tim, kapasitas)
+    // tidak bertentangan setelah host mengubah privasi.
+    match_type: isPrivate ? "private" : "open",
+    gender,
+    court_name: courtName,
+    court_province: province || null,
+    court_city: cityName || null,
+    court_address: [courtName, cityName, province].filter(Boolean).join(", ") || null,
+  };
+
+  const { error: updateError } = await supabase
+    .from("matches")
+    .update({
+      title,
+      // Deskripsi hanya ditulis bila dikirim, sehingga pemanggil yang tidak
+      // menyertakannya tidak menghapus deskripsi yang sudah ada.
+      ...(input.description !== undefined
+        ? { description: (input.description ?? "").trim() || null }
+        : {}),
+      match_date: schedule.matchDate,
+      start_time: schedule.startTime,
+      duration_minutes: schedule.durationMinutes,
+      max_players: capacity.capacity,
+      status: confirmedRows >= capacity.capacity ? "full" : "open",
+      is_private: isPrivate,
+      gender,
+      ...(communityId !== undefined ? { community_id: communityId } : {}),
+      metadata: nextMetadata,
+    })
+    .eq("id", matchId);
+  if (updateError) throw new Error(toUserMessage(updateError, "Pengaturan pertandingan gagal disimpan."));
+
+  return { matchId, maxPlayers: capacity.capacity, openSlots: capacity.openSlots };
+}
+
 /**
  * Memeriksa hak akses foto bersama: penyelenggara atau peserta aktif.
  *
@@ -2531,7 +2724,7 @@ export async function cancelTournamentMatchAsAdmin(
 }
 
 const MATCH_SELECT =
-  "id, title, description, court_id, community_id, organizer_id, match_date, start_time, duration_minutes, max_players, current_players, status, metadata, is_ranked, is_challenge, created_at, tennis_courts(name, address), match_participants(id, match_id, user_id, is_organizer, team, metadata, joined_at, confirmed_at, left_at)";
+  "id, title, description, court_id, community_id, organizer_id, match_date, start_time, duration_minutes, max_players, current_players, status, metadata, is_ranked, is_challenge, is_private, created_at, tennis_courts(name, address), match_participants(id, match_id, user_id, is_organizer, team, metadata, joined_at, confirmed_at, left_at)";
 
 type MatchCommunity = {
   id: string;
@@ -2969,6 +3162,7 @@ type MatchRow = {
   metadata: unknown;
   is_ranked: boolean | null;
   is_challenge: boolean | null;
+  is_private: boolean | null;
   created_at: string;
   tennis_courts: { name: string; address: string } | { name: string; address: string }[] | null;
   match_participants?: ParticipantRow[] | null;
@@ -3192,6 +3386,7 @@ function buildMatchDetail(
     status,
     isRanked: Boolean(match.is_ranked),
     isChallenge: Boolean(match.is_challenge),
+    isPrivate: Boolean(match.is_private) || meta.match_type === "private",
     raceToScore: Number(meta.race_to ?? DEFAULT_RACE_TO_SCORE),
     courtSwitchAt: Number(meta.court_switch_at ?? DEFAULT_COURT_SWITCH_AT),
     courtSwapped: Boolean(meta.court_swapped),

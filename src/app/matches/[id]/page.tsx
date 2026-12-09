@@ -12,6 +12,7 @@ import {
   listHostCommunities,
   resolveMatchShareReferralCode,
 } from "@/lib/supabase/community-service";
+import { getActiveCities } from "@/lib/supabase/public-player-service";
 import {
   isReferralCode,
   normalizeReferralCode,
@@ -133,6 +134,8 @@ export default async function MatchDetailPage({
 
   // Penyelenggara dapat memasang komunitas setelah pertandingan dibuat.
   let hostCommunities: Array<{ id: string; name: string }> = [];
+  // Pilihan provinsi/kota untuk form edit pengaturan; hanya perlu untuk host.
+  let cities: Array<{ name: string; province: string }> = [];
   if (user && match.organizerId === user.id) {
     try {
       hostCommunities = (await listHostCommunities(user.id)).map((community) => ({
@@ -141,6 +144,14 @@ export default async function MatchDetailPage({
       }));
     } catch (error) {
       logError("match.detail.communities", error, { matchId: match.id, userId: user.id });
+    }
+    try {
+      cities = (await getActiveCities()).map((city) => ({
+        name: city.name,
+        province: city.province,
+      }));
+    } catch (error) {
+      logError("match.detail.cities", error, { matchId: match.id, userId: user.id });
     }
   }
 
@@ -169,6 +180,7 @@ export default async function MatchDetailPage({
       ratingChanges={ratingChanges}
       justCreated={searchParams?.created === "1"}
       hostCommunities={hostCommunities}
+      cities={cities}
       shareReferralCode={shareReferralCode}
       autoRequest={searchParams?.join === "1"}
     />

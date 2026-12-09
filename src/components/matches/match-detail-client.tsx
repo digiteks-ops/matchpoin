@@ -15,6 +15,10 @@ import { GroupPhotoPanel } from "@/components/matches/group-photo-panel";
 import { MatchInvitePanel } from "@/components/matches/match-invite-panel";
 import { MatchCommunityAddPanel } from "@/components/matches/match-community-add-panel";
 import { MatchFixedPairPanel } from "@/components/matches/match-fixed-pair-panel";
+import {
+  MatchSettingsPanel,
+  type SettingsCityOption,
+} from "@/components/matches/match-settings-panel";
 import { MatchRotationPanel } from "@/components/matches/match-rotation-panel";
 import {
   MatchCommunityAttachPanel,
@@ -89,6 +93,8 @@ interface MatchDetailClientProps {
   justCreated?: boolean;
   /** Komunitas yang dikelola penyelenggara, untuk memasang komunitas setelah dibuat. */
   hostCommunities?: CommunityOption[];
+  /** Provinsi/kota aktif untuk form edit pengaturan (hanya diisi untuk penyelenggara). */
+  cities?: SettingsCityOption[];
   /** Kode referral host/komunitas yang ikut di tautan berbagi pertandingan. */
   shareReferralCode?: string | null;
   /**
@@ -124,6 +130,7 @@ export function MatchDetailClient({
   ratingChanges = [],
   justCreated = false,
   hostCommunities = [],
+  cities = [],
   shareReferralCode = null,
   autoRequest = false,
 }: MatchDetailClientProps) {
@@ -1302,6 +1309,14 @@ export function MatchDetailClient({
                 )}
               </CardContent>
             </Card>
+
+            {/* Host dapat mengubah pengaturan pertandingan selama pendaftaran
+                masih dibuka, memakai kolom yang sama dengan wizard pembuatan. */}
+            {viewer.isOrganizer &&
+              !match.isChallenge &&
+              (match.status === "open" || match.status === "full") && (
+                <MatchSettingsPanel match={match} cities={cities} />
+              )}
 
             {/* Foto bersama: opsional, satu foto, dapat diisi host atau peserta. */}
             <GroupPhotoPanel
