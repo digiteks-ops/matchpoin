@@ -22,6 +22,16 @@ Base tag: `pre-refactor`
 - **Filter kelas leaderboard**: `/leaderboard` tetap menampilkan bar filter kelas MPR saat kelas terpilih belum punya pemain (empty state dirender di dalam kartu yang sama), sehingga pengguna bisa melihat kelas aktif dan berpindah kelas.
 - **Migrasi 00091** (anchor MPR 1500/2500/3000/3500/4000) sudah diterapkan di live dan dicatat di `schema_migrations`.
 
+### Audit rilis klasemen global (2026-12-09)
+
+- **Query klasemen**: `getLeagueOverview` memakai `match_results!inner(...)` + `.eq("match_results.status", "confirmed")`, sehingga hanya hasil terkonfirmasi yang diambil dari database. Unit test `scripts/unit/league-main-event.test.mjs` mengunci bentuk query ini.
+- **Verifikasi DB live**: satu laga uji + satu hasil `confirmed` disisipkan, `/api/leagues/mens_singles` mengembalikan 2 entri klasemen dengan menang/kalah dan selisih game yang benar, lalu laga uji dihapus. Setelah cleanup: `matches=0`, `match_results=0`, `match_participants=0`, dan API kembali `standings: []` — tidak ada data uji yang tertinggal.
+- **Gerbang kualitas**: `npm run test:unit` **609/609** lulus, `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` sukses.
+- **Rilis**: commit `8b21888` (`perf(league): only load confirmed results for global standings`) di-push ke `release/audit-2026-12`; deploy produksi Vercel `dpl_BjLuZAEpqg2hkycNW6FXGy24ERDj` aktif di `https://matchpoin.web.id`.
+- **Verifikasi produksi**: `/api/leagues/mens_singles`, `/api/leagues/mens_doubles`, `/api/leagues/womens_doubles` → 200 dengan `standings: []` (empty state, bukan error); `/tournament/daftar` → 200.
+- **Keputusan rilis**: endpoint lama `/api/tournaments`, `/api/tournaments/register`, dan `/api/tournaments/[id]/partners` dibiarkan dorman (tanpa UI) dan penghapusannya ditunda ke fase berikutnya; lima file `.pptx`/`.docx` tetap uncommitted (juga di-ignore `.vercelignore`); cache klasemen 60 detik **belum** ditambahkan pada rilis ini agar perubahan query terverifikasi lebih dulu — dicatat sebagai follow-up.
+- **Risiko tersisa**: 2 turnamen `cancelled` (`mixed_doubles`, `womens_doubles Beginner–Intermediate`) masih ada di DB; klasemen kosong sampai ada laga nyata; `/tournament/daftar` masih memicu query per kategori tanpa cache.
+
 ## Phase 5J — Form buat pertandingan: slot di langkah Mode, hapus pemain, aturan pasangan (2026-12-02)
 
 - **Slot masuk ke langkah Mode**: langkah ``Slot & Pemain`` dihapus dari `STEPS` (kini 9 langkah); jumlah slot pemain diketik manual lewat input `openSlots` di langkah ``Mode`` dengan teks bantuan minimal slot dan total pemain. Ringkasan wizard memakai `effectiveFormat` sehingga badge format ikut format yang benar-benar dikirim.
