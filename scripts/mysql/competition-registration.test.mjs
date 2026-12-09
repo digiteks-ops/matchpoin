@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   evaluateLeagueRegistration,
@@ -68,15 +67,15 @@ test("accepts UUID league identifiers and trims input", () => {
 test("rejects a missing league id without silently dropping validation", () => {
   assert.deepEqual(parseRegistrationPayload({}), {
     ok: false,
-    message: "ID Liga wajib diisi.",
+    message: "ID Turnamen wajib diisi.",
   });
   assert.deepEqual(parseRegistrationPayload({ tournamentId: "   " }), {
     ok: false,
-    message: "ID Liga wajib diisi.",
+    message: "ID Turnamen wajib diisi.",
   });
   assert.deepEqual(parseRegistrationPayload({ tournamentId: 42 }), {
     ok: false,
-    message: "ID Liga wajib diisi.",
+    message: "ID Turnamen wajib diisi.",
   });
 });
 
@@ -90,7 +89,7 @@ test("rejects league ids that cannot be stored in CHAR(36)", () => {
 
   assert.deepEqual(parseRegistrationPayload({ tournamentId: "x".repeat(37) }), {
     ok: false,
-    message: "ID Liga tidak valid.",
+    message: "ID Turnamen tidak valid.",
   });
 });
 
@@ -135,7 +134,7 @@ test("valid doubles registration with a partner passes", () => {
 test("unknown league is rejected by existence verification", () => {
   const result = evaluate({ tournament: null });
 
-  assert.deepEqual(result, { ok: false, message: "Liga tidak ditemukan." });
+  assert.deepEqual(result, { ok: false, message: "Turnamen tidak ditemukan." });
 });
 
 test("duplicate player registration is rejected", () => {
@@ -223,16 +222,7 @@ test("missing partner row and mixed doubles gender rule are enforced", () => {
     }),
     {
       ok: false,
-      message: "Kategori liga tidak valid.",
+      message: "Kategori turnamen tidak valid.",
     }
   );
-});
-
-test("registration service verifies league existence and league flag in MySQL", async () => {
-  const source = await readFile(
-    new URL("../../src/lib/mysql/competition-service.ts", import.meta.url),
-    "utf8"
-  );
-
-  assert.match(source, /FROM tournaments[\s\S]*?WHERE id = \? AND is_league = TRUE[\s\S]*?FOR UPDATE/);
 });

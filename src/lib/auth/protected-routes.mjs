@@ -9,20 +9,9 @@ const PRIMARY_PROTECTED_PREFIXES = [
   "/host",
 ];
 
-const MYSQL_PROTECTED_PREFIXES = [
-  "/mysql/dashboard",
-  "/mysql/profile",
-  "/mysql/my-matches",
-  "/mysql/invites",
-  "/mysql/notifications",
-  "/mysql/matches/new",
-  "/mysql/admin",
-];
-
 const AUTH_PATHS = ["/login", "/register", "/forgot-password", "/reset-password"];
 
 const AUTH_RESULT_PATTERN = /^\/matches\/[^/]+\/result$/;
-const MYSQL_AUTH_RESULT_PATTERN = /^\/mysql\/matches\/[^/]+\/result$/;
 const SUPABASE_AUTH_COOKIE_PATTERN = /^sb-.*auth-token/i;
 
 /** Path after a successful sign-out. `/login` exists in every backend mode. */
@@ -37,10 +26,7 @@ export function isProtectedAppPath(pathname) {
   if (PRIMARY_PROTECTED_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))) {
     return true;
   }
-  if (MYSQL_PROTECTED_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))) {
-    return true;
-  }
-  return AUTH_RESULT_PATTERN.test(pathname) || MYSQL_AUTH_RESULT_PATTERN.test(pathname);
+  return AUTH_RESULT_PATTERN.test(pathname);
 }
 
 export function isAuthPath(pathname) {

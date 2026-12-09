@@ -213,7 +213,6 @@ test("tidak ada lagi salinan yang menyebut level liga beginner–intermediate", 
     "src/lib/mysql/competition-registration-core.mjs",
     "src/lib/matches/constants.ts",
     "src/lib/services/match-history-service.ts",
-    "src/lib/mysql/player-history-service.ts",
     "src/app/tournament/page.tsx",
     "src/app/tournament/daftar/page.tsx",
   ];

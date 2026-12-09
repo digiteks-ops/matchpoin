@@ -16,15 +16,18 @@ const PROJECT_REF = "flbiltsyobllkxydyufq";
 const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../../supabase/migrations");
 const BACKFILL = process.argv.includes("--backfill");
 
-const env = await readFile(new URL("../../.env.local", import.meta.url), "utf8");
-const tokenLine = env
+const envText = await readFile(new URL("../../.env.local", import.meta.url), "utf8").catch(
+  () => ""
+);
+const tokenLine = envText
   .split(/\r?\n/)
   .find((line) => line.startsWith("SUPABASE_ACCESS_TOKEN="));
-if (!tokenLine) throw new Error("SUPABASE_ACCESS_TOKEN tidak ditemukan di .env.local");
-const token = tokenLine
-  .slice("SUPABASE_ACCESS_TOKEN=".length)
-  .trim()
-  .replace(/^["']|["']$/g, "");
+const token =
+  (process.env.SUPABASE_ACCESS_TOKEN ?? "").trim() ||
+  (tokenLine ? tokenLine.slice("SUPABASE_ACCESS_TOKEN=".length).trim().replace(/^["']|["']$/g, "") : "");
+if (!token) {
+  throw new Error("SUPABASE_ACCESS_TOKEN tidak ditemukan (env atau .env.local)");
+}
 
 async function query(sql) {
   const response = await fetch(

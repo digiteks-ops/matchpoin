@@ -7,7 +7,6 @@ const read = (relative) => readFile(new URL(relative, root), "utf8");
 
 const migration = await read("supabase/migrations/00055_ranked_matches.sql");
 const ratingService = await read("src/lib/services/rating-service.ts");
-const mysqlResult = await read("src/lib/mysql/result-service.ts");
 const tournamentsPage = await read("src/app/tournament/page.tsx");
 const detail = await read("src/components/matches/match-detail-client.tsx");
 const matchesPage = await read("src/app/matches/page.tsx");
@@ -32,11 +31,6 @@ test("semua pertandingan terkonfirmasi dihitung ke MPR", () => {
   assert.doesNotMatch(apply, /casual \(unranked\)/i);
   assert.match(apply, /Walkover \(WO\) tidak mengubah rating MPR\./);
   assert.match(ratingService, /tidak ada lagi ranked\/unranked/i);
-});
-
-test("path MySQL lama juga tidak lagi memfilter is_ranked", () => {
-  assert.doesNotMatch(mysqlResult, /is_ranked !== true/);
-  assert.doesNotMatch(mysqlResult, /casual \(unranked\)/i);
 });
 
 test("label dan teks ranked/unranked sudah hilang dari UI", () => {

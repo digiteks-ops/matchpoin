@@ -62,6 +62,7 @@ test("cron kedaluwarsa tantangan terdaftar bersama auto-confirm", () => {
   assert.deepEqual(paths, [
     "/api/cron/auto-confirm",
     "/api/cron/expire-challenges",
+    "/api/cron/expire-stale-matches",
     "/api/cron/whatsapp-outbox",
   ]);
   for (const entry of vercelConfig.crons) {

@@ -880,6 +880,16 @@ Audit read-only Phase 1 (laporan terpisah, 0 temuan Critical/High) menemukan 8 m
 | Error monitoring + analytics | `logError()` (server) kini fire-and-forget persist ke `app_errors` via `src/lib/error-reporting.ts` (tidak pernah melempar; pesan dipotong 500 char, context di-JSON-safe). `src/lib/analytics.ts` `trackEvent()` dipakai di: `match_created` (2 route pembuatan match) dan `score_confirmed` (route confirm hasil). Signup + host via trigger DB. Aggregate: `SELECT event, count(*) FROM public.analytics_events GROUP BY event;` |
 | Verifikasi | typecheck 0 error · unit **576/576** · `audit:rls` **0 FAIL / 0 WARN** (66 INFO = duplikat policy lama, pre-existing) · `audit:migrations` BERSIH. |
 
+### Fase N — Hardening pasca-rilis: bersih-bersih MySQL, cron match basi, health, CI (2026-12-09)
+
+| Langkah | Detail |
+|---|---|
+| Hapus kode MySQL mati | Dihapus: 21 file halaman legacy (`src/app/mysql`), 33 alias route (`src/app/api/mysql`), 14 service/lib legacy (`src/lib/mysql/*.ts`, `db.mjs`, `rbac-core.mjs`, `primary-route-map.ts`, shim `public-player-client.ts`), dependensi `mysql2`, serta 4 skrip mati (`scripts/mysql/db*.mjs`, `bootstrap-super-admin`, `result-workflow.integration`, `rbac.test`, `scripts/supabase/migrate-mysql-data`). **Dipertahankan** karena dipakai runtime: `competition-registration-core.mjs` (registrasi turnamen) dan `match-roster-core.mjs` (match-service). Branch MySQL mati di halaman pemain + entri `/mysql` di `protected-routes.mjs` ikut dibersihkan; test paritas/legacy diperbarui. |
+| Cron penutup match basi | Migrasi `00086_expire_stale_matches.sql` (diterapkan live, tercatat `applied-2026-12-09`, drift BERSIH): RPC `expire_stale_matches(p_limit, p_grace_days=7)` service-role-only, menutup `open/full/in_progress/pending` yang lewat >7 hari dari jadwal (Asia/Makassar), melewati match dengan hasil `pending`/`confirmed` atau sengketa terbuka. `confirmed` = riwayat final (00048b melebur `completed`). Route baru `/api/cron/expire-stale-matches` (harian 02:30 UTC). Verifikasi live: 3 match basi ditutup, run kedua 0 (idempoten). |
+| Health hardening | `/api/health` tidak lagi mengekspos status env, URL, kunci, atau pesan error; hanya status + konektivitas Supabase boolean; detail error ke log server. |
+| CI | `.github/workflows/ci.yml`: trigger juga `release/**`; tambah `npm run test:unit` dan `npm run audit:migrations` (token via secret `SUPABASE_ACCESS_TOKEN`; bila secret belum ada, langkah memberi warning dan dilewati). Drift script kini menerima token dari env (fallback `.env.local`). |
+| Gates | typecheck 0 · lint 0 · unit **592/592** · build sukses · `audit:migrations` BERSIH. |
+
 ### Deferred (with rationale)
 
 | Item | Why deferred |
@@ -888,8 +898,8 @@ Audit read-only Phase 1 (laporan terpisah, 0 temuan Critical/High) menemukan 8 m
 | P2-4 hydrateMatches / P2-5 dead enum states / P2-10 fallback rating | Verifikasi Fase J: `in_progress` hanya ditulis dead code mysql; `completed` hanya dibaca untuk baris legacy (00048b memigrasi `completed`→`confirmed`) — pertahankan di enum DB, boleh dicabut dari `VALID_STATUSES` setelah baris legacy habis. Bukan blocker. |
 | P2-6 staging project, P2-7 verifikasi cron/email/WhatsApp produksi, P2-8 iOS Safari fisik | Butuh owner (provisioning project/staging, akses produksi, perangkat fisik). Fase J memverifikasi konfigurasi cron/webhook dari kode: `CRON_SECRET` wajib fail-closed di produksi (`src/lib/auth/cron.ts:14`) — owner tetap harus memastikan secret terpasang di Vercel. |
 | Cap starting level mandiri ke 3500 (temuan Fase J) | Perubahan perilaku registration/onboarding — butuh keputusan owner dulu (lihat §13). |
-| Penghapusan kode mysql mati (33 alias route + ~25 halaman + `src/lib/mysql` + deps `mysql2`) | Konfirmasi mati sudah kokoh, tapi penghapusan massal = perubahan besar; jadwalkan sebagai cleanup terpisah dengan `tsc --noEmit` setelahnya. |
-| CI: tambahkan `test:unit` + `audit:migrations` ke `.github/workflows/ci.yml` | Perbaikan proses; bukan blocker launch. |
+| Penghapusan kode mysql mati (33 alias route + ~25 halaman + `src/lib/mysql` + deps `mysql2`) | **SELESAI Fase N** (2026-12-09). |
+| CI: tambahkan `test:unit` + `audit:migrations` ke `.github/workflows/ci.yml` | **SELESAI Fase N** — tinggal menambahkan secret `SUPABASE_ACCESS_TOKEN` di GitHub agar langkah drift berjalan penuh. |
 
 
 

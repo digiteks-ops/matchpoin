@@ -15,10 +15,6 @@ import { expLevelInfo } from "@/lib/players/exp-level-core.mjs";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
 import { createClient } from "@/lib/supabase/client";
 import {
-  fetchMySqlPublicPlayer,
-  isMySqlPublicPlayerReads,
-} from "@/lib/mysql/public-player-client";
-import {
   ArrowLeft,
   MapPin,
   ShieldCheck,
@@ -74,40 +70,6 @@ export default function PublicPlayerProfilePage() {
   useEffect(() => {
     async function loadData() {
       try {
-        if (isMySqlPublicPlayerReads()) {
-          setCurrentUser(null);
-          setTotalExp(0);
-          const publicPlayer = await fetchMySqlPublicPlayer(playerId);
-          if (!publicPlayer) {
-            setNotFound(true);
-            return;
-          }
-          setProfile({
-            display_name: publicPlayer.displayName,
-            bio: publicPlayer.bio,
-            playing_since: publicPlayer.playingSince,
-            preferred_hand: publicPlayer.preferredHand,
-            backhand: publicPlayer.backhand,
-            play_frequency: publicPlayer.playFrequency,
-            preferred_categories: publicPlayer.preferredCategories,
-            preferred_times: publicPlayer.preferredTimes,
-            self_assessed_level: publicPlayer.selfAssessedLevel,
-            is_verified_player: publicPlayer.isVerifiedPlayer,
-          });
-          setRating({
-            current_rating: publicPlayer.currentRating,
-            peak_rating: publicPlayer.peakRating,
-            matches_played: publicPlayer.matchesPlayed,
-            valid_match_count: publicPlayer.validMatchCount,
-            wins: publicPlayer.wins,
-            losses: publicPlayer.losses,
-          });
-          setLocationLabel(
-            [publicPlayer.cityName, publicPlayer.province].filter(Boolean).join(", ")
-          );
-          return;
-        }
-
         const supabase = createClient();
 
         const {

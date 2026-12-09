@@ -10,6 +10,10 @@
       "schedule": "0 2 * * *"
     },
     {
+      "path": "/api/cron/expire-stale-matches",
+      "schedule": "30 2 * * *"
+    },
+    {
       "path": "/api/cron/whatsapp-outbox",
       "schedule": "0 3 * * *"
     }

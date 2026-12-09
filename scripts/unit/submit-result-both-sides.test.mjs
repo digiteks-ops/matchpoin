@@ -5,7 +5,6 @@ import test from "node:test";
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
 const ratingService = await read("src/lib/services/rating-service.ts");
-const mysqlResultService = await read("src/lib/mysql/result-service.ts");
 const matchDetail = await read("src/components/matches/match-detail-client.tsx");
 const rlsMigration = await read("supabase/migrations/00033_both_sides_submit_result.sql");
 
@@ -37,12 +36,6 @@ test("UI lets both sides submit and either side confirm", () => {
   );
   // A submitter still cannot confirm their own result.
   assert.match(matchDetail, /result\?\.submittedBy !== viewer\.id/);
-});
-
-test("mysql parity path accepts a confirmed opponent too", () => {
-  assert.match(mysqlResultService, /match\.organizer_id !== userId/);
-  assert.match(mysqlResultService, /is_organizer = TRUE OR/);
-  assert.match(mysqlResultService, /Hanya Host atau lawan terkonfirmasi/);
 });
 
 test("RLS lets the organizer insert and update results without a participant row", () => {

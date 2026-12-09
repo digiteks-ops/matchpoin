@@ -2653,6 +2653,39 @@ async function hydrateMatches(matches: MatchRow[]): Promise<OpenMatchDetail[]> {
   );
 }
 
+export interface ExpireStaleMatchesSummary {
+  expired: number;
+  matchIds: string[];
+}
+
+/**
+ * Cron entry point: closes matches that never reached a terminal state more
+ * than the grace period after their scheduled start. `confirmed` matches are
+ * final history and are never touched (the old `completed` status was merged
+ * into `confirmed` by migration 00048b).
+ *
+ * The RPC is service-role only, idempotent, and skips matches that still have a
+ * pending/confirmed result or an open dispute.
+ */
+export async function expireStaleMatches(
+  limit = 200,
+  graceDays = 7
+): Promise<ExpireStaleMatchesSummary> {
+  const admin = createAdminClient();
+  if (!admin) throw new Error("Konfigurasi server admin belum lengkap.");
+
+  const { data, error } = await admin.rpc("expire_stale_matches", {
+    p_limit: limit,
+    p_grace_days: graceDays,
+  });
+  if (error) throw new Error(error.message);
+
+  const matchIds = ((data ?? []) as unknown[]).filter(
+    (id): id is string => typeof id === "string"
+  );
+  return { expired: matchIds.length, matchIds };
+}
+
 /**
  * Menandai ajakan sparring yang jadwalnya sudah lewat sebagai `expired`.
  *

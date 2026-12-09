@@ -12,7 +12,6 @@ const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url
 
 const leaguePage = await read("src/app/tournament/daftar/page.tsx");
 const competitionService = await read("src/lib/supabase/competition-service.ts");
-const mysqlService = await read("src/lib/mysql/competition-service.ts");
 const categoriesMigration = await read(
   "supabase/migrations/00034_ika17_tournament_categories.sql"
 );
@@ -95,10 +94,6 @@ test("the duplicate lookups are scoped to the registered category", () => {
   assert.match(
     competitionService,
     /if \(category\) takenQuery = takenQuery\.eq\("category", category\);/
-  );
-  assert.match(
-    mysqlService,
-    /WHERE tournament_id = \? AND category = \? AND user_id IN \(\?, \?\) AND status <> 'rejected'/
   );
 });
 
