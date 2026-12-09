@@ -8,10 +8,16 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { MPR_MAX, MPR_MIN } from "@/lib/rating/mpr-core.mjs";
-import { MATCH_GENDER_LABELS, type MatchGender } from "@/lib/matches/constants";
+import {
+  MATCH_GENDER_LABELS,
+  MATCH_KIND_LABELS,
+  type MatchGender,
+  type MatchKind,
+} from "@/lib/matches/constants";
+import { defaultOpenSlotsForKind } from "@/lib/matches/host-match-core.mjs";
 import type { OpenMatchDetail } from "@/lib/services/match-service";
 import { ERROR_GENERIC, ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
-import { addMinutesToTime, timeToMinutes } from "@/lib/utils";
+import { addMinutesToTime } from "@/lib/utils";
 import { AlertCircle, CheckCircle2, Loader2, Pencil, Save, X } from "lucide-react";
 
 export interface SettingsCityOption {
@@ -33,13 +39,20 @@ function toTimeInput(value: string | null | undefined): string {
   return value.slice(0, 5);
 }
 
-/** Durasi dalam jam sebagai teks pendek, mis. "1.5" atau "2". */
-function durationHoursText(start: string, end: string): string {
-  const startMinutes = timeToMinutes(start);
-  const endMinutes = timeToMinutes(end);
-  if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) return "";
-  const hours = (endMinutes - startMinutes) / 60;
-  return Number.isInteger(hours) ? String(hours) : String(Number(hours.toFixed(2)));
+/**
+ * Baca satu kolom "Jadwal Match" berisi rentang jam, mis. "19:00 - 22:00".
+ * Menerima pemisah "-", "–", "s/d", "sampai", atau "to".
+ */
+function parseTimeRange(value: string): { startTime: string; endTime: string } | null {
+  const match = /^(\d{1,2}:\d{2})\s*(?:-|–|—|s\/d|sampai|to)\s*(\d{1,2}:\d{2})$/i.exec(
+    value.trim()
+  );
+  if (!match) return null;
+  const normalize = (time: string) => {
+    const [hours, minutes] = time.split(":");
+    return `${hours.padStart(2, "0")}:${minutes}`;
+  };
+  return { startTime: normalize(match[1]), endTime: normalize(match[2]) };
 }
 
 /**
@@ -57,6 +70,8 @@ export function MatchSettingsPanel({ match, cities }: MatchSettingsPanelProps) {
   const initialEnd = toTimeInput(
     match.endTime ?? addMinutesToTime(match.startTime, match.durationMinutes)
   );
+  const initialTimeRange =
+    initialStart && initialEnd ? `${initialStart} - ${initialEnd}` : "";
 
   const [isOpen, setIsOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -65,12 +80,11 @@ export function MatchSettingsPanel({ match, cities }: MatchSettingsPanelProps) {
 
   const [title, setTitle] = useState(match.title);
   const [description, setDescription] = useState(match.description ?? "");
-  const [matchDate, setMatchDate] = useState(match.matchDate);
-  const [startTime, setStartTime] = useState(initialStart);
-  const [endTime, setEndTime] = useState(initialEnd);
-  const [durationHours, setDurationHours] = useState(() =>
-    durationHoursText(initialStart, initialEnd)
+  const [matchKind, setMatchKind] = useState<MatchKind>(
+    match.matchKind === "double" ? "double" : "single"
   );
+  const [matchDate, setMatchDate] = useState(match.matchDate);
+  const [timeRange, setTimeRange] = useState(initialTimeRange);
   const [province, setProvince] = useState(match.province ?? "");
   const [cityName, setCityName] = useState(match.cityName ?? "");
   const [courtName, setCourtName] = useState(match.courtName);
@@ -103,39 +117,13 @@ export function MatchSettingsPanel({ match, cities }: MatchSettingsPanelProps) {
     return Array.from(values).sort();
   }, [cities, province, cityName]);
 
-  const handleStartTimeChange = (value: string) => {
-    setStartTime(value);
-    const startMinutes = timeToMinutes(value);
-    if (startMinutes === null) return;
-    const endMinutes = timeToMinutes(endTime);
-    if (endMinutes !== null && endMinutes > startMinutes) {
-      setDurationHours(durationHoursText(value, endTime));
-      return;
-    }
-    const duration = Number(durationHours);
-    if (Number.isFinite(duration) && duration > 0) {
-      setEndTime(addMinutesToTime(value, Math.round(duration * 60)));
-    }
-  };
-
-  const handleEndTimeChange = (value: string) => {
-    setEndTime(value);
-    const nextDuration = durationHoursText(startTime, value);
-    if (nextDuration) setDurationHours(nextDuration);
-  };
-
-  const handleDurationChange = (value: string) => {
-    setDurationHours(value);
-    const startMinutes = timeToMinutes(startTime);
-    const duration = Number(value);
-    if (
-      startMinutes !== null &&
-      Number.isFinite(duration) &&
-      duration > 0 &&
-      duration <= 12
-    ) {
-      setEndTime(addMinutesToTime(startTime, Math.round(duration * 60)));
-    }
+  const changeMatchKind = (nextKind: MatchKind) => {
+    if (nextKind === matchKind) return;
+    setMatchKind(nextKind);
+    // Sesuaikan slot default supaya format baru tidak mewarisi jumlah slot
+    // format lama (mis. 3 slot ganda menjadi 1 slot tunggal).
+    const hostRole = match.hostRole === "host_only" ? "host_only" : "host_and_play";
+    setOpenSlots(String(defaultOpenSlotsForKind(nextKind, hostRole)));
   };
 
   const resetForm = () => {
@@ -145,10 +133,9 @@ export function MatchSettingsPanel({ match, cities }: MatchSettingsPanelProps) {
     );
     setTitle(match.title);
     setDescription(match.description ?? "");
+    setMatchKind(match.matchKind === "double" ? "double" : "single");
     setMatchDate(match.matchDate);
-    setStartTime(start);
-    setEndTime(end);
-    setDurationHours(durationHoursText(start, end));
+    setTimeRange(start && end ? `${start} - ${end}` : "");
     setProvince(match.province ?? "");
     setCityName(match.cityName ?? "");
     setCourtName(match.courtName);
@@ -187,8 +174,9 @@ export function MatchSettingsPanel({ match, cities }: MatchSettingsPanelProps) {
       setError("Tanggal pertandingan wajib diisi.");
       return;
     }
-    if (!startTime || !endTime) {
-      setError("Jam mulai dan jam selesai wajib diisi.");
+    const schedule = parseTimeRange(timeRange);
+    if (!schedule) {
+      setError("Jadwal match harus berformat HH:mm - HH:mm, mis. 19:00 - 22:00.");
       return;
     }
     if (courtName.trim().length < 2) {
@@ -220,10 +208,12 @@ export function MatchSettingsPanel({ match, cities }: MatchSettingsPanelProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: trimmedTitle,
-          description: description.trim(),
+          // Kirim deskripsi apa adanya agar baris baru (Enter) tetap tersimpan.
+          description,
+          matchKind,
           matchDate,
-          startTime,
-          endTime,
+          startTime: schedule.startTime,
+          endTime: schedule.endTime,
           courtName: courtName.trim(),
           province,
           cityName,
@@ -293,6 +283,31 @@ export function MatchSettingsPanel({ match, cities }: MatchSettingsPanelProps) {
           </div>
 
           <div className="space-y-2">
+            <Label className="text-xs font-semibold text-slate-700">Format Pertandingan</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {(["single", "double"] as MatchKind[]).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => changeMatchKind(kind)}
+                  disabled={isSaving}
+                  aria-pressed={matchKind === kind}
+                  className={`flex flex-col items-start gap-0.5 rounded-xl border p-2.5 text-left transition-all disabled:opacity-60 ${
+                    matchKind === kind
+                      ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                  }`}
+                >
+                  <span className="text-xs font-bold">{MATCH_KIND_LABELS[kind]}</span>
+                  <span className="text-[10px] text-slate-400">
+                    {kind === "single" ? "1 pemain per sisi" : "2 pemain per sisi"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
             <Label htmlFor="settingsDescription" className="text-xs font-semibold text-slate-700">
               Deskripsi (opsional)
             </Label>
@@ -305,7 +320,7 @@ export function MatchSettingsPanel({ match, cities }: MatchSettingsPanelProps) {
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="settingsDate" className="text-xs font-semibold text-slate-700">
                 Tanggal
@@ -318,42 +333,19 @@ export function MatchSettingsPanel({ match, cities }: MatchSettingsPanelProps) {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="settingsStart" className="text-xs font-semibold text-slate-700">
-                Jam Mulai
+              <Label htmlFor="settingsTimeRange" className="text-xs font-semibold text-slate-700">
+                Jadwal Match
               </Label>
               <Input
-                id="settingsStart"
-                type="time"
-                value={startTime}
-                onChange={(event) => handleStartTimeChange(event.target.value)}
+                id="settingsTimeRange"
+                value={timeRange}
+                onChange={(event) => setTimeRange(event.target.value)}
+                placeholder="19:00 - 22:00"
+                autoComplete="off"
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="settingsEnd" className="text-xs font-semibold text-slate-700">
-                Jam Selesai
-              </Label>
-              <Input
-                id="settingsEnd"
-                type="time"
-                value={endTime}
-                onChange={(event) => handleEndTimeChange(event.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="settingsDuration" className="text-xs font-semibold text-slate-700">
-                Durasi (jam)
-              </Label>
-              <Input
-                id="settingsDuration"
-                type="number"
-                min={0.5}
-                max={12}
-                step={0.5}
-                inputMode="decimal"
-                value={durationHours}
-                onChange={(event) => handleDurationChange(event.target.value)}
-                placeholder="1.5"
-              />
+              <p className="text-[11px] text-slate-500">
+                Tulis jam mulai dan jam selesai, mis. 19:00 - 22:00.
+              </p>
             </div>
           </div>
 

@@ -208,3 +208,31 @@ test("panel menyimpan lewat API pengaturan lalu menyegarkan halaman", () => {
   assert.match(panel, /Judul pertandingan minimal 3 karakter\./);
   assert.match(panel, /Rekomendasi MPR harus berupa angka 0–4\.999\./);
 });
+
+test("deskripsi mempertahankan baris baru saat disimpan dan ditampilkan", () => {
+  // Panel mengirim deskripsi apa adanya (bukan trim) ...
+  assert.match(panel, /description,\s*matchKind,/);
+  assert.doesNotMatch(panel, /description: description\.trim\(\)/);
+  // ... dan detail merender baris baru dengan whitespace-pre-line.
+  assert.match(detail, /whitespace-pre-line/);
+});
+
+test("format pertandingan tunggal/ganda dapat diubah setelah dibuat", () => {
+  assert.match(panel, /Format Pertandingan/);
+  assert.match(panel, /MATCH_KIND_LABELS\[kind\]/);
+  assert.match(panel, /changeMatchKind/);
+  assert.match(panel, /matchKind,/);
+  assert.match(route, /matchKind: text\(body\.matchKind\)/);
+  assert.match(service, /nextMatchKind/);
+  assert.match(service, /match_kind: nextMatchKind/);
+  assert.match(service, /womens_doubles/);
+  assert.match(service, /Ubah ke tunggal hanya bisa bila peserta aktif maksimal 2 orang\./);
+});
+
+test("jam mulai dan selesai digabung menjadi satu kolom Jadwal Match", () => {
+  assert.match(panel, /Jadwal Match/);
+  assert.match(panel, /parseTimeRange/);
+  assert.match(panel, /19:00 - 22:00/);
+  assert.doesNotMatch(panel, /Jam Mulai/);
+  assert.doesNotMatch(panel, /Jam Selesai/);
+});

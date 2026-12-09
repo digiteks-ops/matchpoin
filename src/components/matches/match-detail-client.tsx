@@ -1039,7 +1039,7 @@ export function MatchDetailClient({
             </div>
 
             {match.description && (
-              <p className="text-sm text-slate-600 bg-slate-50 border border-slate-100 rounded-xl p-3">
+              <p className="whitespace-pre-line break-words text-sm text-slate-600 bg-slate-50 border border-slate-100 rounded-xl p-3">
                 {match.description}
               </p>
             )}

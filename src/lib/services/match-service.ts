@@ -2119,6 +2119,8 @@ export interface UpdateMatchSettingsInput {
   minRating?: number | string | null;
   maxRating?: number | string | null;
   gender?: string;
+  /** Jenis pertandingan baru: "single" atau "double". Kosong = tidak diubah. */
+  matchKind?: string;
   isPrivate?: boolean;
   openSlots?: number | string | null;
   /** Komunitas yang dipasang pada pertandingan; null melepas komunitas. */
@@ -2137,9 +2139,8 @@ export interface UpdateMatchSettingsInput {
  *    `updateMatchCapacity`, `updateFixedPartnerPairs`, dan `updateMatchLineup`;
  *  - ajakan sparring (`is_challenge`) tidak boleh diubah karena lawannya sudah
  *    diundang dan menunggu jawaban;
- *  - jenis pertandingan (tunggal/ganda) tidak ikut diubah di sini karena
- *    kapasitas dan susunan tim sudah dibangun saat pembuatan; ubah lewat
- *    `updateMatchCapacity`/panel pasangan tetap.
+ *  - jenis pertandingan (tunggal/ganda) boleh diubah selama format rotasi
+ *    (Mexicano) atau jumlah peserta aktif masih sesuai format baru.
  *
  * Kapasitas (`max_players`) tidak pernah turun di bawah jumlah baris peserta
  * aktif, dan `metadata.open_slots` dihitung ulang dari kapasitas tersebut.
@@ -2168,10 +2169,12 @@ export async function updateMatchSettings(
   }
 
   const meta = asMetadata(match.metadata);
-  const category = normalizeCategory(meta.category ?? "mens_singles");
-  const matchKind =
-    match.match_kind === "double" || match.match_kind === "single" ? match.match_kind : "single";
-  const logicalPlayers = logicalPlayerCap(meta, category, matchKind);
+  const currentMatchKind =
+    match.match_kind === "double" || match.match_kind === "single"
+      ? match.match_kind
+      : normalizeCategory(meta.category ?? "mens_singles").includes("doubles")
+      ? "double"
+      : "single";
 
   // ---- Jadwal & lokasi -------------------------------------------------
   const title = (input.title ?? "").trim();
@@ -2204,6 +2207,23 @@ export async function updateMatchSettings(
       ? meta.gender
       : "any";
 
+  // ---- Jenis pertandingan (tunggal/ganda) ------------------------------
+  const nextMatchKind: "single" | "double" =
+    input.matchKind === "double" || input.matchKind === "single"
+      ? input.matchKind
+      : currentMatchKind;
+  const category: MatchCategory =
+    nextMatchKind === "double"
+      ? gender === "female"
+        ? "womens_doubles"
+        : gender === "mixed"
+        ? "mixed_doubles"
+        : "mens_doubles"
+      : gender === "female"
+      ? "womens_singles"
+      : "mens_singles";
+  const logicalPlayers = logicalPlayerCap(meta, category, nextMatchKind);
+
   // ---- Slot terbuka & kapasitas ---------------------------------------
   const { data: roster, error: rosterError } = await supabase
     .from("match_participants")
@@ -2223,6 +2243,12 @@ export async function updateMatchSettings(
   const confirmedRows = activeRows.filter(
     (row) => row.is_organizer || asParticipantMetadata(row.metadata).status === "confirmed"
   ).length;
+
+  // Format standar (bukan rotasi) tidak bisa menampung lebih dari 2 pemain
+  // aktif saat diubah ke tunggal; minta host mengurangi peserta dahulu.
+  if (nextMatchKind === "single" && meta.format !== "mexicano" && activeRows.length > 2) {
+    throw new Error("Ubah ke tunggal hanya bisa bila peserta aktif maksimal 2 orang.");
+  }
 
   const capacity = resolveSettingsCapacity({
     requestedOpenSlots: input.openSlots,
@@ -2260,6 +2286,8 @@ export async function updateMatchSettings(
     // tidak bertentangan setelah host mengubah privasi.
     match_type: isPrivate ? "private" : "open",
     gender,
+    category,
+    match_kind: nextMatchKind,
     court_name: courtName,
     court_province: province || null,
     court_city: cityName || null,
@@ -2282,6 +2310,7 @@ export async function updateMatchSettings(
       status: confirmedRows >= capacity.capacity ? "full" : "open",
       is_private: isPrivate,
       gender,
+      match_kind: nextMatchKind,
       ...(communityId !== undefined ? { community_id: communityId } : {}),
       metadata: nextMetadata,
     })

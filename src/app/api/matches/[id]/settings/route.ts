@@ -64,6 +64,7 @@ export async function PATCH(
       minRating: optionalNumber(body.minRating),
       maxRating: optionalNumber(body.maxRating),
       gender: text(body.gender),
+      matchKind: text(body.matchKind),
       isPrivate: body.isPrivate === undefined ? undefined : body.isPrivate === true,
       openSlots: optionalNumber(body.openSlots),
       communityId: body.communityId === undefined ? undefined : text(body.communityId) ?? null,
