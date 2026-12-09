@@ -254,11 +254,14 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
   // Klasemen bersifat global: SEMUA pertandingan terkonfirmasi pada kategori
   // ini dihitung, baik yang dibuat Host Komunitas maupun pemain biasa. Tidak
   // ada pendaftaran khusus; pemain yang punya hasil langsung masuk klasemen.
+  // `match_results!inner` + filter status membuat hanya pertandingan yang sudah
+  // dikonfirmasi yang diambil, sehingga payload jauh lebih kecil.
   const { data: qualificationMatches, error: matchError } = await data
     .from("matches")
     .select(
-      "id, metadata, match_results(team1_score, team2_score, winner_team, status), match_participants(user_id, team, left_at)"
+      "id, metadata, match_results!inner(team1_score, team2_score, winner_team, status), match_participants(user_id, team, left_at)"
     )
+    .eq("match_results.status", "confirmed")
     .filter("metadata->>category", "eq", category)
     .limit(20000);
   if (matchError) throw new Error(`Gagal memuat pertandingan kualifikasi: ${matchError.message}`);

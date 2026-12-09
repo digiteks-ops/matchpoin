@@ -101,6 +101,12 @@ test("klasemen kualifikasi disajikan lewat API liga, bukan dirender di halaman t
   assert.match(competitionService, /import \{ buildGlobalStandings \} from "@\/lib\/tournaments\/qualification-core\.mjs"/);
   assert.match(competitionService, /export async function getLeagueOverview/);
   assert.match(competitionService, /buildGlobalStandings\(\{/);
+  // Hanya pertandingan yang sudah dikonfirmasi yang diambil dari database.
+  assert.match(competitionService, /match_results!inner\(/);
+  assert.match(competitionService, /\.eq\("match_results\.status", "confirmed"\)/);
+  // Filter kategori memakai kolom metadata (bukan community_id).
+  assert.match(competitionService, /\.filter\("metadata->>category", "eq", category\)/);
+  assert.doesNotMatch(competitionService, /community_id/);
 
   // API liga adalah satu-satunya jalur ke UI, dan hanya dipakai halaman pendaftaran.
   const leagueRoute = await read("src/app/api/leagues/[category]/route.ts");
