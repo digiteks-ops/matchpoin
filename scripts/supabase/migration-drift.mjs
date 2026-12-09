@@ -8,9 +8,9 @@
 // Pemakaian:
 //   npm run audit:migrations            # periksa drift
 //   node scripts/supabase/migration-drift.mjs --backfill
-import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { acceptedHashes, canonicalHash } from "./migration-hash.mjs";
 
 const PROJECT_REF = "flbiltsyobllkxydyufq";
 const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../../supabase/migrations");
@@ -49,13 +49,21 @@ async function query(sql) {
 }
 
 // 1. File migrasi di repo.
+//    Baris pelacakan di produksi di-backfill dari checkout Windows, sehingga
+//    hash-nya kadang dari isi CRLF, kadang LF, kadang campuran. Line ending tidak
+//    mengubah arti SQL, jadi ketiga bentuk diterima saat membandingkan; perubahan
+//    isi sungguhan tetap terdeteksi karena tidak cocok dengan satu pun.
 const allFiles = await readdir(MIGRATIONS_DIR);
 const files = allFiles.filter((f) => f.endsWith(".sql")).sort();
 
 const repo = [];
 for (const name of files) {
   const content = await readFile(path.join(MIGRATIONS_DIR, name), "utf8");
-  repo.push({ name, hash: createHash("sha256").update(content).digest("hex") });
+  repo.push({
+    name,
+    hash: canonicalHash(content),
+    accepted: acceptedHashes(content),
+  });
 }
 
 // 2. Baris pelacakan di DB.
@@ -67,7 +75,7 @@ const untracked = repo.filter((r) => !tracked.has(r.name));
 const ghosts = rows.filter((r) => !repo.some((f) => f.name === r.id));
 const mismatches = repo.filter((r) => {
   const t = tracked.get(r.name);
-  return t && t.content_hash && t.content_hash !== r.hash;
+  return t && t.content_hash && !r.accepted.has(t.content_hash);
 });
 
 // Collision nomor versi (mis. dua-duanya 00072_*) — peringatan, bukan drift.
