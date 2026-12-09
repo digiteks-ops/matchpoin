@@ -185,15 +185,15 @@ export default async function CommunityPage({
             </CardTitle>
             <CardDescription className="text-xs">
               Peringkat pemain komunitas ini berdasarkan MPR. Hanya hasil
-              pertandingan yang sudah dikonfirmasi yang dihitung. Peringkat
-              teratas Liga Komunitas menjadi jalur kualifikasi ke{" "}
+              pertandingan yang sudah dikonfirmasi yang dihitung. Klasemen ini
+              bersifat informasi komunitas; kualifikasi{" "}
               <Link
                 href="/tournament"
                 className="font-semibold text-matchpoin-navy underline"
               >
                 Main Event
-              </Link>
-              .
+              </Link>{" "}
+              diambil dari klasemen global per kategori.
             </CardDescription>
           </CardHeader>
           <CardContent>
