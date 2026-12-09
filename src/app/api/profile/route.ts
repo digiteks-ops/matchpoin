@@ -11,7 +11,14 @@ const visibilities = new Set(["public", "friends_only", "private"]);
 const hands = new Set(["right", "left"]);
 const backhands = new Set(["one_handed", "two_handed"]);
 const frequencies = new Set(["daily", "weekly", "biweekly", "monthly", "occasional"]);
-const levels = new Set(["beginner", "intermediate", "advanced", "expert"]);
+// Lima kategori MPR yang sah (sama dengan MPR_INITIAL_RATINGS).
+const levels = new Set([
+  "novice",
+  "beginner",
+  "intermediate",
+  "upper-intermediate",
+  "advanced",
+]);
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");

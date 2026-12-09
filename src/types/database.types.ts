@@ -17,7 +17,8 @@ export type SkillLevel =
   | 'intermediate'
   | 'upper-intermediate'
   | 'advanced'
-  // Nilai lama dipertahankan agar akun yang mendaftar sebelum MPR v4 tetap valid.
+  // Nilai lama masih ada di enum database agar baris historis tidak gagal
+  // dibaca; migrasi 00091 menormalkannya dan aplikasi tidak pernah menawarkannya.
   | 'newbie'
   | 'competitive'
   | 'expert';

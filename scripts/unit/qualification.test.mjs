@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  buildQualificationStandings,
+  buildGlobalStandings,
   qualificationClassOfRating,
   selectQualificationSlots,
 } from "../../src/lib/tournaments/qualification-core.mjs";
@@ -14,11 +14,6 @@ const U4 = "44444444-4444-4444-8444-444444444444";
 const U5 = "55555555-5555-4555-8555-555555555555";
 const U6 = "66666666-6666-4666-8666-666666666666";
 
-const singlesEntries = [
-  { entryId: "e1", userId: U1 },
-  { entryId: "e2", userId: U2 },
-];
-
 const singlesMatch = (id, { winner, team1, team2, status = "confirmed", category = "mens_singles" }) => ({
   id,
   metadata: { category },
@@ -29,22 +24,22 @@ const singlesMatch = (id, { winner, team1, team2, status = "confirmed", category
   ],
 });
 
-test("klasemen kualifikasi menghitung kemenangan dan selisih game", () => {
-  const rows = buildQualificationStandings({
+test("klasemen global menghitung kemenangan dan selisih game tanpa pendaftaran", () => {
+  const rows = buildGlobalStandings({
     category: "mens_singles",
     doubles: false,
-    entries: singlesEntries,
     matches: [
       singlesMatch("m1", { winner: 1, team1: 8, team2: 3 }),
       singlesMatch("m2", { winner: 2, team1: 4, team2: 8 }),
     ],
   });
 
+  // Entri = user id; pemain masuk klasemen dari hasil pertandingan saja.
   assert.deepEqual(
     rows.map((row) => [row.entryId, row.played, row.wins, row.losses]),
     [
-      ["e1", 2, 1, 1],
-      ["e2", 2, 1, 1],
+      [U1, 2, 1, 1],
+      [U2, 2, 1, 1],
     ]
   );
   assert.equal(rows[0].gameDiff, 1);
@@ -52,30 +47,28 @@ test("klasemen kualifikasi menghitung kemenangan dan selisih game", () => {
 });
 
 test("hasil yang belum dikonfirmasi tidak masuk klasemen", () => {
-  const rows = buildQualificationStandings({
+  const rows = buildGlobalStandings({
     category: "mens_singles",
     doubles: false,
-    entries: singlesEntries,
     matches: [singlesMatch("m1", { winner: 1, team1: 8, team2: 3, status: "pending" })],
   });
   assert.deepEqual(rows, []);
 });
 
 test("hanya pertandingan pada kategori yang sama yang dihitung", () => {
-  const rows = buildQualificationStandings({
+  const rows = buildGlobalStandings({
     category: "mens_singles",
     doubles: false,
-    entries: singlesEntries,
     matches: [singlesMatch("m1", { winner: 1, team1: 8, team2: 3, category: "mens_doubles" })],
   });
   assert.deepEqual(rows, []);
 });
 
-test("pemain yang tidak terdaftar tidak masuk klasemen", () => {
-  const rows = buildQualificationStandings({
+test("pemain yang tidak terdaftar tetap masuk klasemen global", () => {
+  // Tidak ada daftar peserta: semua pemain yang bermain pada kategori ini dihitung.
+  const rows = buildGlobalStandings({
     category: "mens_singles",
     doubles: false,
-    entries: [{ entryId: "e1", userId: U1 }],
     matches: [
       {
         id: "m1",
@@ -88,22 +81,14 @@ test("pemain yang tidak terdaftar tidak masuk klasemen", () => {
       },
     ],
   });
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].entryId, "e1");
-  assert.equal(rows[0].wins, 1);
+  assert.deepEqual(rows.map((row) => row.entryId).sort(), [U1, U3].sort());
+  assert.equal(rows[0].wins + rows[1].wins, 1);
 });
 
-test("ganda hanya dihitung bila kedua pemain berada di entry yang sama", () => {
-  const entries = [
-    { entryId: "team-a", userId: U3 },
-    { entryId: "team-a", userId: U4 },
-    { entryId: "team-b", userId: U5 },
-    { entryId: "team-b", userId: U6 },
-  ];
-  const rows = buildQualificationStandings({
+test("ganda dihitung sebagai pasangan pada satu tim", () => {
+  const rows = buildGlobalStandings({
     category: "mens_doubles",
     doubles: true,
-    entries,
     matches: [
       {
         id: "m1",
@@ -116,26 +101,18 @@ test("ganda hanya dihitung bila kedua pemain berada di entry yang sama", () => {
           { user_id: U6, team: 2, left_at: null },
         ],
       },
-      {
-        id: "m2",
-        metadata: { category: "mens_doubles" },
-        match_results: [{ status: "confirmed", team1_score: 8, team2_score: 2, winner_team: 1 }],
-        match_participants: [
-          // Pasangan campuran lintas entry tidak boleh menghasilkan klasemen.
-          { user_id: U3, team: 1, left_at: null },
-          { user_id: U5, team: 1, left_at: null },
-          { user_id: U4, team: 2, left_at: null },
-          { user_id: U6, team: 2, left_at: null },
-        ],
-      },
     ],
   });
 
+  // Dua pasangan, masing-masing satu pertandingan; kunci pasangan dinormalisasi.
+  assert.equal(rows.length, 2);
+  assert.deepEqual([...rows[0].userIds].sort(), [U3, U4].sort());
+  assert.deepEqual([...rows[1].userIds].sort(), [U5, U6].sort());
   assert.deepEqual(
-    rows.map((row) => [row.entryId, row.played, row.wins]),
+    rows.map((row) => [row.played, row.wins]),
     [
-      ["team-a", 1, 1],
-      ["team-b", 1, 0],
+      [1, 1],
+      [1, 0],
     ]
   );
 });
@@ -194,44 +171,36 @@ test("slot bisa dibatasi dan baris rusak tidak membuat crash", () => {
     null,
     { entryId: "", rating: 1000 },
   ];
+
   const qualified = selectQualificationSlots(rows, { slots: 2 });
   assert.deepEqual([...qualified].sort(), ["b1", "b2", "i1"]);
 });
 
 test("peringkat kualifikasi ditentukan oleh rating, bukan jumlah kemenangan", () => {
-  const rows = buildQualificationStandings({
+  const rows = buildGlobalStandings({
     category: "mens_singles",
     doubles: false,
-    entries: [
-      { entryId: "e1", userId: U1, rating: 1000 },
-      { entryId: "e2", userId: U2, rating: 1300 },
-    ],
     matches: [
-      // e1 menang dua kali, tetapi rating e2 lebih tinggi.
+      // U1 menang dua kali, tetapi rating U2 lebih tinggi.
       singlesMatch("m1", { winner: 1, team1: 8, team2: 3 }),
       singlesMatch("m2", { winner: 1, team1: 8, team2: 5 }),
     ],
+    ratings: { [U1]: 1000, [U2]: 1300 },
   });
 
   assert.deepEqual(
     rows.map((row) => [row.entryId, row.wins, row.rating]),
     [
-      ["e2", 0, 1300],
-      ["e1", 2, 1000],
+      [U2, 0, 1300],
+      [U1, 2, 1000],
     ]
   );
 });
 
 test("ganda memakai rata-rata MPR kedua pemain saat mengurutkan", () => {
-  const rows = buildQualificationStandings({
+  const rows = buildGlobalStandings({
     category: "mens_doubles",
     doubles: true,
-    entries: [
-      { entryId: "team-a", userId: U3, rating: 1200 },
-      { entryId: "team-a", userId: U4, rating: 1200 },
-      { entryId: "team-b", userId: U5, rating: 1100 },
-      { entryId: "team-b", userId: U6, rating: 1500 },
-    ],
     matches: [
       {
         id: "m1",
@@ -245,32 +214,32 @@ test("ganda memakai rata-rata MPR kedua pemain saat mengurutkan", () => {
         ],
       },
     ],
+    ratings: { [U3]: 1200, [U4]: 1200, [U5]: 1100, [U6]: 1500 },
   });
 
-  // Rata-rata team-b 1300 > team-a 1200, meski team-a memenangkan pertandingan.
+  // Rata-rata tim U5/U6 1300 > U3/U4 1200, meski U3/U4 menang.
   assert.deepEqual(
-    rows.map((row) => [row.entryId, row.rating, row.wins]),
+    rows.map((row) => [row.rating, row.wins]),
     [
-      ["team-b", 1300, 0],
-      ["team-a", 1200, 1],
+      [1300, 0],
+      [1200, 1],
     ]
   );
 });
 
 test("rating bisa diberikan lewat map terpisah", () => {
-  const rows = buildQualificationStandings({
+  const rows = buildGlobalStandings({
     category: "mens_singles",
     doubles: false,
-    entries: singlesEntries,
     matches: [singlesMatch("m1", { winner: 1, team1: 8, team2: 3 })],
-    ratings: { [U1]: 1050, [U2]: 1400 },
+    ratings: new Map([[U1, 1050], [U2, 1400]]),
   });
 
   assert.deepEqual(
     rows.map((row) => [row.entryId, row.rating]),
     [
-      ["e2", 1400],
-      ["e1", 1050],
+      [U2, 1400],
+      [U1, 1050],
     ]
   );
 });

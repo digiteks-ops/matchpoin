@@ -316,6 +316,37 @@ export default function LeaderboardClient() {
     [pathname, searchParams]
   );
 
+  // Filter kelas MPR selalu tampil — termasuk saat filter yang dipilih belum
+  // punya pemain — supaya pengguna bisa melihat kelas aktif dan berpindah kelas.
+  const levelFilterBar = (
+    <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 px-3 py-3 sm:px-5">
+      {LEVEL_FILTERS.map((option) => {
+        const active = selectedLevel === option.value;
+        return (
+          <Button
+            key={option.value}
+            type="button"
+            size="sm"
+            variant={active ? "tennis" : "outline"}
+            className={
+              active
+                ? "text-[11px] font-bold text-matchpoin-navy"
+                : "text-[11px] font-semibold"
+            }
+            onClick={() =>
+              updateParams(
+                { level: active ? null : option.value },
+                { resetPage: true, push: true }
+              )
+            }
+          >
+            {option.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div className="flex-1 bg-court py-8 md:py-12">
       <div className="page-shell space-y-8">
@@ -446,18 +477,24 @@ export default function LeaderboardClient() {
             {loadError}
           </div>
         ) : rows.length === 0 ? (
-          <EmptyState
-            icon={Trophy}
-            title="Belum Ada Peringkat"
-            description="Tidak ada pemain yang cocok dengan pencarian atau filter ini."
-            action={
-              <Link href="/register">
-                <Button variant="tennis" className="text-matchpoin-navy font-bold">
-                  Daftar Pemain
-                </Button>
-              </Link>
-            }
-          />
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+            {levelFilterBar}
+            <div className="p-4 sm:p-6">
+              <EmptyState
+                icon={Trophy}
+                title="Belum Ada Peringkat"
+                description="Tidak ada pemain yang cocok dengan pencarian atau filter ini."
+                className="border-0 bg-transparent"
+                action={
+                  <Link href="/register">
+                    <Button variant="tennis" className="text-matchpoin-navy font-bold">
+                      Daftar Pemain
+                    </Button>
+                  </Link>
+                }
+              />
+            </div>
+          </div>
         ) : (
           <>
             {podium.length > 0 && (
@@ -517,33 +554,7 @@ export default function LeaderboardClient() {
             )}
 
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-              {/* Filter kelas MPR — gaya sama dengan kartu Kualifikasi Turnamen. */}
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 px-3 py-3 sm:px-5">
-                {LEVEL_FILTERS.map((option) => {
-                  const active = selectedLevel === option.value;
-                  return (
-                    <Button
-                      key={option.value}
-                      type="button"
-                      size="sm"
-                      variant={active ? "tennis" : "outline"}
-                      className={
-                        active
-                          ? "text-[11px] font-bold text-matchpoin-navy"
-                          : "text-[11px] font-semibold"
-                      }
-                      onClick={() =>
-                        updateParams(
-                          { level: active ? null : option.value },
-                          { resetPage: true, push: true }
-                        )
-                      }
-                    >
-                      {option.label}
-                    </Button>
-                  );
-                })}
-              </div>
+              {levelFilterBar}
               <table className="w-full table-fixed text-sm">
                   <colgroup>
                     <col className="w-[54%] sm:w-[34%]" />

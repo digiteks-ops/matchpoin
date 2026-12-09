@@ -15,19 +15,20 @@ aplikasi, dan perhitungan server.
 | Nama liga | Liga Tennis Season 1 Makassar |
 | Musim | Season 1 2027 |
 | Platform | MATCHPOIN (matchpoin.web.id) |
-| Format | Kualifikasi lewat pertandingan Host Komunitas, dilanjutkan Main Event |
+| Format | Klasemen global dari semua pertandingan terkonfirmasi, dilanjutkan Main Event |
 | Kategori | Single Man, Double Man, Double Woman |
-| Sumber kualifikasi | Pertandingan yang dicatat Host Komunitas dan hasilnya sudah dikonfirmasi |
+| Sumber kualifikasi | Semua pertandingan yang hasilnya sudah dikonfirmasi (host komunitas maupun pemain biasa) |
 | Lolos Main Event | **8 besar Beginner + 8 besar Intermediate setiap kategori** |
 | Syarat lolos | Berada di 8 besar Beginner atau 8 besar Intermediate kategori |
 | Kuota | Tanpa batas jumlah peserta per kategori |
 | Syarat utama | Belum pernah mengikuti PORDA, PORPROV, atau PON |
 
-**Inti konsep:** pemain mendaftar untuk eligibility, lalu bertanding di pertandingan
-yang dicatat Host Komunitas. Hasil yang sudah dikonfirmasi masuk ke klasemen
-kualifikasi; delapan besar Beginner dan delapan besar Intermediate setiap kategori
-lolos ke Main Event. MPR menentukan kelas peserta (Beginner/Intermediate), sedangkan
-Advanced ditampilkan sebagai informasi tanpa slot.
+**Inti konsep:** tidak ada pendaftaran khusus. Setiap pemain yang punya hasil
+pertandingan terkonfirmasi pada suatu kategori langsung masuk klasemen global kategori
+itu. Hasil yang sudah dikonfirmasi masuk ke klasemen; delapan besar Beginner dan
+delapan besar Intermediate setiap kategori lolos ke Main Event. MPR menentukan kelas
+peserta (Beginner/Intermediate), sedangkan Advanced ditampilkan sebagai informasi tanpa
+slot. Syarat siapa saja yang boleh tampil di Main Event akan diumumkan menyusul.
 
 ---
 
@@ -35,9 +36,7 @@ Advanced ditampilkan sebagai informasi tanpa slot.
 
 | Fase | Tanggal | Yang terjadi |
 | --- | --- | --- |
-| Pendaftaran | **1 – 31 Desember 2026** | Pemain memilih kategori, mengisi pasangan (untuk ganda), konfirmasi syarat, dan bergabung ke grup WhatsApp liga |
-| Verifikasi admin | Desember 2026 | Admin menerima atau menolak pendaftaran; kuota tidak dibatasi |
-| Periode liga | **1 Januari – 31 Maret 2027** | Pertandingan berjalan; hasil diverifikasi; klasemen diperbarui |
+| Periode klasemen | **1 Desember 2026 – 31 Maret 2027** | Pertandingan berjalan; hasil dikonfirmasi; klasemen global diperbarui |
 | Penutupan klasemen | 31 Maret 2027 | Peringkat akhir kualifikasi per kategori dikunci |
 | Main Event | **3 - 4 April 2027** | 8 peserta/tim teratas tiap kategori bertanding |
 
@@ -53,10 +52,9 @@ Advanced ditampilkan sebagai informasi tanpa slot.
 
 Catatan:
 
-- Kategori ganda wajib memilih pasangan saat mendaftar; kategori tunggal tidak boleh
-  memilih pasangan.
-- Satu pemain boleh mendaftar di lebih dari satu kategori (mis. Single Man dan
-  Double Man), tetapi hanya satu kali per kategori.
+- Kategori ganda dimainkan berpasangan; pasangan ditentukan saat membuat pertandingan,
+  bukan saat pendaftaran (tidak ada pendaftaran khusus).
+- Satu pemain boleh bermain di lebih dari satu kategori.
 - Aturan gender di atas **hanya berlaku di liga/turnamen**. Pertandingan umum di luar
   turnamen bebas gender — host yang mengatur susunan pemain, termasuk putra vs putri.
 - Format **Double Mix (ganda campuran)** tidak dibuka sebagai kategori liga. Format itu
@@ -64,31 +62,35 @@ Catatan:
 
 ---
 
-## 4. Syarat & Cara Mendaftar
+## 4. Tanpa Pendaftaran Khusus
+
+Tidak ada formulir atau periode pendaftaran turnamen. Pemain otomatis masuk klasemen
+global suatu kategori begitu memiliki hasil pertandingan yang sudah dikonfirmasi pada
+kategori tersebut — baik pertandingan yang dibuat Host Komunitas maupun pemain biasa.
+
+Syarat umum yang tetap berlaku:
 
 1. **Akun MATCHPOIN aktif** dan profil sudah diisi (nama, jenis kelamin, kota).
-2. **Belum pernah mengikuti PORDA, PORPROV, atau PON.** Pernyataan ini dicentang saat
-   mendaftar dan menjadi dasar verifikasi admin.
-3. **Nomor WhatsApp aktif** — dipakai untuk koordinasi jadwal dan tautan grup liga.
-4. Pilih kategori, lalu pilih pasangan bila kategori ganda.
-5. Tunggu persetujuan admin. Status pendaftaran: `Menunggu` → `Diterima` atau `Ditolak`.
-   Pendaftaran yang ditolak boleh diajukan ulang.
+2. **Belum pernah mengikuti PORDA, PORPROV, atau PON.**
+3. Pertandingan harus sah dan hasilnya sudah dikonfirmasi.
 
-Pendaftaran hanya bisa dilakukan di dalam periode **1 – 31 Desember 2026 (WITA)**.
+Syarat tambahan untuk tampil di **Main Event** akan diumumkan menyusul.
 
 ---
 
-## 5. Sumber Kualifikasi: Pertandingan Host Komunitas
+## 5. Sumber Kualifikasi: Semua Pertandingan Terkonfirmasi
 
-Turnamen adalah **main event** dari pertandingan kualifikasi yang dicatat Host
-Komunitas. Klasemen kualifikasi dihitung dari:
+Klasemen bersifat **global** dan dihitung dari:
 
-- pertandingan dengan `matches.community_id` terisi (dicatat Host Komunitas),
+- semua pertandingan tanpa memandang siapa pembuatnya (Host Komunitas atau pemain
+  biasa) — tidak ada syarat `matches.community_id` terisi,
 - hasil berstatus **confirmed**,
-- peserta yang sudah terdaftar dan diterima di kategori tersebut.
+- pertandingan yang kategorinya sesuai dengan klasemen yang ditampilkan,
+- setiap pemain/pasangan yang benar-benar bermain pada pertandingan tersebut; tidak ada
+  daftar peserta terpisah.
 
 Kelas MPR (Beginner/Intermediate) membagi kuota lolos: delapan besar Beginner dan
-delapan besar Intermediate setiap kategori. Advanced (MPR 1600+) ditampilkan sebagai
+delapan besar Intermediate setiap kategori. Advanced (MPR 4.000+) ditampilkan sebagai
 informasi tanpa slot. Kategori ganda memakai rata-rata MPR kedua pemain untuk kolom
 MPR dan penentuan kelas.
 
@@ -103,13 +105,13 @@ untuk tunggal maupun ganda.
 
 | Aturan | Nilai |
 | --- | --- |
-| Rating awal | Mengikuti kategori: Novice **1.500**, Beginner **2.500**, Intermediate **3.500**, Advanced **4.000**. Hanya empat pilihan ini saat mendaftar; tidak ada pilihan "competitive". |
+| Rating awal | Mengikuti kategori: Novice **1.500**, Beginner **2.500**, Intermediate **3.000**, Upper Intermediate **3.500**, Advanced **4.000**. Hanya lima pilihan ini saat memilih kategori profil; tidak ada pilihan "newbie", "low-intermediate", atau "competitive". |
 | Faktor K | **130** (tetap) |
 | Pembagi selisih | **1.000** |
 | Laga seimbang | **+65** untuk pemenang, **−65** untuk yang kalah |
 | Sifat pergerakan | Dinamis mengikuti selisih rating lawan |
 | Batas | **0 – 4.999** |
-| Kalibrasi | Tidak ada — MPR langsung aktif sejak pendaftaran |
+| Kalibrasi | Tidak ada — MPR langsung aktif sejak kategori profil dipilih |
 
 ### Pergerakan dinamis
 
@@ -152,14 +154,15 @@ Tidak ada sistem poin liga terpisah (tidak ada poin menang 3 / kalah 0). Baik **
 
 Urutan klasemen kualifikasi (dari prioritas tertinggi):
 
-1. **Jumlah kemenangan**
-2. **Selisih game**
-3. **Game dimenangkan**
-4. **Jumlah pertandingan**
-5. **Urutan nama**
+1. **MatchPoin Rating (MPR)** — untuk ganda memakai rata-rata kedua pemain
+2. **Jumlah kemenangan**
+3. **Selisih game**
+4. **Game dimenangkan**
+5. **Jumlah pertandingan**
+6. **Urutan nama**
 
-Klasemen dihitung **per kategori**. Kolom MPR ditampilkan sebagai informasi, bukan
-penentu peringkat kualifikasi.
+Klasemen dihitung **per kategori**. Kolom MPR adalah penentu peringkat utama; angka
+kemenangan dan game hanya menjadi penentu bila MPR sama.
 
 Pertandingan memakai format **race to 8** (setiap game dihitung, bukan set). Pertandingan walkover (WO) dicatat dengan skor `8 – 0` / `0 – 8` dan tidak mengubah MPR.
 
@@ -176,8 +179,8 @@ Pertandingan memakai format **race to 8** (setiap game dihitung, bukan set). Per
    klasemen kualifikasi.
 3. **Jadwal yang dibatalkan boleh dijadwalkan ulang** — pertandingan berstatus
    `cancelled` tidak dihitung sebagai pertemuan.
-4. **Kategori ganda:** satu tim terdiri dari 2 pemain; kedua pemain harus terdaftar pada
-   entry yang sama agar hasilnya masuk klasemen kualifikasi.
+4. **Kategori ganda:** satu tim terdiri dari 2 pemain. Hasil masuk klasemen pasangan
+   tersebut bila kedua pemain tercatat pada tim yang sama di pertandingan.
 
 ---
 
@@ -185,10 +188,10 @@ Pertandingan memakai format **race to 8** (setiap game dihitung, bukan set). Per
 
 Setiap kategori menyediakan **16 slot**:
 
-- **8 besar Beginner** (MPR < 1100)
-- **8 besar Intermediate** (MPR 1100 – 1599)
+- **8 besar Beginner** (MPR < 3.000, termasuk Novice)
+- **8 besar Intermediate** (MPR 3.000 – 3.999, termasuk Upper Intermediate)
 
-Pemain dengan MPR 1600+ masuk kelas **Advanced** dan tidak memperebutkan slot.
+Pemain dengan MPR 4.000+ masuk kelas **Advanced** dan tidak memperebutkan slot.
 
 Syarat sah:
 
@@ -207,24 +210,20 @@ Event.
 
 ## 10. Alur Pemain di Aplikasi
 
-1. **Daftar** di halaman `/tournaments` atau `/league` — pilih kategori, pasangan, isi
-   WhatsApp, centang pernyataan PORDA, lalu kirim.
-2. **Menunggu verifikasi admin.** Setelah diterima, peserta tampil di daftar peserta dan
-   klasemen kategori.
-3. **Bertanding lewat Host Komunitas** — Host Komunitas mencatat pertandingan dan
-   hasilnya. Hasil dikonfirmasi pemain/admin.
-4. **Pantau klasemen kualifikasi** — peringkat diperbarui dari hasil yang sudah
-   dikonfirmasi.
-5. Setelah masuk **8 besar Beginner atau 8 besar Intermediate kategori**, peserta
-   berhak tampil di Main Event.
+1. **Bertanding** — buat atau ikuti pertandingan pada kategori turnamen, baik sebagai
+   host komunitas maupun pemain biasa. Tidak ada pendaftaran khusus.
+2. **Konfirmasi hasil** — hasil dikonfirmasi pemain/admin. Hanya hasil terkonfirmasi
+   yang masuk klasemen.
+3. **Pantau klasemen global** — peringkat diperbarui otomatis dari semua hasil
+   terkonfirmasi pada kategori tersebut.
+4. Setelah masuk **8 besar Beginner atau 8 besar Intermediate kategori**, peserta
+   berhak tampil di Main Event (dengan syarat tambahan yang akan diumumkan).
 
 ---
 
 ## 11. Peran Admin
 
-- Menerima atau menolak pendaftaran (termasuk verifikasi pasangan dan aturan gender).
-- Membuat jadwal pertandingan liga bila diperlukan.
-- Memverifikasi hasil pertandingan; hasil yang belum terverifikasi tidak masuk klasemen.
+- Menjaga hasil pertandingan; hasil yang belum dikonfirmasi tidak masuk klasemen.
 - Menjaga agar tidak ada pasangan lawan yang bertemu lebih dari sekali.
 - Menetapkan peserta Main Event setelah periode liga berakhir.
 
@@ -233,14 +232,16 @@ Event.
 ## 12. FAQ
 
 **Apakah saya memilih Beginner atau Intermediate saat mendaftar?**
-Tidak. Kelas ditentukan otomatis dari MPR. Kuota Main Event dibagi per kelas:
-8 besar Beginner + 8 besar Intermediate setiap kategori.
+Tidak ada pendaftaran khusus. Kelas ditentukan otomatis dari MPR. Kuota Main Event
+dibagi per kelas: 8 besar Beginner + 8 besar Intermediate setiap kategori.
 
 **Saya pemain baru. Berapa rating awal saya?**
-1000 — otomatis masuk kelas Beginner.
+1.500 (Novice) bila tidak memilih kategori, atau sesuai anchor kategori yang dipilih
+saat melengkapi profil.
 
 **Apakah rating bisa turun?**
-Ya. Tidak ada lantai; pemain yang terus kalah bisa turun di bawah 1000.
+Ya. Tidak ada lantai selain 0; pemain yang terus kalah bisa turun melewati batas
+kategori di bawahnya.
 
 **Berapa pertandingan minimal untuk lolos?**
 Tidak ada minimal. Selama berada di 8 besar Beginner atau 8 besar Intermediate
@@ -250,7 +251,8 @@ kategori, Anda lolos.
 Tidak. Sistem menolak jadwal duplikat, baik di aplikasi maupun di database.
 
 **Bolehkah saya ikut lebih dari satu kategori?**
-Boleh, satu pendaftaran per kategori. Contoh: Single Man dan Double Man.
+Boleh. Mainkan pertandingan pada kategori mana pun; klasemen dihitung terpisah per
+kategori.
 
 **Apakah ganda campuran tersedia?**
 Di liga tidak. Format ganda campuran tetap tersedia untuk pertandingan umum di luar
@@ -260,7 +262,8 @@ turnamen.
 Tidak. Hanya hasil terverifikasi yang dihitung.
 
 **Berapa biaya pendaftaran?**
-Tidak ada biaya yang dipungut sistem; seluruh proses pendaftaran di aplikasi gratis.
+Tidak ada biaya; tidak ada proses pendaftaran turnamen di aplikasi. Cukup bertanding
+dan konfirmasi hasil.
 
 ---
 

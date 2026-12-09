@@ -117,6 +117,9 @@ test("setiap permukaan filter menawarkan kelima tingkat", async () => {
   assert.match(leaderboard, /const LEVEL_FILTERS = RATING_TIERS\.map/);
   assert.match(leaderboard, /LEVEL_FILTERS\.map\(\(option\) =>/);
   assert.match(leaderboard, /params\.set\("level", selectedLevel\)/);
+  // Filter kelas tetap tampil walaupun kelas terpilih belum punya pemain.
+  assert.match(leaderboard, /const levelFilterBar = \(/);
+  assert.match(leaderboard, /rows\.length === 0[\s\S]{0,220}\{levelFilterBar\}/);
 
   // Leaderboard liga memakai KELAS KUALIFIKASI (Beginner/Intermediate/Advanced)
   // dari MPR, bukan enam tingkat MPR terpisah.

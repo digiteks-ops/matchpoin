@@ -155,16 +155,13 @@ test("pendaftaran liga menyimpan nomor WhatsApp yang sudah dinormalkan", () => {
   assert.equal(isValidWhatsapp("0812-3456-7890"), true);
 });
 
-test("formulir pendaftaran liga mengirim nomor WhatsApp", async () => {
+test("formulir pendaftaran liga tidak lagi dikirim dari halaman klasemen", async () => {
   const league = await read("src/app/tournament/daftar/page.tsx");
-  const route = await read("src/app/api/tournaments/register/route.ts");
 
-  assert.match(league, /whatsappNumber/);
-  assert.match(league, /isValidWhatsapp\(/);
-  assert.match(league, /LEAGUE_WHATSAPP_GROUP_URL/);
-  // API menolak payload tanpa nomor dan menyimpannya ke profil.
-  assert.match(route, /whatsappNumber/);
-  assert.match(route, /from\("users"\)\.update\(\{ phone: whatsappNumber \}\)/);
+  // Turnamen tanpa pendaftaran khusus: halaman klasemen hanya menampilkan peserta.
+  assert.doesNotMatch(league, /whatsappNumber/);
+  assert.doesNotMatch(league, /isValidWhatsapp\(/);
+  assert.doesNotMatch(league, /api\/tournaments\/register/);
 });
 
 test("halaman turnamen tidak lagi memuat formulir pendaftaran", async () => {

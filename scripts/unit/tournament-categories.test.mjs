@@ -192,6 +192,7 @@ test("klasemen memakai 8 besar Beginner + 8 besar Intermediate per kategori", ()
   assert.match(qualificationCore, /export function qualificationClassOfRating/);
   assert.match(qualificationCore, /export function selectQualificationSlots/);
   assert.match(qualificationCore, /export const QUALIFICATION_SLOTS = 8/);
+  assert.match(qualificationCore, /export function buildGlobalStandings/);
   // Kelas dibentuk dari MPR lewat ratingTierOf, lalu dipetakan ke 3 kelas.
   assert.match(qualificationCore, /import \{ ratingTierOf \} from "\.\.\/rating\/rating-tier-core\.mjs"/);
   assert.match(qualificationCore, /tier === "novice" \|\| tier === "beginner"/);
@@ -203,8 +204,10 @@ test("klasemen memakai 8 besar Beginner + 8 besar Intermediate per kategori", ()
 });
 
 test("klasemen menghitung MPR tim (rata-rata) dan kelas dari rating", () => {
-  assert.match(standingsService, /leagueTeamRating/);
-  assert.match(standingsService, /leagueClassOfRating\(teamRating\)/);
+  assert.match(standingsService, /leagueClassOfRating\(row\.rating\)/);
+  assert.match(standingsService, /buildGlobalStandings\(/);
+  // Klasemen bersifat global: tidak lagi memfilter community_id.
+  assert.doesNotMatch(standingsService, /\.not\("community_id", "is", null\)/);
 });
 
 test("tidak ada lagi salinan yang menyebut level liga beginner–intermediate", async () => {

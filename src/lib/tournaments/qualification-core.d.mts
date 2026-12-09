@@ -1,9 +1,3 @@
-export interface QualificationEntry {
-  entryId: string;
-  userId: string;
-  rating?: number | string | null;
-}
-
 export interface QualificationMatch {
   id?: string;
   metadata?: unknown;
@@ -13,6 +7,7 @@ export interface QualificationMatch {
 
 export interface QualificationStanding {
   entryId: string;
+  userIds: string[];
   played: number;
   wins: number;
   losses: number;
@@ -39,10 +34,9 @@ export function selectQualificationSlots(
   options?: { slots?: number }
 ): Set<string>;
 
-export function buildQualificationStandings(input: {
+export function buildGlobalStandings(input: {
   category: string;
   doubles: boolean;
-  entries: QualificationEntry[] | null | undefined;
   matches: QualificationMatch[] | null | undefined;
   ratings?:
     | Map<string, number | string | null>

@@ -14,6 +14,14 @@ Base tag: `pre-refactor`
 | 6 — Vercel | PARTIAL | Production deploy requires merge/Production Branch switch + env vars (`SUPABASE_SERVICE_ROLE_KEY`, Supabase URL/anon key, `NEXT_PUBLIC_SITE_URL`) |
 | 7 — Final report | NOT STARTED | After production deploy verification |
 
+## Phase 5K — Reset data uji, klasemen global, tanpa pendaftaran (2026-12-09)
+
+- **Reset data uji**: seluruh pertandingan, peserta, hasil, rating history, pesan/notifikasi, dan peserta turnamen dihapus dari database live. Akun yang dipertahankan: `aabdiar@gmail.com`, `ahmadfaisalqayyum@gmail.com`, dan admin `matchpoin.id@gmail.com`. Lima turnamen tetap ada tanpa peserta. Restore point: `backups/harddelete-2026-12-09T13-17-19-548Z`.
+- **Klasemen global**: `buildGlobalStandings` menggantikan `buildQualificationStandings`. Entri dibentuk dari pemain yang benar-benar bermain pada pertandingan berstatus `confirmed`, bukan dari tabel `tournament_participants`; filter `matches.community_id` dihapus sehingga pertandingan buatan host maupun pemain biasa dihitung. Peringkat tetap MPR tertinggi → kemenangan → selisih game → game dimenangkan → jumlah main → nama.
+- **Tanpa pendaftaran khusus**: `/tournament/daftar` kini hanya menampilkan klasemen global per kategori (tanpa tombol daftar, modal 3 langkah, partner, WhatsApp, atau eligibility). Copy `/tournament` dan `docs/TOURNAMENT-LIGA-SEASON-1.md` diselaraskan; syarat Main Event akan diumumkan menyusul.
+- **Filter kelas leaderboard**: `/leaderboard` tetap menampilkan bar filter kelas MPR saat kelas terpilih belum punya pemain (empty state dirender di dalam kartu yang sama), sehingga pengguna bisa melihat kelas aktif dan berpindah kelas.
+- **Migrasi 00091** (anchor MPR 1500/2500/3000/3500/4000) sudah diterapkan di live dan dicatat di `schema_migrations`.
+
 ## Phase 5J — Form buat pertandingan: slot di langkah Mode, hapus pemain, aturan pasangan (2026-12-02)
 
 - **Slot masuk ke langkah Mode**: langkah ``Slot & Pemain`` dihapus dari `STEPS` (kini 9 langkah); jumlah slot pemain diketik manual lewat input `openSlots` di langkah ``Mode`` dengan teks bantuan minimal slot dan total pemain. Ringkasan wizard memakai `effectiveFormat` sehingga badge format ikut format yang benar-benar dikirim.
@@ -67,6 +75,14 @@ Base tag: `pre-refactor`
 - **Rotasi otomatis**: Open Match ganda dengan **lebih dari 4 pemain** (atau format Mexicano) menampilkan `MatchRotationPanel` memakai generator Mexicano: saran tim seimbang berdasarkan MPR, host bisa menukar pemain per slot (jadwal ronde berikutnya dibuat ulang otomatis), input jumlah match, tombol **Acak ulang**, penanda **Seimbang/Selisih MPR**, dan rekap **Jumlah main pemain**.
 - **Verifikasi**: `npm run test:unit` 421/421 lulus (termasuk tes baru `phase2-rotation`), `npx tsc --noEmit` dan eslint bersih.
 
+## Phase 5K — Rating awal MPR per kategori diselaraskan (2026-12-09)
+
+- **Satu tabel anchor**: `MPR_INITIAL_RATINGS` = Novice **1.500**, Beginner **2.500**, Intermediate **3.000**, Upper Intermediate **3.500**, Advanced **4.000**. Setiap anchor sama dengan `minRating` kategorinya. Kategori yang ditawarkan hanya lima; **newbie** dan **low-intermediate** bukan pilihan lagi.
+- **Drift database**: `handle_new_user()` dan `apply_dtr_starting_rating()` di database live masih memakai tabel v4 dari 00069 (1000/2500/3750/4250/4750) karena 00088 menulis ulang fungsi untuk cast enum. Migrasi `supabase/migrations/00091_fix_mpr_initial_ratings.sql` menulis ulang kedua fungsi, `ensure_user_records` (default 1500), policy insert rating, default kolom, dan view `public_players` (fallback 1500).
+- **Normalisasi data lama**: level `newbie` → `novice`, `low-intermediate` → `intermediate`. Pemain tanpa pertandingan di-anchor ulang ke rating kategorinya; pemain yang sudah bertanding tidak diubah. `LEVEL_ALIASES` tetap ada hanya untuk membaca metadata/akun lama, tidak pernah ditawarkan.
+- **Validasi API**: `/api/profile/starting-level` dan `/api/profile` hanya menerima lima kategori sah; nilai lama ditolak.
+- **Verifikasi**: `npm run test:unit` 608/608 lulus, `npm run test:rating` lulus, `npx tsc --noEmit` dan `npm run lint` bersih.
+
 ## Phase 5D — Copy kualifikasi /tournament & logo komunitas rusak (2026-12-01)
 
 - **Copy Main Event**: teks "8 besar Beginner & 8 besar Intermediate setiap kategori" di `/tournament` diganti menjadi **"Khusus 8 Top Rank Setiap Kategori"** (badge hero, langkah Road to Main Event, dan daftar ketentuan). Deskripsi tiap kategori (Single Man, Double Man, Double Woman) menjadi **"Top 8 Rank Beginner & Intermediate lolos ke Main Event."** Copy yang sama diselaraskan di `/tournament/daftar`.
@@ -77,8 +93,8 @@ Base tag: `pre-refactor`
 ## Phase 5C — Kategori MPR disederhanakan & rating awal registrasi baru (2026-12-01)
 
 - **Lima kategori**: Novice 0–1.999, Beginner 2.000–2.999, Intermediate 3.000–3.499, Upper Intermediate 3.500–3.999, Advanced 4.000–4.999. Kategori **Low Intermediate dihapus**; Advanced menjadi kategori teratas dan mencakup 4.000–4.999. Satu sumber tetap `MPR_CATEGORIES` di `src/lib/rating/mpr-core.mjs`.
-- **Rating awal saat daftar** (`MPR_INITIAL_RATINGS` / `MPR_PLAYER_LEVELS`): Novice **1.500**, Beginner **2.500**, Intermediate **3.500**, Advanced **4.000**. Hanya empat pilihan ini yang tampil di `/register` dan `/pilih-kategori`; tidak ada pilihan **competitive**. Default tanpa kategori = **1.500**.
-- **Akun lama tetap valid**: `low-intermediate` dipetakan ke Intermediate (3.500), `upper-intermediate` ke 3.750, `newbie` ke 1.500, dan `competitive`/`expert` ke Advanced (4.000) lewat `LEVEL_ALIASES`.
+- **Rating awal saat daftar** (`MPR_INITIAL_RATINGS` / `MPR_PLAYER_LEVELS`): Novice **1.500**, Beginner **2.500**, Intermediate **3.500**, Advanced **4.000** (diganti oleh Phase 5K: Intermediate **3.000**, Upper Intermediate **3.500**). Hanya pilihan di `MPR_PLAYER_LEVELS` yang tampil di `/register` dan `/pilih-kategori`; tidak ada pilihan **competitive**. Default tanpa kategori = **1.500**.
+- **Akun lama tetap valid**: `low-intermediate` dipetakan ke Intermediate (3.500), `upper-intermediate` ke 3.750, `newbie` ke 1.500, dan `competitive`/`expert` ke Advanced (4.000) lewat `LEVEL_ALIASES`. (Anchor Intermediate/Upper Intermediate diganti oleh Phase 5K menjadi 3.000/3.500.)
 - **Migrasi** `supabase/migrations/00070_mpr_initial_rating_v5.sql` memperbarui `apply_dtr_starting_rating`, `handle_new_user`, dan `ensure_user_records`. Rating pemain yang sudah ada tidak diubah.
 - **Kualifikasi liga**: Intermediate + Upper Intermediate masuk kelas **Intermediate**; Advanced masuk kelas **Advanced**. Batas kelas liga mengikuti batas tier Intermediate (3.000).
 - **Verifikasi**: `npm run test:unit` 388/388 lulus, `npm run typecheck` bersih, `npm run test:rating` lulus.

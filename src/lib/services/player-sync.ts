@@ -57,7 +57,7 @@ export async function ensurePlayerRecords(
   const existingRating = ratingResult.data;
 
   // Kategori saat mendaftar menentukan MPR awal; tanpa kategori, rating awal
-  // default 1000 dan bisa ditetapkan lewat halaman pilih-kategori.
+  // default 1500 (Novice) dan bisa ditetapkan lewat halaman pilih-kategori.
   const startingRating = mprInitialRating(startingLevel);
 
   const writes: Promise<unknown>[] = [];

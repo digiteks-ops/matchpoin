@@ -1,14 +1,15 @@
-// Klasemen kualifikasi Liga Tennis Season 1 Makassar.
+// Klasemen Turnamen Tennis Season 1 Makassar.
 //
-// Sumber data: pertandingan yang dicatat Host Komunitas (`matches.community_id`
-// tidak null) dan hasilnya sudah dikonfirmasi. Hanya peserta yang terdaftar di
-// kategori tersebut yang dihitung. Satu entri tunggal = 1 pemain; ganda = 2
-// pemain yang terdaftar pada entry yang sama.
+// Sumber data: SEMUA pertandingan yang hasilnya sudah dikonfirmasi, baik yang
+// dicatat Host Komunitas maupun yang dibuat pemain biasa. Tidak ada pendaftaran
+// khusus: setiap pemain yang punya hasil pertandingan pada kategori tersebut
+// langsung masuk klasemen.
 //
-// Peringkat: MatchPoin Rating (MPR) tertinggi. Kemenangan, selisih game, dan
-// game dimenangkan hanya menjadi penentu bila MPR sama. Main Event diikuti 8
-// besar Beginner + 8 besar Intermediate setiap kategori (Advanced tampil sebagai
-// informasi, tanpa slot).
+// Satu entri tunggal = 1 pemain. Ganda = pasangan pada satu tim di satu
+// pertandingan (dua pemain yang bermain bersama). Peringkat: MatchPoin Rating
+// (MPR) tertinggi; kemenangan, selisih game, dan game dimenangkan hanya menjadi
+// penentu bila MPR sama. Main Event diikuti 8 besar Beginner + 8 besar
+// Intermediate setiap kategori (Advanced tampil sebagai informasi, tanpa slot).
 
 import { ratingTierOf } from "../rating/rating-tier-core.mjs";
 
@@ -81,16 +82,24 @@ function teamPlayers(participants, team) {
     .filter((userId) => typeof userId === "string" && userId.length > 0);
 }
 
+/** Kunci entri: pemain tunggal, atau pasangan ganda yang urutannya dinormalisasi. */
+function entryKeyOf(userIds) {
+  if (userIds.length === 1) return userIds[0];
+  return [...userIds].sort().join(":");
+}
+
 /**
+ * Klasemen global satu kategori dari semua pertandingan terkonfirmasi.
+ *
  * @param {{
  *   category: string,
  *   doubles: boolean,
- *   entries: Array<{ entryId: string, userId: string, rating?: number | string | null }>,
  *   matches: Array<Record<string, unknown>>,
  *   ratings?: Map<string, number | string | null> | Record<string, number | string | null>,
  * }} input
  * @returns {Array<{
  *   entryId: string,
+ *   userIds: string[],
  *   played: number,
  *   wins: number,
  *   losses: number,
@@ -101,16 +110,7 @@ function teamPlayers(participants, team) {
  *   rank: number,
  * }>}
  */
-export function buildQualificationStandings({
-  category,
-  doubles,
-  entries,
-  matches,
-  ratings = null,
-}) {
-  const entryByUser = new Map();
-  const ratingsByEntry = new Map();
-
+export function buildGlobalStandings({ category, doubles, matches, ratings = null }) {
   const ratingOf = (value) => {
     if (value === null || value === undefined || value === "") return null;
     const numeric = Number(value);
@@ -124,31 +124,13 @@ export function buildQualificationStandings({
     return null;
   };
 
-  for (const entry of entries ?? []) {
-    if (!entry || typeof entry.userId !== "string" || !entry.userId) continue;
-    if (typeof entry.entryId !== "string" || !entry.entryId) continue;
-    entryByUser.set(entry.userId, entry.entryId);
-
-    // MPR tim: single memakai MPR pemain, ganda memakai rata-rata kedua pemain.
-    const rating = ratingOf(entry.rating) ?? ratingFromMap(entry.userId);
-    if (rating === null) continue;
-    const list = ratingsByEntry.get(entry.entryId) ?? [];
-    list.push(rating);
-    ratingsByEntry.set(entry.entryId, list);
-  }
-
-  const ratingForEntry = (entryId) => {
-    const list = ratingsByEntry.get(entryId);
-    if (!list || list.length === 0) return null;
-    return list.reduce((total, value) => total + value, 0) / list.length;
-  };
-
   const totals = new Map();
   const teamSize = doubles ? 2 : 1;
 
   for (const match of matches ?? []) {
     const metadata = matchMetadata(match);
-    if (metadata.category && metadata.category !== category) continue;
+    // Klasemen global tetap per kategori: pertandingan kategori lain dilewati.
+    if (metadata.category !== category) continue;
 
     const result = confirmedResult(match);
     if (!result) continue;
@@ -159,26 +141,14 @@ export function buildQualificationStandings({
       const players = teamPlayers(participants, team);
       if (players.length !== teamSize) continue;
 
-      // Semua pemain pada tim harus terdaftar di kategori ini dan berbagi entry
-      // yang sama. Tim ganda yang tidak sesuai pasangan terdaftar tidak dihitung.
-      const entryIds = new Set();
-      for (const userId of players) {
-        const entryId = entryByUser.get(userId);
-        if (!entryId) {
-          entryIds.clear();
-          break;
-        }
-        entryIds.add(entryId);
-      }
-      if (entryIds.size !== 1) continue;
-
-      const [entryId] = entryIds;
+      const entryId = entryKeyOf(players);
       const gamesFor = Number(team === 1 ? result.team1_score : result.team2_score);
       const gamesAgainst = Number(team === 1 ? result.team2_score : result.team1_score);
       const won = Number(result.winner_team) === team;
 
       const total = totals.get(entryId) ?? {
         entryId,
+        userIds: [...players].sort(),
         played: 0,
         wins: 0,
         losses: 0,
@@ -195,11 +165,20 @@ export function buildQualificationStandings({
   }
 
   return Array.from(totals.values())
-    .map((row) => ({
-      ...row,
-      gameDiff: row.gamesFor - row.gamesAgainst,
-      rating: ratingForEntry(row.entryId),
-    }))
+    .map((row) => {
+      // MPR entri: tunggal memakai MPR pemain, ganda rata-rata kedua pemain.
+      const values = row.userIds
+        .map((userId) => ratingFromMap(userId))
+        .filter((value) => value !== null);
+      const rating = values.length === 0
+        ? null
+        : values.reduce((total, value) => total + value, 0) / values.length;
+      return {
+        ...row,
+        gameDiff: row.gamesFor - row.gamesAgainst,
+        rating: rating !== null && Number.isFinite(rating) ? rating : null,
+      };
+    })
     .sort((a, b) => {
       // Rating menentukan peringkat. Nilai kosong ditaruh paling bawah.
       const ratingA = a.rating === null ? Number.NEGATIVE_INFINITY : a.rating;

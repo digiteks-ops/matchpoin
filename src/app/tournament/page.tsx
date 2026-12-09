@@ -26,7 +26,7 @@ import {
 export const metadata = {
   title: "Main Event Turnamen Tennis Season 1 Makassar — MATCHPOIN",
   description:
-    "Main Event Turnamen Tennis Season 1 Makassar: peserta lolos dari Liga Komunitas tiap komunitas.",
+    "Main Event Turnamen Tennis Season 1 Makassar: peserta lolos dari klasemen global tiap kategori.",
 };
 
 const dateLabel = (value: string) =>
@@ -35,13 +35,13 @@ const dateLabel = (value: string) =>
 const ROADMAP = [
   {
     icon: Swords,
-    title: "Main di Liga Komunitas",
-    body: "Bergabung dengan komunitas lalu bertanding. Setiap pertandingan sah dicatat Host Komunitas dan masuk Liga Komunitas.",
+    title: "Bertanding",
+    body: "Setiap pertandingan sah — dibuat host komunitas maupun pemain biasa — masuk klasemen global setelah hasilnya dikonfirmasi.",
   },
   {
     icon: ShieldCheck,
     title: "Hasil dikonfirmasi",
-    body: "Hanya hasil yang sudah dikonfirmasi yang masuk Liga Komunitas. Hasil pending tidak dihitung.",
+    body: "Hanya hasil yang sudah dikonfirmasi yang masuk klasemen. Hasil pending tidak dihitung.",
   },
   {
     icon: Crown,
@@ -69,8 +69,9 @@ export default function TournamentsPage() {
                   Turnamen Tennis Komunitas · Season 1 - Makassar
                 </p>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300">
-                  Main Event adalah puncak kompetisi. Setiap komunitas punya liganya
-                  sendiri, dan peserta Main Event lolos dari Liga Komunitas masing-masing.
+                  Main Event adalah puncak kompetisi. Klasemen bersifat global: semua
+                  pertandingan terkonfirmasi dihitung, dan peserta Main Event lolos dari
+                  klasemen global tiap kategori.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -78,13 +79,13 @@ export default function TournamentsPage() {
                   <Crown className="h-4 w-4" />
                   Khusus {LEAGUE_MAIN_EVENT_SLOTS} Top Rank Setiap Kategori
                 </span>
-                <Link href="/communities">
+                <Link href="/tournament/daftar">
                   <Button
                     variant="outline"
                     size="sm"
                     className="border-white/30 bg-white/10 text-xs font-bold text-white hover:bg-white/20 hover:text-white"
                   >
-                    Jelajahi Liga Komunitas
+                    Lihat Klasemen Global
                   </Button>
                 </Link>
                 <Link href="/leaderboard">
@@ -93,7 +94,7 @@ export default function TournamentsPage() {
                     size="sm"
                     className="border-white/30 bg-white/10 text-xs font-bold text-white hover:bg-white/20 hover:text-white"
                   >
-                    Lihat Kualifikasi Main Event
+                    Lihat Peringkat MPR
                   </Button>
                 </Link>
               </div>
@@ -102,7 +103,7 @@ export default function TournamentsPage() {
             <div className="grid gap-3 sm:grid-cols-2 lg:min-w-[420px]">
               <div className="rounded-lg bg-white/10 p-4">
                 <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                  <Calendar className="h-3.5 w-3.5" /> Liga Komunitas
+                  <Calendar className="h-3.5 w-3.5" /> Periode Klasemen
                 </p>
                 <p className="mt-2 text-sm font-bold">{dateLabel(LEAGUE_START_DATE)}</p>
                 <p className="text-xs text-slate-300">s.d. {dateLabel(LEAGUE_END_DATE)}</p>
@@ -191,12 +192,12 @@ export default function TournamentsPage() {
           </div>
           <ul className="mt-3 list-inside list-disc space-y-2 text-xs leading-relaxed text-slate-600">
             <li>
-              Setiap komunitas punya <strong className="text-slate-800">Liga Komunitas</strong>{" "}
-              sendiri. Peringkat dihitung dari pertandingan yang dicatat Host Komunitas dan
-              sudah dikonfirmasi.
+              <strong className="text-slate-800">Klasemen bersifat global.</strong> Peringkat
+              dihitung dari semua pertandingan yang sudah dikonfirmasi, baik yang dibuat Host
+              Komunitas maupun pemain biasa, tanpa pendaftaran khusus.
             </li>
             <li>
-              Periode Liga Komunitas: <strong className="text-slate-800">{dateLabel(LEAGUE_START_DATE)}</strong>{" "}
+              Periode klasemen: <strong className="text-slate-800">{dateLabel(LEAGUE_START_DATE)}</strong>{" "}
               sampai <strong className="text-slate-800">{dateLabel(LEAGUE_END_DATE)}</strong>.
             </li>
             <li>

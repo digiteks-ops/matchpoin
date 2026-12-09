@@ -7,19 +7,14 @@ import { mprInitialRating } from "@/lib/rating/mpr-core.mjs";
 
 export const dynamic = "force-dynamic";
 
-// Kategori MPR terbaru: hanya novice/beginner/intermediate/advanced yang bisa
-// dipilih saat mendaftar. Nilai lama (low-intermediate/upper-intermediate/
-// newbie/competitive/expert) tetap diterima agar akun lama tetap valid.
+// Lima kategori MPR yang sah. Nilai lama (newbie, low-intermediate, competitive,
+// expert) sudah tidak dipakai; baris lama dinormalkan oleh migrasi 00091.
 const LEVELS = [
   "novice",
   "beginner",
   "intermediate",
-  "advanced",
-  "low-intermediate",
   "upper-intermediate",
-  "newbie",
-  "competitive",
-  "expert",
+  "advanced",
 ] as const;
 type Level = (typeof LEVELS)[number];
 

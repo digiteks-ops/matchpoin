@@ -97,18 +97,19 @@ test("the duplicate lookups are scoped to the registered category", () => {
   );
 });
 
-test("the league page submits partner and eligibility without a level", () => {
+test("the league page reads a global standings board without a registration form", () => {
   assert.match(leaguePage, /const CATEGORIES = LEAGUE_CATEGORIES;/);
-  assert.match(leaguePage, /partnerUserId: definition\?\.doubles \? regPartnerId : null/);
-  assert.doesNotMatch(leaguePage, /playingExperience: regLevel/);
-  assert.match(leaguePage, /eligibilityConfirmed: regEligibility/);
+  // Tidak ada payload pendaftaran (partner/level/eligibility) di halaman klasemen.
+  assert.doesNotMatch(leaguePage, /partnerUserId: definition\?\.doubles \? regPartnerId : null/);
+  assert.doesNotMatch(leaguePage, /eligibilityConfirmed: regEligibility/);
   assert.doesNotMatch(leaguePage, /JSON\.stringify\(\{ tournamentId: regLeague\.id \}\)/);
+  // Klasemen dijelaskan sebagai global dari semua pertandingan terkonfirmasi.
+  assert.match(leaguePage, /Klasemen Global/);
 });
 
-test("the league page offers the partner/eligibility inputs and explains qualification", () => {
-  assert.match(leaguePage, /id="regPartner"/);
-  assert.match(leaguePage, /Kualifikasi lewat Host Komunitas/);
-  assert.match(leaguePage, /LEAGUE_ELIGIBILITY_STATEMENT/);
+test("halaman klasemen menjelaskan klasemen global, tanpa form partner/eligibility", () => {
+  assert.doesNotMatch(leaguePage, /id="regPartner"/);
+  assert.doesNotMatch(leaguePage, /Kualifikasi lewat Host Komunitas/);
   assert.doesNotMatch(leaguePage, /["']womens_singles["']/);
 });
 

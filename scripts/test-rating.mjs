@@ -38,8 +38,8 @@ log("K factor", `${MPR_K_FACTOR} (tetap)`);
 assert.equal(MPR_STARTING_RATING, 1500);
 assert.equal(mprStartingRating("novice"), 1500);
 assert.equal(mprStartingRating("beginner"), 2500);
-assert.equal(mprStartingRating("intermediate"), 3500);
-assert.equal(mprStartingRating("upper-intermediate"), 3750);
+assert.equal(mprStartingRating("intermediate"), 3000);
+assert.equal(mprStartingRating("upper-intermediate"), 3500);
 assert.equal(mprStartingRating("advanced"), 4000);
 assert.equal(mprStartingRating("tidak-dikenal"), 1500);
 

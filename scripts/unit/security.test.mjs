@@ -28,7 +28,8 @@ test("image validation limits (source contract)", async () => {
 
 test("double-submit is prevented on the critical forms", async () => {
   const league = await read("src/app/tournament/daftar/page.tsx");
-  assert.match(league, /disabled=\{\s*regLoading \|\|/);
+  // Halaman klasemen tanpa form pendaftaran, jadi tidak ada tombol submit.
+  assert.doesNotMatch(league, /disabled=\{\s*regLoading \|\|/);
   const createForm = await read("src/components/matches/create-match-form.tsx");
   assert.match(createForm, /disabled=\{[\s\S]*?isSubmitting/);
   const photo = await read("src/components/matches/photo-upload.tsx");

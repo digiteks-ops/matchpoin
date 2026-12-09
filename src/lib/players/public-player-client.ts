@@ -13,7 +13,13 @@ export interface SupabasePublicPlayer {
   preferredHand: "right" | "left";
   backhand: "one_handed" | "two_handed";
   playFrequency: "daily" | "weekly" | "biweekly" | "monthly" | "occasional" | null;
-  selfAssessedLevel: "beginner" | "intermediate" | "advanced" | null;
+  selfAssessedLevel:
+    | "novice"
+    | "beginner"
+    | "intermediate"
+    | "upper-intermediate"
+    | "advanced"
+    | null;
   playingSince: string | null;
   preferredCategories: string[];
   preferredTimes: string[];

@@ -63,16 +63,19 @@ export const MPR_STARTING_RATING = MPR_DEFAULT_INITIAL_RATING;
 export const MPR_DEFAULT_RATING = MPR_DEFAULT_INITIAL_RATING;
 
 /**
- * Rating awal per kategori pendaftaran. Hanya empat kategori yang bisa dipilih
- * saat mendaftar: Novice, Beginner, Intermediate, dan Advanced.
- * `upper-intermediate` tetap ada untuk memetakan akun lama, tetapi bukan
- * pilihan registrasi.
+ * Rating awal per kategori pendaftaran. Lima kategori bisa dipilih saat
+ * mendaftar: Novice, Beginner, Intermediate, Upper Intermediate, dan Advanced.
+ * Setiap anchor sama dengan batas bawah rentang kategorinya di MPR_CATEGORIES,
+ * sehingga pemain baru langsung berada di awal kategorinya sendiri.
+ *
+ * "newbie" dan "low-intermediate" bukan kategori lagi; keduanya hanya alias
+ * baca untuk baris lama (lihat LEVEL_ALIASES) dan tidak pernah ditawarkan.
  */
 export const MPR_INITIAL_RATINGS = {
   novice: 1500,
   beginner: 2500,
-  intermediate: 3500,
-  "upper-intermediate": 3750,
+  intermediate: 3000,
+  "upper-intermediate": 3500,
   advanced: 4000,
 };
 
@@ -102,6 +105,14 @@ export const MPR_PLAYER_LEVELS = [
     description: "Mampu melakukan rally dengan cukup konsisten.",
   },
   {
+    key: "upper-intermediate",
+    label: "Upper Intermediate",
+    labelId: "Upper Intermediate",
+    initialRating: MPR_INITIAL_RATINGS["upper-intermediate"],
+    description:
+      "Pemain klub menengah dengan pukulan dan strategi dasar yang sudah terlatih.",
+  },
+  {
     key: "advanced",
     label: "Advanced",
     labelId: "Advanced",
@@ -114,8 +125,8 @@ export const MPR_PLAYER_LEVELS = [
 /**
  * Lima kategori MPR. Batas memakai interval [minRating, maxRating].
  * Deskripsi ditampilkan apa adanya di UI (Bahasa Indonesia).
- * Kategori "Low Intermediate" lama dihapus; Advanced sekarang menjadi
- * kategori teratas dan mencakup 4.000–4.999.
+ * Rating awal setiap kategori sama dengan minRating-nya. Kategori lama
+ * "Low Intermediate" dan "Newbie" sudah tidak ada.
  */
 export const MPR_CATEGORIES = [
   {
@@ -188,11 +199,17 @@ export function mprClampRating(value) {
   return Math.min(MPR_MAX_RATING, Math.max(MPR_MIN_RATING, Math.round(numeric)));
 }
 
+/**
+ * Alias baca untuk nilai level lama. Kategori yang sah hanya lima di
+ * MPR_INITIAL_RATINGS; "newbie" dan "low-intermediate" bukan kategori lagi dan
+ * tidak pernah ditawarkan, tetapi tetap dipetakan agar metadata pendaftaran
+ * lama dan akun lama tetap terbaca. Migrasi 00091 menormalkan baris lama.
+ * "competitive"/"expert" adalah sisa skala DTR dan dipetakan ke Advanced.
+ */
 const LEVEL_ALIASES = {
   novice: "novice",
   newbie: "novice",
   beginner: "beginner",
-  // Kategori lama "low-intermediate" dilebur ke Intermediate (3.000–3.499).
   "low-intermediate": "intermediate",
   low_intermediate: "intermediate",
   "low intermediate": "intermediate",
@@ -201,7 +218,6 @@ const LEVEL_ALIASES = {
   upper_intermediate: "upper-intermediate",
   "upper intermediate": "upper-intermediate",
   advanced: "advanced",
-  // Level lama: kompetitif/expert dipetakan ke Advanced.
   competitive: "advanced",
   expert: "advanced",
 };

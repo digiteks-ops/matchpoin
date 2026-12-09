@@ -26,18 +26,19 @@ test("status liga ditampilkan dalam Bahasa Indonesia, bukan snake_case", () => {
   assert.doesNotMatch(leaguePage, /capitalize">\{league\?\.status/);
 });
 
-test("periode liga dan pendaftaran diformat, bukan tanggal ISO mentah", () => {
+test("periode liga diformat, bukan tanggal ISO mentah", () => {
   assert.match(leaguePage, /function formatLeagueDate/);
   assert.match(leaguePage, /formatLeagueDate\(league\?\.start_date\)/);
-  assert.match(leaguePage, /formatLeagueDate\(REG_OPEN\)/);
-  assert.match(leaguePage, /formatLeagueDate\(REG_CLOSE\)/);
+  assert.match(leaguePage, /formatLeagueDate\(league\?\.end_date\)/);
   // Teks lama yang salah (15 Nov) tidak boleh kembali.
   assert.doesNotMatch(leaguePage, /15 Nov 2026/);
 });
 
-test("tombol daftar liga nonaktif saat periode pendaftaran belum dibuka", () => {
-  assert.match(leaguePage, /disabled=\{!regPeriodOpen\}/);
-  assert.match(leaguePage, /Pendaftaran dibuka \$\{formatLeagueDate\(REG_OPEN\)\}/);
+test("halaman klasemen tanpa pendaftaran khusus: tidak ada tombol daftar/periode pendaftaran", () => {
+  // Turnamen tanpa pendaftaran khusus: pemain masuk klasemen dari hasil match.
+  assert.doesNotMatch(leaguePage, /disabled=\{!regPeriodOpen\}/);
+  assert.doesNotMatch(leaguePage, /Pendaftaran dibuka \$\{formatLeagueDate\(REG_OPEN\)\}/);
+  assert.match(leaguePage, /Klasemen Global/);
 });
 
 test("tidak ada karakter mojibake pada teks bantuan unggah foto", () => {
