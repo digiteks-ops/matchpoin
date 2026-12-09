@@ -82,16 +82,17 @@ test("halaman /matches menyediakan filter eksplisit 'tampilkan yang penuh'", asy
 
   // searchParams includeFull dibaca dan diteruskan ke service.
   assert.match(page, /includeFull/);
-  assert.match(page, /getOpenMatches\(50, \{[\s\S]*?includeFull,/);
+  assert.match(page, /getOpenMatches\(\d+, \{[\s\S]*?includeFull,/);
 
-  // FilterForm memiliki checkbox dengan nama includeFull.
-  assert.match(page, /name="includeFull"/);
-  assert.match(page, /type="checkbox"/);
-  assert.match(page, /Tampilkan yang penuh/);
+  // Form filter lanjutan memiliki checkbox dengan nama includeFull.
+  const filter = await read("src/components/matches/match-advanced-filter.tsx");
+  assert.match(filter, /name="includeFull"/);
+  assert.match(filter, /type="checkbox"/);
+  assert.match(filter, /Tampilkan yang penuh/);
 
   // Secara default (tanpa parameter) filter tidak aktif: defaultChecked hanya
   // mengikuti state includeFull yang dibaca dari searchParams.
-  assert.match(page, /defaultChecked=\{includeFull\}/);
+  assert.match(filter, /defaultChecked=\{includeFull\}/);
 });
 
 // ---------------------------------------------------------------------------

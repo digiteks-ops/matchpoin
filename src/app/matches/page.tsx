@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Image from "next/image";
 import { createClient } from "@/lib/supabase/server";
 import { getOpenMatches, type OpenMatchDetail } from "@/lib/services/match-service";
 import {
@@ -8,16 +7,21 @@ import {
 } from "@/lib/services/match-activity-service";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { CommunityLogo } from "@/components/community/community-logo";
 import { PlayerName } from "@/components/players/player-name";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Activity, Calendar, MapPin, Plus, Trophy, Users, AlertCircle, List, Filter, ChevronDown } from "lucide-react";
-import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
-import { MatchDateAwareWrapper } from "@/components/matches/match-date-wrapper";
+import { MatchBrowser, type MatchListItem } from "@/components/matches/match-browser";
+import {
+  Activity,
+  AlertCircle,
+  Calendar,
+  ChevronDown,
+  List,
+  MapPin,
+  Plus,
+  Trophy,
+} from "lucide-react";
+import { formatIndonesianDate, todayInPlatformTimeZone } from "@/lib/utils";
 import { ERROR_LOAD, logError } from "@/lib/errors";
-import { ratingRangeLabel } from "@/lib/matches/challenge-core.mjs";
+import { matchListEndDate } from "@/lib/matches/schedule-window-core.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -87,35 +91,50 @@ function ActivityScoreLine({
 export default async function MatchesPage({
   searchParams,
 }: {
-  searchParams?: { date?: string; minRating?: string; maxRating?: string; includeFull?: string };
+  searchParams?: {
+    date?: string;
+    city?: string;
+    sport?: string;
+    minRating?: string;
+    maxRating?: string;
+    includeFull?: string;
+  };
 }) {
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const filterDate =
+  const today = todayInPlatformTimeZone();
+  // Pemilih hari selalu mulai hari ini; server hanya memuat 13 hari pertama
+  // supaya data yang dikirim ke klien tetap ringkas.
+  const endDate = matchListEndDate(today) ?? today;
+
+  const initialDate =
     typeof searchParams?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(searchParams.date)
       ? searchParams.date
       : null;
+  const initialCity =
+    typeof searchParams?.city === "string" && searchParams.city.trim()
+      ? searchParams.city.trim()
+      : null;
+  const initialSport = searchParams?.sport === "all" ? "all" : "tennis";
+
   const filterMin = Number(searchParams?.minRating ?? "");
   const filterMax = Number(searchParams?.maxRating ?? "");
+  const minRating = Number.isFinite(filterMin) && filterMin > 0 ? filterMin : 0;
+  const maxRating = Number.isFinite(filterMax) && filterMax > 0 ? filterMax : 0;
   // Filter eksplisit "tampilkan yang penuh": hanya aktif bila parameter ada dan
   // bernilai "1"/"true". Secara default pertandingan penuh tidak ditampilkan.
   const includeFull =
     searchParams?.includeFull === "1" || searchParams?.includeFull === "true";
-  const hasFilter = Boolean(
-    filterDate ||
-      (Number.isFinite(filterMin) && filterMin > 0) ||
-      (Number.isFinite(filterMax) && filterMax > 0) ||
-      includeFull
-  );
+  const hasFilter = Boolean(minRating > 0 || maxRating > 0 || includeFull);
 
   const [openResult, activityResult] = await Promise.allSettled([
-    getOpenMatches(50, {
-      date: filterDate,
-      minRating: Number.isFinite(filterMin) && filterMin > 0 ? filterMin : null,
-      maxRating: Number.isFinite(filterMax) && filterMax > 0 ? filterMax : null,
+    getOpenMatches(200, {
+      endDate,
+      minRating: minRating > 0 ? minRating : null,
+      maxRating: maxRating > 0 ? maxRating : null,
       includeFull,
     }),
     getRecentMatchActivity(8),
@@ -129,6 +148,26 @@ export default async function MatchesPage({
     logError("matches.list", openResult.reason);
     loadError = ERROR_LOAD;
   }
+
+  // Kirim hanya field kartu ke komponen klien; susunan peserta lengkap tidak
+  // diperlukan untuk daftar dan akan memperbesar payload RSC.
+  const matchItems: MatchListItem[] = matches.map((match) => ({
+    id: match.id,
+    title: match.title,
+    matchDate: match.matchDate,
+    startTime: match.startTime,
+    category: match.category,
+    minRating: match.minRating,
+    maxRating: match.maxRating,
+    currentPlayers: match.currentPlayers,
+    maxPlayers: match.maxPlayers,
+    courtName: match.courtName,
+    cityName: match.cityName ?? null,
+    organizerName: match.organizerName,
+    organizerAvatarUrl: match.organizerAvatarUrl ?? null,
+    communityName: match.communityName ?? null,
+    communityLogoUrl: match.communityLogoUrl ?? null,
+  }));
 
   let activity: MatchActivityEntry[] = [];
   let activityError: string | null = null;
@@ -181,158 +220,24 @@ export default async function MatchesPage({
           </div>
         </div>
 
-        {/* Filter dilipat di mobile supaya kartu pertandingan pertama langsung
-            terlihat, dan selalu terbuka di layar lebar. */}
-        <details className="group rounded-xl border border-line bg-paper sm:hidden" open={hasFilter}>
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-slate-700 [&::-webkit-details-marker]:hidden">
-            <span className="inline-flex items-center gap-2">
-              <Filter className="h-3.5 w-3.5 text-matchpoin-tennis" />
-              Filter Pertandingan
-            </span>
-            <span className="flex items-center gap-1.5">
-              {hasFilter && (
-                <span className="rounded-full bg-ball/20 px-2 py-0.5 text-[10px] font-bold text-ink">
-                  Aktif
-                </span>
-              )}
-              <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
-            </span>
-          </summary>
-          <FilterForm
-            filterDate={filterDate}
-            filterMin={filterMin}
-            filterMax={filterMax}
-            includeFull={includeFull}
-            hasFilter={hasFilter}
-            className="grid gap-3 border-t border-slate-100 p-4"
-          />
-        </details>
-
-        <div className="hidden sm:block">
-          <FilterForm
-            filterDate={filterDate}
-            filterMin={filterMin}
-            filterMax={filterMax}
-            includeFull={includeFull}
-            hasFilter={hasFilter}
-            className="grid gap-3 rounded-xl border border-line bg-paper p-4 sm:grid-cols-4 sm:items-end"
-          />
-        </div>
-
-        {loadError && (
+        {loadError ? (
           <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-xs text-red-700">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{loadError}</span>
           </div>
-        )}
-
-        {!loadError && matches.length === 0 ? (
-          <EmptyState
-            icon={Calendar}
-            title="Belum Ada Slot Pertandingan"
-            description="Jadilah yang pertama membuat slot pertandingan dan undang pemain lain di Makassar."
-            action={
-              user ? (
-                <Link href="/matches/new">
-                  <Button variant="tennis" size="sm" className="text-matchpoin-navy font-bold">
-                    Buat Pertandingan
-                  </Button>
-                </Link>
-              ) : (
-                <Link href="/register">
-                  <Button variant="tennis" size="sm" className="text-matchpoin-navy font-bold">
-                    Daftar Pemain
-                  </Button>
-                </Link>
-              )
-            }
-          />
         ) : (
-          <MatchDateAwareWrapper
-            matchDates={matches.map((m) => m.matchDate)}
-            hasDateFilter={Boolean(filterDate)}
-          >
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {matches.map((match) => {
-              const isFull = match.currentPlayers >= match.maxPlayers;
-              return (
-                <Link
-                  key={match.id}
-                  href={`/matches/${match.id}`}
-                  data-match-date={match.matchDate}
-                  className="group flex h-full min-w-0 flex-col rounded-xl border border-line bg-paper p-5 transition-colors hover:border-ink/30"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="truncate font-heading text-base font-bold text-slate-900 sm:text-lg">{match.title}</h2>
-                      <p className="mt-1 text-xs text-slate-500">{match.categoryLabel}</p>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <Badge variant={isFull ? "secondary" : "tennis"} className="text-[10px]">
-                        {isFull ? "Penuh" : "Terbuka"}
-                      </Badge>
-                      <Badge variant="outline" className="text-[9px] text-slate-500">
-                        {ratingRangeLabel(match.minRating, match.maxRating)}
-                      </Badge>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 space-y-2 text-xs text-slate-600">
-                    <div className="flex items-start gap-2">
-                      <Calendar className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                      <span className="min-w-0">
-                        <span className="capitalize">{formatIndonesianDate(match.matchDate, { weekday: "short", day: "numeric", month: "short" })}</span>
-                        <span className="mx-1.5 text-slate-300">•</span>
-                        <span className="whitespace-nowrap">{formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} WITA</span>
-                      </span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                      <span className="line-clamp-2">{match.courtName}</span>
-                    </div>
-                  </div>
-
-                  {/* Di mobile pemain & host ditumpuk agar nama host tidak
-                      terpotong; di layar lebar tetap satu baris. */}
-                  <div className="mt-auto flex flex-col gap-2 border-t border-slate-100 pt-3 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:pt-4">
-                    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-slate-500 sm:shrink-0">
-                      <Users className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                      <strong className="text-slate-800">{match.currentPlayers}</strong>/{match.maxPlayers} pemain
-                      {match.availableSlots > 0 && (
-                        <span className="text-[10px] font-semibold text-emerald-700">({match.availableSlots} tersedia)</span>
-                      )}
-                    </span>
-                    <span className="flex min-w-0 items-center gap-1.5 text-slate-600 sm:justify-end sm:text-right">
-                      {match.communityLogoUrl ? (
-                        <CommunityLogo
-                          src={match.communityLogoUrl}
-                          name={match.communityName ?? match.organizerName}
-                          size="xs"
-                          className="h-5 w-5 rounded-full"
-                        />
-                      ) : match.organizerAvatarUrl ? (
-                        <Image
-                          src={match.organizerAvatarUrl}
-                          alt={match.organizerName}
-                          width={20}
-                          height={20}
-                          className="h-5 w-5 shrink-0 rounded-full object-cover"
-                        />
-                      ) : (
-                        <CommunityLogo
-                          name={match.organizerName}
-                          size="xs"
-                          className="h-5 w-5 rounded-full"
-                        />
-                      )}
-                      <span className="truncate"><span className="text-slate-400">Host:</span> <strong className="text-slate-800"><PlayerName name={match.organizerName} rating={match.organizerRating} /></strong></span>
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-          </MatchDateAwareWrapper>
+          <MatchBrowser
+            matches={matchItems}
+            today={today}
+            initialDate={initialDate}
+            initialCity={initialCity}
+            initialSport={initialSport}
+            isSignedIn={Boolean(user)}
+            minRating={minRating}
+            maxRating={maxRating}
+            includeFull={includeFull}
+            hasFilter={hasFilter}
+          />
         )}
 
         <details className="group space-y-4">
@@ -423,93 +328,5 @@ export default async function MatchesPage({
         </details>
       </div>
     </div>
-  );
-}
-function FilterForm({
-  filterDate,
-  filterMin,
-  filterMax,
-  includeFull,
-  hasFilter,
-  className,
-}: {
-  filterDate: string | null;
-  filterMin: number;
-  filterMax: number;
-  includeFull: boolean;
-  hasFilter: boolean;
-  className?: string;
-}) {
-  return (
-    <form method="GET" className={className}>
-      <div className="space-y-1.5">
-        <Label htmlFor="date" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-          Tanggal
-        </Label>
-        <Input
-          id="date"
-          name="date"
-          type="date"
-          defaultValue={filterDate ?? ""}
-          className="h-10"
-        />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="minRating" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-          MPR Minimal
-        </Label>
-        <Input
-          id="minRating"
-          name="minRating"
-          type="number"
-          min={0}
-          placeholder="Contoh: 1000"
-          defaultValue={Number.isFinite(filterMin) && filterMin > 0 ? String(filterMin) : ""}
-          className="h-10"
-        />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="maxRating" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-          MPR Maksimal
-        </Label>
-        <Input
-          id="maxRating"
-          name="maxRating"
-          type="number"
-          min={0}
-          placeholder="Contoh: 1400"
-          defaultValue={Number.isFinite(filterMax) && filterMax > 0 ? String(filterMax) : ""}
-          className="h-10"
-        />
-      </div>
-      <div className="flex items-center">
-        <label
-          htmlFor="includeFull"
-          className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-600"
-        >
-          <input
-            id="includeFull"
-            name="includeFull"
-            type="checkbox"
-            value="1"
-            defaultChecked={includeFull}
-            className="h-4 w-4 rounded border-line text-matchpoin-tennis focus:ring-matchpoin-tennis"
-          />
-          Tampilkan yang penuh
-        </label>
-      </div>
-      <div className="flex gap-2 sm:col-span-4">
-        <Button type="submit" variant="tennis" size="sm" className="w-full text-matchpoin-navy font-bold">
-          Terapkan
-        </Button>
-        {hasFilter && (
-          <Link href="/matches" className="w-full">
-            <Button type="button" variant="outline" size="sm" className="w-full">
-              Reset
-            </Button>
-          </Link>
-        )}
-      </div>
-    </form>
   );
 }

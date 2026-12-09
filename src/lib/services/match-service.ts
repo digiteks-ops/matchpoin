@@ -2745,6 +2745,11 @@ export async function syncExpiredChallenges(
 export interface OpenMatchFilters {
   /** Tanggal pertandingan (YYYY-MM-DD). Kosong = semua tanggal mendatang. */
   date?: string | null;
+  /**
+   * Batas tanggal terakhir (YYYY-MM-DD), inklusif. Dipakai pemilih hari di
+   * /matches yang hanya memuat hari ini sampai 12 hari ke depan.
+   */
+  endDate?: string | null;
   /** Batas bawah MPR yang dicari; match ditampilkan bila rentangnya beririsan. */
   minRating?: number | null;
   /** Batas atas MPR yang dicari; match ditampilkan bila rentangnya beririsan. */
@@ -2780,6 +2785,11 @@ export async function getOpenMatches(
   const date = (filters.date ?? "").trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     query = query.eq("match_date", date);
+  }
+
+  const endDate = (filters.endDate ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    query = query.lte("match_date", endDate);
   }
 
   const fetchLimit = Math.min(Math.max(limit * 2, limit), 200);

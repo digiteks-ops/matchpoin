@@ -125,11 +125,15 @@ test("form buat pertandingan mengirim mode tantangan, rentang MPR, dan komunitas
 
 test("daftar open match punya filter tanggal dan rentang MPR", async () => {
   const page = await read("src/app/matches/page.tsx");
-  assert.match(page, /getOpenMatches\(50, \{/);
-  assert.match(page, /date: filterDate/);
+  assert.match(page, /getOpenMatches\(\d+, \{/);
   assert.match(page, /minRating/);
   assert.match(page, /maxRating/);
   assert.match(page, /\/matches\/mine/);
+
+  // Pemilih hari (mulai hari ini) ada di komponen daftar pertandingan.
+  const browser = await read("src/components/matches/match-browser.tsx");
+  assert.match(browser, /buildDateStrip\(today\)/);
+  assert.match(browser, /selectedDate/);
 });
 
 test("halaman Pertandingan Saya mengelompokkan status dan menyertakan tantangan", async () => {
