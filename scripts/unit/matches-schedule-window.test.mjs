@@ -26,10 +26,10 @@ test("addDaysToDate menolak input yang tidak valid", () => {
   assert.equal(addDaysToDate("2026-12-09", "x"), null);
 });
 
-test("pemilih hari dimulai hari ini dan memuat 12 hari ke depan", () => {
+test("pemilih hari dimulai hari ini dan memuat 16 hari ke depan", () => {
   const strip = buildDateStrip("2026-12-09");
-  assert.equal(MATCH_LIST_WINDOW_DAYS, 13);
-  assert.equal(strip.length, 13);
+  assert.equal(MATCH_LIST_WINDOW_DAYS, 17);
+  assert.equal(strip.length, 17);
   assert.deepEqual(strip[0], {
     date: "2026-12-09",
     weekday: "Rab",
@@ -37,10 +37,10 @@ test("pemilih hari dimulai hari ini dan memuat 12 hari ke depan", () => {
     month: "Des",
     isToday: true,
   });
-  assert.equal(strip[12].date, "2026-12-21");
-  assert.equal(strip[12].isToday, false);
-  // 2026-12-21 adalah Senin.
-  assert.equal(strip[12].weekday, "Sen");
+  assert.equal(strip[16].date, "2026-12-25");
+  assert.equal(strip[16].isToday, false);
+  // 2026-12-25 adalah Jumat.
+  assert.equal(strip[16].weekday, "Jum");
 });
 
 test("buildDateStrip menghormati jumlah hari dan input rusak", () => {
@@ -49,18 +49,20 @@ test("buildDateStrip menghormati jumlah hari dan input rusak", () => {
   assert.deepEqual(buildDateStrip("2026-12-09", { days: 0 }), []);
 });
 
-test("matchListEndDate adalah hari ke-13 dari jendela", () => {
-  assert.equal(matchListEndDate("2026-12-09"), "2026-12-21");
-  assert.equal(matchListEndDate("2026-12-31"), "2027-01-12");
+test("matchListEndDate adalah hari ke-17 dari jendela", () => {
+  assert.equal(matchListEndDate("2026-12-09"), "2026-12-25");
+  assert.equal(matchListEndDate("2026-12-31"), "2027-01-16");
 });
 
-test("halaman /matches memakai jendela hari ini + 12 hari", async () => {
+test("halaman /matches memakai jendela hari ini + 16 hari", async () => {
   const page = await read("src/app/matches/page.tsx");
   assert.match(page, /matchListEndDate\(today\)/);
   assert.match(page, /getOpenMatches\([\s\S]{0,80}?endDate/);
 
   const browser = await read("src/components/matches/match-browser.tsx");
-  assert.match(browser, /buildDateStrip\(today\)/);
+  // Strip dibangun dari seluruh jendela lalu dipotong sesuai lebar baris.
+  assert.match(browser, /buildDateStrip\(today, \{ days: MAX_STRIP_DAYS \}\)/);
+  assert.match(browser, /MAX_STRIP_DAYS = MATCH_LIST_WINDOW_DAYS/);
   // Hari ini menjadi pilihan awal saat tidak ada tanggal di URL.
   assert.match(browser, /initialDate[\s\S]{0,200}?: today/);
 });

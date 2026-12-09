@@ -132,7 +132,7 @@ test("daftar open match punya filter tanggal dan rentang MPR", async () => {
 
   // Pemilih hari (mulai hari ini) ada di komponen daftar pertandingan.
   const browser = await read("src/components/matches/match-browser.tsx");
-  assert.match(browser, /buildDateStrip\(today\)/);
+  assert.match(browser, /buildDateStrip\(today, \{ days: MAX_STRIP_DAYS \}\)/);
   assert.match(browser, /selectedDate/);
 });
 

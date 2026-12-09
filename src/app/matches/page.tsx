@@ -106,8 +106,8 @@ export default async function MatchesPage({
   } = await supabase.auth.getUser();
 
   const today = todayInPlatformTimeZone();
-  // Pemilih hari selalu mulai hari ini; server hanya memuat 13 hari pertama
-  // supaya data yang dikirim ke klien tetap ringkas.
+  // Pemilih hari selalu mulai hari ini; server memuat seluruh jendela 17 hari
+  // (hari ini + 16) supaya chip yang muat di layar lebar selalu punya data.
   const endDate = matchListEndDate(today) ?? today;
 
   const initialDate =

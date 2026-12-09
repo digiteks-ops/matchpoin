@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -16,7 +16,10 @@ import { CommunityLogo } from "@/components/community/community-logo";
 import { MatchAdvancedFilter } from "@/components/matches/match-advanced-filter";
 import { cn } from "@/lib/utils";
 import type { MatchCategory } from "@/lib/matches/constants";
-import { buildDateStrip } from "@/lib/matches/schedule-window-core.mjs";
+import {
+  MATCH_LIST_WINDOW_DAYS,
+  buildDateStrip,
+} from "@/lib/matches/schedule-window-core.mjs";
 import {
   categoryLabel,
   clockLabel,
@@ -29,6 +32,17 @@ const SPORT_OPTIONS = [
 ] as const;
 
 const ALL_CITIES = "all";
+
+/** Lebar minimum satu chip tanggal (px) agar label hari tetap terbaca. */
+const CHIP_MIN_WIDTH = 52;
+/** Jarak antar chip (px); disamakan dengan `gap-2` pada grid. */
+const CHIP_GAP = 8;
+/** Jumlah chip minimum yang tetap muat di layar sempit. */
+const MIN_STRIP_DAYS = 4;
+/** Jumlah chip awal saat lebar layar belum terukur (render server). */
+const DEFAULT_STRIP_DAYS = 13;
+/** Batas atas chip: seluruh jendela hari yang dimuat server. */
+const MAX_STRIP_DAYS = MATCH_LIST_WINDOW_DAYS;
 
 /**
  * Data ringkas satu kartu pertandingan. Server hanya mengirim field yang
@@ -96,7 +110,7 @@ function groupByStartTime(matches: MatchListItem[]): TimeGroup[] {
  * Daftar pertandingan dengan pemilih lokasi, olahraga, dan hari.
  *
  * Semua penyaringan tanggal/kota/olahraga dilakukan di klien supaya pindah
- * hari terasa instan. Server sudah membatasi data ke jendela hari ini + 12
+ * hari terasa instan. Server sudah membatasi data ke jendela hari ini + 16
  * hari, jadi tidak ada laga di luar pemilih yang ikut terunduh.
  */
 export function MatchBrowser({
@@ -111,9 +125,17 @@ export function MatchBrowser({
   includeFull,
   hasFilter,
 }: MatchBrowserProps) {
-  const dateOptions = useMemo(() => buildDateStrip(today), [today]);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  // Lebar baris chip. Dari angka ini jumlah chip yang muat dihitung supaya
+  // barisnya rata sampai tepi kanan.
+  const [stripWidth, setStripWidth] = useState(0);
+  // Seluruh jendela hari yang dimuat server.
+  const windowDates = useMemo(
+    () => buildDateStrip(today, { days: MAX_STRIP_DAYS }),
+    [today]
+  );
   const [selectedDate, setSelectedDate] = useState(() =>
-    initialDate && dateOptions.some((option) => option.date === initialDate)
+    initialDate && windowDates.some((option) => option.date === initialDate)
       ? initialDate
       : today
   );
@@ -121,6 +143,44 @@ export function MatchBrowser({
   const [selectedSport, setSelectedSport] = useState(initialSport ?? "tennis");
   // Buka panel filter lanjutan bila filter MPR/penuh sedang aktif.
   const [showAdvanced, setShowAdvanced] = useState(hasFilter);
+
+  useEffect(() => {
+    const element = stripRef.current;
+    if (!element) return;
+
+    const measure = () => setStripWidth(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const fullStripWidth = MAX_STRIP_DAYS * CHIP_MIN_WIDTH + (MAX_STRIP_DAYS - 1) * CHIP_GAP;
+  // Saat jendela tidak muat, baris menjadi carousel ber-snap: chip yang tampil
+  // tetap tepat mengisi lebar, sisanya dicapai dengan menggeser.
+  const paging = stripWidth > 0 && stripWidth < fullStripWidth;
+  const visibleChips =
+    stripWidth <= 0
+      ? DEFAULT_STRIP_DAYS
+      : Math.min(
+          MAX_STRIP_DAYS,
+          Math.max(
+            MIN_STRIP_DAYS,
+            Math.floor((stripWidth + CHIP_GAP) / (CHIP_MIN_WIDTH + CHIP_GAP))
+          )
+        );
+  const chipWidth = paging
+    ? (stripWidth - (visibleChips - 1) * CHIP_GAP) / visibleChips
+    : null;
+
+  // Saat halaman dibuka dengan tanggal jauh, geser strip agar chip terpilih
+  // terlihat tanpa mengubah halaman.
+  useEffect(() => {
+    if (!paging) return;
+    const element = stripRef.current;
+    const chip = element?.querySelector<HTMLElement>(`[data-date="${selectedDate}"]`);
+    chip?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [paging, selectedDate, visibleChips]);
 
   const cityOptions = useMemo(() => {
     const cities = new Set<string>();
@@ -251,21 +311,32 @@ export function MatchBrowser({
         </button>
 
         <div
-          className="-mx-1 flex flex-1 gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          ref={stripRef}
+          className={cn(
+            "grid flex-1 gap-2",
+            paging &&
+              "snap-x snap-mandatory overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          )}
+          style={{
+            gridTemplateColumns: paging
+              ? `repeat(${MAX_STRIP_DAYS}, ${chipWidth}px)`
+              : `repeat(${MAX_STRIP_DAYS}, minmax(0, 1fr))`,
+          }}
           role="group"
           aria-label="Pilih tanggal pertandingan"
         >
-          {dateOptions.map((option) => {
+          {windowDates.map((option) => {
             const isSelected = option.date === selectedDate;
             return (
               <button
                 key={option.date}
                 type="button"
+                data-date={option.date}
                 onClick={() => selectDate(option.date)}
                 aria-pressed={isSelected}
                 aria-label={`${option.weekday}, ${option.day} ${option.month}${option.isToday ? " (hari ini)" : ""}`}
                 className={cn(
-                  "flex min-w-[3.75rem] shrink-0 flex-col items-center justify-center rounded-xl border px-3 py-2 transition-colors",
+                  "flex min-w-0 snap-start flex-col items-center justify-center rounded-xl border px-1 py-2 transition-colors",
                   isSelected
                     ? "border-transparent bg-ball text-ink shadow-sm"
                     : "border-line bg-paper text-slate-600 hover:border-ink/30"

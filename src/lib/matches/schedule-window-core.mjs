@@ -8,8 +8,12 @@
 
 import { dateLabel } from "./home-schedule-core.mjs";
 
-/** Jumlah hari yang tampil di pemilih tanggal: hari ini + 12 hari ke depan. */
-export const MATCH_LIST_WINDOW_DAYS = 13;
+/**
+ * Batas atas hari di pemilih tanggal: hari ini + 16 hari ke depan (17 chip).
+ * Jumlah chip yang benar-benar tampil mengikuti lebar layar supaya barisnya
+ * rata tanpa sisa ruang; server tetap memuat seluruh jendela ini.
+ */
+export const MATCH_LIST_WINDOW_DAYS = 17;
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -60,7 +64,7 @@ export function buildDateStrip(today, { days = MATCH_LIST_WINDOW_DAYS } = {}) {
 }
 
 /**
- * Hari terakhir jendela daftar pertandingan (hari ini + 12 hari).
+ * Hari terakhir jendela daftar pertandingan (hari ini + 16 hari).
  */
 export function matchListEndDate(today) {
   return addDaysToDate(today, MATCH_LIST_WINDOW_DAYS - 1);
