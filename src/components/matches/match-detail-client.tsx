@@ -748,14 +748,20 @@ export function MatchDetailClient({
    * tidak bisa dicapai dengan CSS order saja. Pola render ganda ini sama
    * dengan card "Aksi" di file ini.
    */
-  const showPendingRequests =
-    viewer.isOrganizer && match.pendingRequests.length > 0 && match.status === "open";
+  // Daftar permohonan bergabung terlihat oleh semua pengunjung (host maupun
+  // pemain) supaya peserta lain tahu siapa yang sedang menunggu slot.
+  // Tombol Terima/Tolak tetap hanya dirender untuk penyelenggara.
+  const showPendingRequests = match.pendingRequests.length > 0 && match.status === "open";
 
   const pendingRequestsCard = (
     <Card className="border-slate-200">
       <CardHeader className="pb-3">
         <CardTitle className="text-base">Permohonan Bergabung</CardTitle>
-        <CardDescription className="text-xs">Terima atau tolak pemain yang mengajukan slot.</CardDescription>
+        <CardDescription className="text-xs">
+          {viewer.isOrganizer
+            ? "Terima atau tolak pemain yang mengajukan slot."
+            : "Pemain yang mengajukan slot pada pertandingan ini."}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         {match.pendingRequests.map((p) => (
@@ -780,34 +786,38 @@ export function MatchDetailClient({
                   </Badge>
                 )}
             </div>
-            <Button
-              size="sm"
-              variant="tennis"
-              className="text-matchpoin-navy text-[11px]"
-              disabled={isBusy}
-              onClick={() => handleAccept(p.userId)}
-            >
-              {isBusy ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-              ) : (
-                <Check className="w-3.5 h-3.5 mr-1" />
-              )}
-              Terima
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-[11px]"
-              disabled={isBusy}
-              onClick={() => handleReject(p.userId)}
-            >
-              {isBusy ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-              ) : (
-                <XCircle className="w-3.5 h-3.5 mr-1" />
-              )}
-              Tolak
-            </Button>
+            {viewer.isOrganizer && (
+              <>
+                <Button
+                  size="sm"
+                  variant="tennis"
+                  className="text-matchpoin-navy text-[11px]"
+                  disabled={isBusy}
+                  onClick={() => handleAccept(p.userId)}
+                >
+                  {isBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5 mr-1" />
+                  )}
+                  Terima
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-[11px]"
+                  disabled={isBusy}
+                  onClick={() => handleReject(p.userId)}
+                >
+                  {isBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5 mr-1" />
+                  )}
+                  Tolak
+                </Button>
+              </>
+            )}
           </div>
         ))}
       </CardContent>
@@ -846,7 +856,13 @@ export function MatchDetailClient({
           </div>
         )}
 
-        {(!viewer.id || (viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && (match.status === "open" || match.status === "full"))) && (
+        {(!viewer.id ||
+          (viewer.id &&
+            (viewer.isPending ||
+              (!viewer.isParticipant &&
+                !viewer.isPending &&
+                !viewer.isInvited &&
+                (match.status === "open" || match.status === "full"))))) && (
           <Card className="lg:hidden border-slate-200">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Aksi</CardTitle>
@@ -924,6 +940,51 @@ export function MatchDetailClient({
                     </p>
                   </div>
                 )
+              )}
+
+              {viewer.id && viewer.isPending && (
+                <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
+                  <p>Permohonan Anda sedang menunggu persetujuan Host.</p>
+                  {viewer.hostWhatsappUrl && (
+                    <>
+                      <p className="text-[11px] leading-relaxed text-amber-700">
+                        Konfirmasi langsung ke host lewat WhatsApp agar slot Anda cepat diproses.
+                      </p>
+                      <Button
+                        asChild
+                        variant="tennis"
+                        className="w-full font-bold text-matchpoin-navy"
+                      >
+                        <a
+                          href={viewer.hostWhatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <MessageSquare className="mr-2 h-4 w-4" />
+                          Chat WhatsApp Host
+                        </a>
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    variant="outline"
+                    className="w-full border-amber-300 bg-white text-red-600"
+                    disabled={isBusy}
+                    onClick={handleCancelRequest}
+                  >
+                    {isBusy ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                        Membatalkan...
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="w-3.5 h-3.5 mr-2" />
+                        Batalkan Pengajuan Slot
+                      </>
+                    )}
+                  </Button>
+                </div>
               )}
             </CardContent>
           </Card>

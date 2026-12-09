@@ -45,6 +45,32 @@ test("kartu Aksi mobile tampil paling atas, sebelum kartu detail pertandingan", 
   );
 });
 
+test("pemohon dapat membatalkan pengajuan slot dari kartu Aksi mobile", () => {
+  const mobileActions = source.indexOf('<Card className="lg:hidden border-slate-200">');
+  const cancel = source.indexOf("Batalkan Pengajuan Slot");
+  assert.ok(mobileActions >= 0, "kartu Aksi mobile harus ada");
+  assert.ok(cancel > mobileActions, "tombol batalkan harus berada di kartu Aksi mobile");
+  // Kartu Aksi mobile juga dirender untuk pemohon yang masih menunggu.
+  assert.match(source, /viewer\.isPending \|\|/);
+  assert.match(source, /\{viewer\.id && viewer\.isPending && \(/);
+  assert.match(source, /onClick=\{handleCancelRequest\}/);
+});
+
+test("daftar permohonan bergabung terlihat semua pengunjung, tombol aksi khusus host", () => {
+  // Visibilitas kartu tidak boleh digerbangi isOrganizer lagi.
+  assert.match(
+    source,
+    /const showPendingRequests =\s*match\.pendingRequests\.length > 0 && match\.status === "open";/
+  );
+  // Terima/Tolak tetap eksklusif untuk penyelenggara.
+  const acceptButton = source.indexOf("onClick={() => handleAccept(p.userId)}");
+  const rejectButton = source.indexOf("onClick={() => handleReject(p.userId)}");
+  const organizerGuard = source.lastIndexOf("{viewer.isOrganizer && (", acceptButton);
+  assert.ok(organizerGuard >= 0, "tombol aksi harus berada di dalam guard penyelenggara");
+  assert.ok(organizerGuard < acceptButton, "guard penyelenggara mendahului tombol Terima");
+  assert.ok(organizerGuard < rejectButton, "guard penyelenggara mendahului tombol Tolak");
+});
+
 test("kartu daftar pertandingan, aktivitas, dan komunitas memakai min-w-0 agar tidak melebar di mobile", async () => {
   const matchesPage = (
     await readFile(new URL("../../src/app/matches/page.tsx", import.meta.url), "utf8")

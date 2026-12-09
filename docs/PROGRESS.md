@@ -32,6 +32,13 @@ Base tag: `pre-refactor`
 - **Keputusan rilis**: endpoint lama `/api/tournaments`, `/api/tournaments/register`, dan `/api/tournaments/[id]/partners` dibiarkan dorman (tanpa UI) dan penghapusannya ditunda ke fase berikutnya; lima file `.pptx`/`.docx` tetap uncommitted (juga di-ignore `.vercelignore`); cache klasemen 60 detik **belum** ditambahkan pada rilis ini agar perubahan query terverifikasi lebih dulu — dicatat sebagai follow-up.
 - **Risiko tersisa**: 2 turnamen `cancelled` (`mixed_doubles`, `womens_doubles Beginner–Intermediate`) masih ada di DB; klasemen kosong sampai ada laga nyata; `/tournament/daftar` masih memicu query per kategori tanpa cache.
 
+## Phase 5L — Permohonan bergabung terbuka untuk semua & aksi batal di mobile (2026-12-10)
+
+- **Daftar permohonan terlihat semua**: `showPendingRequests` di `match-detail-client.tsx` tidak lagi digerbangi `viewer.isOrganizer`; kartu `Permohonan Bergabung` tampil untuk host, peserta, dan pengunjung selama pertandingan `open` dan ada permohonan. Tombol **Terima**/**Tolak** tetap dirender hanya di dalam `viewer.isOrganizer && (...)`, dan deskripsi kartu menyesuaikan peran. Tidak perlu perubahan RLS: policy `participants are publicly readable` (00004) dan `MATCH_SELECT` yang menyertakan `match_participants` sudah membawa baris `pending` ke semua pembaca.
+- **Aksi batal di mobile**: kartu Aksi mobile dirender juga untuk pemohon (`viewer.isPending`), sehingga `Batalkan Pengajuan Slot` (dan tautan WhatsApp host) tersedia di layar kecil. Desktop tetap memakai kartu Aksi sidebar.
+- **Nama admin tidak lagi "Pemain"**: `getProfilesForUsers` memakai `createAdminClient() ?? supabase` untuk batched lookup `users`/`player_ratings`/`player_exp`. Admin dan profil privat tidak ada di view `public_players`, sehingga penyelenggara (mis. `matchpoin.id@gmail.com` → "MatchPoin") sebelumnya jatuh ke label fallback "Pemain".
+- **Verifikasi**: `npm run test:unit` **627/627** lulus (tes baru `match-detail-layout` untuk visibilitas permohonan dan `match-profile-name.test.mjs`), `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` sukses.
+
 ## Phase 5J — Form buat pertandingan: slot di langkah Mode, hapus pemain, aturan pasangan (2026-12-02)
 
 - **Slot masuk ke langkah Mode**: langkah ``Slot & Pemain`` dihapus dari `STEPS` (kini 9 langkah); jumlah slot pemain diketik manual lewat input `openSlots` di langkah ``Mode`` dengan teks bantuan minimal slot dan total pemain. Ringkasan wizard memakai `effectiveFormat` sehingga badge format ikut format yang benar-benar dikirim.
