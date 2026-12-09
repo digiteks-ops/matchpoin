@@ -417,10 +417,14 @@ async function getProfilesForUsers(userIds: string[]) {
   // those few ids with one extra batched query so names still resolve.
   const missing = unique.filter((id) => !profileMap.has(id));
   if (missing.length > 0) {
+    // Private profiles (and admins, who are hidden from the public view) are
+    // not readable by anonymous clients. Resolve their display names through
+    // the server admin reader so an organizer/host is never shown as "Pemain".
+    const reader = createAdminClient() ?? supabase;
     const [{ data: usersData }, { data: ratings }, { data: expRows }] = await Promise.all([
-      supabase.from("users").select("id, full_name, avatar_url").in("id", missing),
-      supabase.from("player_ratings").select("user_id, current_rating").in("user_id", missing),
-      supabase.from("player_exp").select("user_id, total_exp").in("user_id", missing),
+      reader.from("users").select("id, full_name, avatar_url").in("id", missing),
+      reader.from("player_ratings").select("user_id, current_rating").in("user_id", missing),
+      reader.from("player_exp").select("user_id, total_exp").in("user_id", missing),
     ]);
     const ratingMap = new Map<string, number>();
     (ratings ?? []).forEach((r) => ratingMap.set(r.user_id, Number(r.current_rating ?? MPR_STARTING_RATING)));
