@@ -95,7 +95,7 @@ const CATEGORIES = LEAGUE_CATEGORIES;
 function leagueStatusLabel(status: string | null | undefined): string {
   switch (status) {
     case "registration_open":
-      return "Pendaftaran dibuka";
+      return "Klasemen dibuka";
     case "registration_closed":
       return "Pendaftaran ditutup";
     case "in_progress":
@@ -311,7 +311,7 @@ export default function LeaguePage() {
               baik pertandingan yang dibuat host maupun pemain biasa.
             </p>
             <Badge variant="outline" className="border-emerald-200 text-emerald-700 bg-emerald-50 w-fit">
-              Klasemen Global · {LEAGUE_MAIN_EVENT_SLOTS} Top Rank per kategori ke Main Event
+              Klasemen Global · {LEAGUE_MAIN_EVENT_SLOTS} besar Beginner &amp; Intermediate per kategori ke Main Event
             </Badge>
           </div>
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">

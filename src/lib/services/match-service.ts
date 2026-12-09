@@ -776,7 +776,10 @@ export async function createOpenMatch(
   const playerIds = Array.from(new Set(roster.participants.map((participant) => participant.userId)));
   const referencedPlayers = playerIds.filter((id) => id !== userId);
 
-  if (!tournamentId && referencedPlayers.length > 0) {
+  // Pemain yang dipilih harus punya profil MATCHPOIN — berlaku untuk pertandingan
+  // biasa maupun pertandingan turnamen. Tidak ada lagi syarat "sudah terdaftar
+  // di turnamen": klasemen turnamen bersifat global dari semua hasil pertandingan.
+  if (referencedPlayers.length > 0) {
     const { data: foundProfiles } = await supabase
       .from("player_profiles")
       .select("user_id")
@@ -818,23 +821,6 @@ export async function createOpenMatch(
       (genderRows ?? []).map((row) => [row.id, row.gender ?? null])
     );
     assertCategoryGender(input.category, roster.participants, genderById, true);
-
-    const { data: registrations, error: registrationError } = await supabase
-      .from("tournament_participants")
-      .select("user_id, status")
-      .eq("tournament_id", tournamentId)
-      .eq("category", input.category)
-      .in("user_id", playerIds)
-      .in("status", ["accepted", "confirmed"]);
-
-    if (registrationError) {
-      throw new Error("Data pendaftar turnamen tidak dapat dibaca.");
-    }
-
-    const acceptedPlayers = new Set((registrations ?? []).map((row) => row.user_id));
-    if (playerIds.some((id) => !acceptedPlayers.has(id))) {
-      throw new Error("Semua pemain harus terdaftar dan sudah diterima di kategori turnamen ini.");
-    }
 
     // Liga: beri peringatan (tidak memblokir) bila pasangan sudah bertemu.
     rematchWarning = await leaguePairingWarning(supabase, tournamentId, roster.participants);

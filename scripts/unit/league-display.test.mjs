@@ -20,7 +20,7 @@ test("liga membaca peserta lewat API server, bukan query yang diblokir RLS", () 
 
 test("status liga ditampilkan dalam Bahasa Indonesia, bukan snake_case", () => {
   assert.match(leaguePage, /function leagueStatusLabel/);
-  assert.match(leaguePage, /case "registration_open":\s*\n\s*return "Pendaftaran dibuka";/);
+  assert.match(leaguePage, /case "registration_open":\s*\n\s*return "Klasemen dibuka";/);
   assert.match(leaguePage, /leagueStatusLabel\(league\?\.status\)/);
   // Jangan lagi mencetak nilai mentah dengan capitalize.
   assert.doesNotMatch(leaguePage, /capitalize">\{league\?\.status/);

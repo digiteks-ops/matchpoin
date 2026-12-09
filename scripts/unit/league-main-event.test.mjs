@@ -71,13 +71,21 @@ test("the league rules text is the corrected one", () => {
   assert.match(tournamentsPage, /ROAD to Main Event/);
   assert.match(tournamentsPage, /Turnamen Tennis Komunitas/);
   assert.match(tournamentsPage, /Season 1 - Makassar/);
-  assert.ok(tournamentsPage.includes("Khusus {LEAGUE_MAIN_EVENT_SLOTS} Top Rank Setiap Kategori"));
+  // Slot selalu disebut per kelas: 8 besar Beginner + 8 besar Intermediate.
   assert.ok(
-    tournamentsPage.includes("Top {LEAGUE_MAIN_EVENT_SLOTS} Rank Beginner &amp; Intermediate")
+    tournamentsPage.includes("Khusus {LEAGUE_MAIN_EVENT_SLOTS} besar Beginner dan")
   );
-  // Salinan lama "8 besar Beginner & 8 besar Intermediate" sudah tidak dipakai.
-  assert.doesNotMatch(tournamentsPage, /besar Beginner/);
-  assert.doesNotMatch(tournamentsPage, /besar Intermediate/);
+  assert.ok(
+    tournamentsPage.includes(
+      "Top {LEAGUE_MAIN_EVENT_SLOTS} Rank Beginner dan Top {LEAGUE_MAIN_EVENT_SLOTS} Rank"
+    )
+  );
+  assert.match(
+    tournamentsPage,
+    /\{LEAGUE_MAIN_EVENT_SLOTS\} besar Beginner dan\{" "\}\s*\{LEAGUE_MAIN_EVENT_SLOTS\} besar Intermediate/
+  );
+  // Salinan lama yang hanya menyebut "Top Rank" tanpa kelas tidak dipakai.
+  assert.doesNotMatch(tournamentsPage, /Top Rank Setiap Kategori/);
   assert.match(tournamentsPage, /Ketentuan Turnamen Tennis Season 1/);
   // Tidak ada lagi syarat 17 pertandingan atau batas kuota.
   assert.doesNotMatch(tournamentsPage, /17 pertandingan/);
@@ -106,6 +114,16 @@ test("klasemen kualifikasi disajikan lewat API liga, bukan dirender di halaman t
   assert.doesNotMatch(tournamentsPage, /api\/tournaments\/register/);
   assert.doesNotMatch(tournamentsPage, /Peserta Diterima/);
   assert.doesNotMatch(tournamentsPage, /buildQualificationStandings/);
+});
+
+test("pertandingan turnamen tidak lagi mensyaratkan pendaftaran peserta", () => {
+  // Klasemen global: siapa pun yang bertanding masuk klasemen, jadi pembuatan
+  // pertandingan turnamen tidak boleh diblokir oleh tabel tournament_participants.
+  assert.doesNotMatch(matchService, /Semua pemain harus terdaftar dan sudah diterima/);
+  assert.doesNotMatch(matchService, /Data pendaftar turnamen tidak dapat dibaca/);
+  // Aturan gender dan kategori turnamen tetap dijaga.
+  assert.match(matchService, /assertCategoryGender\(input\.category, roster\.participants, genderById, true\)/);
+  assert.match(matchService, /Kategori pertandingan tidak sesuai dengan kategori turnamen\./);
 });
 
 test("match capacity counts confirmed players only, never pending requests", () => {
