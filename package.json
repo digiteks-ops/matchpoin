@@ -35,7 +35,7 @@
     "test:supabase-perf": "node --test scripts/supabase/perf-audit.test.mjs",
     "test:supabase-frontend-perf": "node --test scripts/supabase/frontend-perf.test.mjs",
     "test:supabase-rls": "node --test scripts/supabase/rls-hardening.test.mjs",
-    "test:unit": "node --test scripts/unit",
+    "test:unit": "node scripts/run-unit-tests.mjs",
     "audit:rls": "node scripts/supabase/rls-audit.mjs",
     "audit:migrations": "node scripts/supabase/migration-drift.mjs",
     "audit:policies": "node scripts/supabase/policy-audit.mjs",
