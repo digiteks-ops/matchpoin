@@ -1,5 +1,7 @@
 ﻿import nextDynamic from "next/dynamic";
 import { requirePageRole } from "@/lib/auth/guards";
+import { hasRole, type AppRole } from "@/lib/auth/roles";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { getAdminSettingsData } from "@/lib/supabase/admin-service";
 import { logError } from "@/lib/errors";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
@@ -15,7 +17,15 @@ export default async function AdminSettingsPage({
 }: {
   searchParams: Promise<{ tab?: string }>;
 }) {
-  await requirePageRole("admin", "/admin/settings");
+  const session = await requirePageRole("admin", "/admin/settings");
+
+  let roles: AppRole[] = [];
+  try {
+    roles = await getUserRoles(session.user.id);
+  } catch (error) {
+    logError("admin.settings.roles", error);
+  }
+  const canDeleteUsers = hasRole(roles, "super_admin");
 
   const { tab } = await searchParams;
   const activeTab = tab || "overview";
@@ -48,6 +58,8 @@ export default async function AdminSettingsPage({
       initialPlayers={data.players}
       initialMatchTotal={data.matchTotal}
       initialSystemHealth={data.systemHealth}
+      canDeleteUsers={canDeleteUsers}
+      currentUserId={session.user.id}
     />
   );
 }

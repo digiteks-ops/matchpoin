@@ -890,6 +890,16 @@ Audit read-only Phase 1 (laporan terpisah, 0 temuan Critical/High) menemukan 8 m
 | CI | `.github/workflows/ci.yml`: trigger juga `release/**`; tambah `npm run test:unit` dan `npm run audit:migrations` (token via secret `SUPABASE_ACCESS_TOKEN`; bila secret belum ada, langkah memberi warning dan dilewati). Drift script kini menerima token dari env (fallback `.env.local`). |
 | Gates | typecheck 0 · lint 0 · unit **592/592** · build sukses · `audit:migrations` BERSIH. |
 
+### Fase O — Manajemen User (hapus akun) + hotfix signup (2026-12-09)
+
+| Langkah | Detail |
+|---|---|
+| Fitur Manajemen User | Tab "Manajemen Pengguna & Pemain" → **Manajemen User** (settings + kartu dashboard). Super Admin mendapat aksi hapus akun (ikon tempat sampah, tersembunyi untuk diri sendiri & sesama Super Admin) dengan dialog konfirmasi ketik email. API `DELETE /api/admin/users/[id]` dijaga `requireApiRole("super_admin")`. |
+| RPC `admin_delete_user` | Migrasi `00087` (+`00089` perbaikan audit, keduanya live & tercatat): hard delete FK-safe dalam satu transaksi. Guard: tidak bisa hapus diri sendiri, akun Super Admin, atau pengguna yang masih mengelola turnamen/komunitas. Menghapus percakapan buatan user, match yang diorganisasi + seluruh turunannya (`rating_history` eksplisit karena tanpa FK), mengalihkan `match_results.submitted_by` ke organizer match, SET NULL kolom RESTRICT/NO ACTION lain, lalu `public.users` + `auth.users`; audit `user.delete` dicatat. Route membersihkan objek storage (avatars/match-proofs/match-results/community-logos) dan menjalankan `mpr_recalculate_all_players()`. |
+| Verifikasi E2E | Temp user: baris publik + auth terhapus, audit tercatat; host + match + participant + konversasi + rating_history terhapus; guard self/super_admin/turnamen/komunitas menolak dengan pesan Indonesia; transaksi rollback saat insert audit gagal (bug 00087 terdeteksi di uji, diperbaiki 00089). 2 user QA dihapus, 0 sisa. |
+| **HOTFIX signup `00088`** | Pendaftaran akun baru GAGAL karena `player_profiles.self_assessed_level` bertipe enum `skill_level` sementara `handle_new_user()` memasukkan TEXT tanpa cast (`ERROR 42804`) — terdeteksi saat membuat user uji. Perbaikan: `starting_level::public.skill_level`. Bukti: admin create user 500→**200**, trigger mengisi users/player_ratings/player_profiles normal. |
+| Gates | typecheck 0 · lint 0 · unit **597/597** · build sukses · `audit:migrations` BERSIH (00087–00089 tercatat). |
+
 ### Deferred (with rationale)
 
 | Item | Why deferred |

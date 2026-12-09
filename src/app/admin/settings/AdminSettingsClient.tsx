@@ -20,6 +20,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  Trash2,
+  X,
 } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { paginationItems } from "@/lib/players/pagination";
@@ -100,6 +102,9 @@ interface AdminSettingsClientProps {
   initialPlayers: PlayerRow[];
   initialMatchTotal: number;
   initialSystemHealth: SystemHealth;
+  /** Hanya Super Admin yang boleh menghapus akun. */
+  canDeleteUsers: boolean;
+  currentUserId: string;
 }
 
 export default function AdminSettingsClient({
@@ -108,6 +113,8 @@ export default function AdminSettingsClient({
   initialPlayers,
   initialMatchTotal,
   initialSystemHealth,
+  canDeleteUsers,
+  currentUserId,
 }: AdminSettingsClientProps) {
   const router = useRouter();
   const [tab, setTab] = useState(resolveTab(activeTab));
@@ -127,6 +134,55 @@ export default function AdminSettingsClient({
   const [userSearch, setUserSearch] = useState("");
   const [userPage, setUserPage] = useState(1);
   const USER_PAGE_SIZE = 20;
+
+  // --- Hapus pengguna (Super Admin) ---------------------------------------
+  const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const openDeleteDialog = (user: UserRow) => {
+    setDeleteTarget(user);
+    setDeleteConfirmText("");
+    setDeleteError(null);
+  };
+
+  const closeDeleteDialog = () => {
+    if (deleteBusy) return;
+    setDeleteTarget(null);
+    setDeleteConfirmText("");
+    setDeleteError(null);
+  };
+
+  const confirmDeleteUser = async () => {
+    if (!deleteTarget) return;
+    if (deleteConfirmText.trim().toLowerCase() !== deleteTarget.email.trim().toLowerCase()) {
+      setDeleteError("Ketik alamat email pengguna dengan benar untuk konfirmasi.");
+      return;
+    }
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      const response = await fetch(`/api/admin/users/${deleteTarget.id}`, { method: "DELETE" });
+      const result = (await response.json().catch(() => null)) as
+        | { success?: boolean; message?: string }
+        | null;
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.message || "Gagal menghapus pengguna. Coba lagi.");
+      }
+      const deletedEmail = deleteTarget.email;
+      setUsers((current) => current.filter((row) => row.id !== deleteTarget.id));
+      setNotice(`Akun ${deletedEmail} berhasil dihapus.`);
+      setDeleteTarget(null);
+      setDeleteConfirmText("");
+      router.refresh();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Gagal menghapus pengguna. Coba lagi.");
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
 
   // --- Manajemen pertandingan: 20 baris/halaman + pencarian global ---------
   const [matchSearchInput, setMatchSearchInput] = useState("");
@@ -256,14 +312,14 @@ export default function AdminSettingsClient({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-3xl font-extrabold font-heading text-slate-900">Pengaturan Admin</h1>
-            <p className="text-slate-600 mt-1 text-sm">Kelola pengguna, pemain, pertandingan, dan sistem.</p>
+            <p className="text-slate-600 mt-1 text-sm">Kelola user, pertandingan, dan sistem.</p>
           </div>
         </div>
 
         <Tabs value={tab} onValueChange={handleTabChange} className="space-y-6">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="overview">Ringkasan Sistem</TabsTrigger>
-            <TabsTrigger value="users">Manajemen Pengguna &amp; Pemain</TabsTrigger>
+            <TabsTrigger value="users">Manajemen User</TabsTrigger>
             <TabsTrigger value="matches">Manajemen Pertandingan</TabsTrigger>
           </TabsList>
 
@@ -366,7 +422,7 @@ export default function AdminSettingsClient({
             <Card className="border-slate-200">
               <CardHeader>
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <CardTitle>Daftar Pengguna &amp; Pemain</CardTitle>
+                  <CardTitle>Daftar User</CardTitle>
                   <div className="relative max-w-xs">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <Input
@@ -382,6 +438,22 @@ export default function AdminSettingsClient({
                 </div>
               </CardHeader>
               <CardContent>
+                {notice && (
+                  <div
+                    role="status"
+                    className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
+                  >
+                    <span>{notice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setNotice(null)}
+                      aria-label="Tutup notifikasi"
+                      className="text-emerald-700 hover:text-emerald-900"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
@@ -393,6 +465,7 @@ export default function AdminSettingsClient({
                         <th className="pb-2">Rekor</th>
                         <th className="pb-2">Profil</th>
                         <th className="pb-2">Dibuat</th>
+                        {canDeleteUsers && <th className="pb-2 text-right">Aksi</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -453,6 +526,25 @@ export default function AdminSettingsClient({
                                 year: "numeric",
                               })}
                             </td>
+                            {canDeleteUsers && (
+                              <td className="py-3 text-right">
+                                {user.id !== currentUserId && !user.is_super_admin ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openDeleteDialog(user)}
+                                    aria-label={`Hapus akun ${user.email}`}
+                                    title="Hapus akun"
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 transition-colors hover:border-red-300 hover:bg-red-50"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                ) : (
+                                  <span className="text-xs text-slate-300" aria-hidden="true">
+                                    —
+                                  </span>
+                                )}
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -766,6 +858,79 @@ export default function AdminSettingsClient({
           </TabsContent>
 
           </Tabs>
+
+        {deleteTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-user-title"
+              className="relative w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+            >
+              <button
+                type="button"
+                onClick={closeDeleteDialog}
+                disabled={deleteBusy}
+                className="absolute right-4 top-4 text-slate-400 hover:text-slate-600 disabled:opacity-50"
+                aria-label="Tutup"
+              >
+                <X className="h-5 w-5" />
+              </button>
+
+              <div className="space-y-2">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-600">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <h3 id="delete-user-title" className="text-lg font-bold font-heading text-slate-900">
+                  Hapus akun pengguna?
+                </h3>
+                <p className="text-sm text-slate-600">
+                  Akun <span className="font-semibold text-slate-900">{deleteTarget.email}</span> akan
+                  dihapus permanen beserta data turunnya (partisipasi, riwayat rating, notifikasi, dan
+                  match yang ia kelola). Tindakan ini tidak dapat dibatalkan.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="delete-user-confirm" className="text-xs font-semibold text-slate-600">
+                  Ketik <span className="font-bold">{deleteTarget.email}</span> untuk konfirmasi
+                </label>
+                <Input
+                  id="delete-user-confirm"
+                  autoComplete="off"
+                  value={deleteConfirmText}
+                  onChange={(event) => setDeleteConfirmText(event.target.value)}
+                  disabled={deleteBusy}
+                  className="border-red-200 bg-red-50/40 text-sm"
+                />
+              </div>
+
+              {deleteError && (
+                <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+                  {deleteError}
+                </p>
+              )}
+
+              <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:justify-end">
+                <Button type="button" variant="outline" onClick={closeDeleteDialog} disabled={deleteBusy}>
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  onClick={confirmDeleteUser}
+                  disabled={
+                    deleteBusy ||
+                    deleteConfirmText.trim().toLowerCase() !== deleteTarget.email.trim().toLowerCase()
+                  }
+                  className="gap-1.5 bg-red-600 text-white hover:bg-red-700"
+                >
+                  {deleteBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                  Hapus Permanen
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

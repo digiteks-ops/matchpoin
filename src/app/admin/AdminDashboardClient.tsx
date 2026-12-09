@@ -305,8 +305,8 @@ export default function AdminDashboardClient({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <Link href="/admin/settings?tab=users" className="p-4 rounded-xl border border-slate-200 hover:border-matchpoin-tense hover:shadow-sm transition-all text-center">
                 <Users className="w-8 h-8 text-blue-600 mx-auto mb-2" />
-                <p className="font-semibold text-slate-900">Manajemen Pengguna &amp; Pemain</p>
-                <p className="text-xs text-slate-500 mt-1">Kelola role, rating, dan profil pemain</p>
+                <p className="font-semibold text-slate-900">Manajemen User</p>
+                <p className="text-xs text-slate-500 mt-1">Kelola role, rating, profil, dan hapus akun</p>
               </Link>
               <Link href="/admin/settings?tab=matches" className="p-4 rounded-xl border border-slate-200 hover:border-matchpoin-tense hover:shadow-sm transition-all text-center">
                 <Calendar className="w-8 h-8 text-amber-600 mx-auto mb-2" />
