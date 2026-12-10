@@ -35,7 +35,7 @@ export async function Footer() {
           {/* Brand Info */}
           <div className="min-w-0 space-y-4">
             <Logo variant="dark" />
-            <p className="max-w-sm text-sm leading-relaxed text-slate-300">
+            <p className="text-sm leading-relaxed text-slate-300">
               Platform matchmaking dan rating independen komunitas tenis pertama di Makassar, menghubungkan pemain untuk bertanding secara adil, terjadwal, dan kompetitif.
             </p>
             <div className="flex items-start gap-2 text-xs font-medium text-matchpoin-tennis">
