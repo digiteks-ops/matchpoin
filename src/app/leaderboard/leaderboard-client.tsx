@@ -362,15 +362,13 @@ export default function LeaderboardClient() {
                 Season 1 Turnamen
               </Badge>
             </div>
-            <p className="text-slate-600 text-xs sm:text-sm max-w-xl leading-relaxed">
-              Peringkat berdasarkan MPR (MatchPoin Rating) dari pertandingan yang telah dikonfirmasi.
-            </p>
-            <p className="text-[11px] text-slate-500 max-w-xl leading-relaxed">
-              MPR setiap pemain berasal dari penilaian diri sendiri saat mendaftar. Pemain
-              dengan status <strong className="font-bold text-slate-600">Kalibrasi (K)</strong>{" "}
-              ditandai di samping nama sampai menyelesaikan 3 pertandingan valid; setelah itu
-              status K hilang dan MPR sepenuhnya mengikuti hasil pertandingan.
-            </p>
+            <ul className="text-slate-600 text-xs sm:text-sm max-w-xl leading-relaxed list-disc pl-4 space-y-0.5">
+              <li>MPR awal berdasarkan penilaian diri sendiri.</li>
+              <li>
+                Status <strong className="font-bold text-slate-600">K (Kalibrasi)</strong> hilang
+                setelah 3 pertandingan valid, rating selanjutnya mengikuti hasil pertandingan.
+              </li>
+            </ul>
           </div>
           <div className="flex gap-2">
             <Link href="/players">
