@@ -118,12 +118,12 @@ function seasonLabel(value: string | null | undefined): string {
   return name.replace(/\s*\b(?:19|20)\d{2}\b\s*$/g, "").trim() || name;
 }
 
-/** Tanggal ISO (YYYY-MM-DD) -> "1 Des 2026"; nilai kosong -> "-". */
-function formatLeagueDate(value: string | null | undefined): string {
+/** Tanggal ISO (YYYY-MM-DD) -> "1 Des"; nilai kosong -> "-". */
+function formatLeagueMonthDay(value: string | null | undefined): string {
   if (!value) return "-";
   const date = new Date(`${value.slice(0, 10)}T00:00:00+08:00`);
   if (Number.isNaN(date.getTime())) return value;
-  return formatIndonesianDate(date, { day: "numeric", month: "short", year: "numeric" });
+  return formatIndonesianDate(date, { day: "numeric", month: "short" });
 }
 
 export default function LeaguePage() {
@@ -335,7 +335,8 @@ export default function LeaguePage() {
                 <div>
                   <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Periode</dt>
                   <dd className="mt-0.5 whitespace-nowrap text-xs font-semibold text-slate-800">
-                    {formatLeagueDate(league?.start_date)} – {formatLeagueDate(league?.end_date)}
+                    {formatLeagueMonthDay(league?.start_date)} - {formatLeagueMonthDay(league?.end_date)}
+                    {league?.end_date ? ` ${league.end_date.slice(0, 4)}` : ""}
                   </dd>
                 </div>
                 <div>
