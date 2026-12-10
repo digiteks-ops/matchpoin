@@ -22,6 +22,11 @@ const dateLabel = (value: string) =>
 
 const dayLabel = (value: string) => formatIndonesianDate(value, { day: "numeric" });
 
+const monthDayLabel = (value: string) =>
+  formatIndonesianDate(value, { day: "numeric", month: "short" });
+
+const yearOf = (value: string) => value.slice(0, 4);
+
 const HERO_BADGES = [
   { icon: Users, label: `${LEAGUE_MAIN_EVENT_SLOTS} Slot per Kategori` },
   { icon: ListChecks, label: "Seleksi Klasemen", href: "/tournament/daftar" },
@@ -47,11 +52,11 @@ const ROADMAP = [
 ];
 
 const TERMS = [
-  `Periode klasemen: ${dateLabel(LEAGUE_START_DATE)} – ${dateLabel(LEAGUE_END_DATE)}.`,
+  `Periode klasemen: ${monthDayLabel(LEAGUE_START_DATE)} - ${monthDayLabel(LEAGUE_END_DATE)} ${yearOf(LEAGUE_END_DATE)}.`,
   "Semua pertandingan terkonfirmasi dihitung.",
   "Peringkat berdasarkan MPR.",
-  "Pemain eks PORDA, PORPROV, atau PON tidak diperbolehkan.",
-  `Main Event berlangsung ${dateLabel(LEAGUE_MAIN_EVENT_START)} – ${dateLabel(LEAGUE_MAIN_EVENT_END)}.`,
+  "Kategori Advanced eks PORDA, PORPROV, atau PON tidak diperbolehkan.",
+  `Main Event (estimasi) ${dayLabel(LEAGUE_MAIN_EVENT_START)} - ${dateLabel(LEAGUE_MAIN_EVENT_END)}.`,
 ];
 
 export default function TournamentsPage() {
