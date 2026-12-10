@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { resolveCommunityLogoUrl } from "@/lib/community/logo";
+import { getPlatformAccountId } from "@/lib/community/platform-account";
 import { isCommunityLogoObjectKey } from "@/lib/community/logo-core.mjs";
 import { logError } from "@/lib/errors";
 import {
@@ -345,12 +346,14 @@ export async function listHostCommunities(
   if (communities.length === 0) return [];
 
   const ids = communities.map((community) => community.id);
+  const platformUserId = await getPlatformAccountId();
+  const memberCountQuery = supabase
+    .from("community_members")
+    .select("community_id")
+    .in("community_id", ids)
+    .eq("status", "approved");
   const [{ data: memberRows }, { data: hostUser }] = await Promise.all([
-    supabase
-      .from("community_members")
-      .select("community_id")
-      .in("community_id", ids)
-      .eq("status", "approved"),
+    platformUserId ? memberCountQuery.neq("user_id", platformUserId) : memberCountQuery,
     supabase.from("users").select("full_name, email").eq("id", hostId).maybeSingle(),
   ]);
 
@@ -391,15 +394,17 @@ export async function getCommunity(
   if (!data) return null;
 
   const community = data as CommunityRecord;
+  const platformUserId = await getPlatformAccountId();
+  const memberCountQuery = supabase
+    .from("community_members")
+    .select("id", { count: "exact", head: true })
+    .eq("community_id", community.id)
+    .eq("status", "approved");
   const [identities, countResult] = await Promise.all([
     community.admin_id
       ? loadMemberIdentities([community.admin_id])
       : Promise.resolve(new Map<string, MemberIdentity>()),
-    supabase
-      .from("community_members")
-      .select("id", { count: "exact", head: true })
-      .eq("community_id", community.id)
-      .eq("status", "approved"),
+    platformUserId ? memberCountQuery.neq("user_id", platformUserId) : memberCountQuery,
   ]);
 
   return {
@@ -418,12 +423,16 @@ export async function listCommunityMembers(
   if (!isCommunityId(communityId)) return [];
 
   const supabase = createClient();
-  const { data, error } = await supabase
+  const platformUserId = await getPlatformAccountId();
+  const memberQuery = supabase
     .from("community_members")
     .select("id, user_id, role, status, joined_at")
     .eq("community_id", communityId)
     .eq("status", "approved")
     .order("joined_at", { ascending: true });
+  const { data, error } = await (platformUserId
+    ? memberQuery.neq("user_id", platformUserId)
+    : memberQuery);
 
   if (error) throw new CommunityError("Gagal memuat anggota komunitas.");
 
@@ -1295,11 +1304,15 @@ export async function listPublicCommunities(
   if (rows.length === 0) return [];
 
   const ids = rows.map((row) => row.id);
-  const { data: memberRows } = await supabase
+  const platformUserId = await getPlatformAccountId();
+  const memberCountQuery = supabase
     .from("community_members")
     .select("community_id")
     .in("community_id", ids)
     .eq("status", "approved");
+  const { data: memberRows } = await (platformUserId
+    ? memberCountQuery.neq("user_id", platformUserId)
+    : memberCountQuery);
 
   const counts = new Map<string, number>();
   for (const row of (memberRows ?? []) as { community_id: string }[]) {

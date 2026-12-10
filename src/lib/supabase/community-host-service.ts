@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { getPlatformAccountId } from "@/lib/community/platform-account";
 import {
   notifyCommunityHostDecision,
   notifyCommunityHostRequest,
@@ -743,12 +744,14 @@ export async function listCommunitiesForAdmin(): Promise<AdminCommunityRow[]> {
   if (rows.length === 0) return [];
 
   const ids = rows.map((row) => row.id);
+  const platformUserId = await getPlatformAccountId();
+  const memberCountQuery = client
+    .from("community_members")
+    .select("community_id")
+    .in("community_id", ids)
+    .eq("status", "approved");
   const [membersResult, hostsResult] = await Promise.all([
-    client
-      .from("community_members")
-      .select("community_id")
-      .in("community_id", ids)
-      .eq("status", "approved"),
+    platformUserId ? memberCountQuery.neq("user_id", platformUserId) : memberCountQuery,
     client.from("community_hosts").select("community_id").in("community_id", ids),
   ]);
 
