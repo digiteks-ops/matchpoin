@@ -114,23 +114,25 @@ export async function ensurePlayerRecords(
         if (ratingError) logError("onboarding.insert_rating", ratingError, { userId });
       })()
     );
-  } else if (existingRating.matches_played === 0 && !existingRating.starting_rating_set_at) {
-    // Baris lama bisa dibuat trigger signup tanpa penanda level. Bila level
-    // tersedia, jadikan jangkar; selain itu biarkan rating apa adanya.
+  } else if (
+    startingLevel &&
+    existingRating.matches_played === 0 &&
+    !existingRating.starting_rating_set_at
+  ) {
+    // Baris lama bisa dibuat trigger signup tanpa penanda level. Jangkar MPR
+    // hanya ditetapkan bila level benar-benar dipilih; tanpa level, biarkan
+    // `starting_rating_set_at` kosong agar onboarding (mis. OAuth) tetap
+    // menanyakan kategori awal.
     writes.push(
       (async () => {
         const { error: ratingError } = await admin
           .from("player_ratings")
-          .update(
-            startingLevel
-              ? {
-                  initial_rating: startingRating,
-                  current_rating: startingRating,
-                  peak_rating: startingRating,
-                  starting_rating_set_at: new Date().toISOString(),
-                }
-              : { starting_rating_set_at: new Date().toISOString() }
-          )
+          .update({
+            initial_rating: startingRating,
+            current_rating: startingRating,
+            peak_rating: startingRating,
+            starting_rating_set_at: new Date().toISOString(),
+          })
           .eq("user_id", userId)
           .is("starting_rating_set_at", null)
           .eq("matches_played", 0);

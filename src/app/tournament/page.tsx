@@ -1,7 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { Calendar, CheckCircle2, Crown, MapPin, ShieldCheck, Swords, Trophy, Users } from "lucide-react";
+import { Calendar, CheckCircle2, Crown, ListChecks, MapPin, ShieldCheck, Swords, Trophy, Users } from "lucide-react";
 import { formatIndonesianDate } from "@/lib/utils";
 import {
   LEAGUE_CATEGORIES,
@@ -25,8 +24,8 @@ const dayLabel = (value: string) => formatIndonesianDate(value, { day: "numeric"
 
 const HERO_BADGES = [
   { icon: Users, label: `${LEAGUE_MAIN_EVENT_SLOTS} Slot per Kategori` },
-  { icon: Trophy, label: "Klasemen Global" },
-  { icon: Crown, label: "Peringkat MPR" },
+  { icon: ListChecks, label: "Seleksi Klasemen", href: "/tournament/daftar" },
+  { icon: Crown, label: "Peringkat MPR", href: "/leaderboard" },
 ];
 
 const ROADMAP = [
@@ -80,36 +79,23 @@ export default function TournamentsPage() {
               <div className="flex flex-wrap items-center gap-2">
                 {HERO_BADGES.map((badge) => {
                   const Icon = badge.icon;
-                  return (
-                    <span
+                  const className = "inline-flex items-center gap-1.5 rounded-full bg-matchpoin-tennis/90 px-3 py-1.5 text-xs font-bold text-matchpoin-navy";
+                  return badge.href ? (
+                    <Link
                       key={badge.label}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-matchpoin-tennis/90 px-3 py-1.5 text-xs font-bold text-matchpoin-navy"
+                      href={badge.href}
+                      className={`${className} transition-colors hover:bg-matchpoin-tennis`}
                     >
+                      <Icon className="h-3.5 w-3.5" />
+                      {badge.label}
+                    </Link>
+                  ) : (
+                    <span key={badge.label} className={className}>
                       <Icon className="h-3.5 w-3.5" />
                       {badge.label}
                     </span>
                   );
                 })}
-              </div>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <Link href="/tournament/daftar">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="border-white/30 bg-white/10 text-xs font-bold text-white hover:bg-white/20 hover:text-white"
-                  >
-                    Seleksi Klasemen
-                  </Button>
-                </Link>
-                <Link href="/leaderboard">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="border-white/30 bg-white/10 text-xs font-bold text-white hover:bg-white/20 hover:text-white"
-                  >
-                    Lihat Peringkat MPR
-                  </Button>
-                </Link>
               </div>
             </div>
 

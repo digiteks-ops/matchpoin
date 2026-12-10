@@ -751,7 +751,7 @@ export function MatchDetailClient({
   // Daftar permohonan bergabung terlihat oleh semua pengunjung (host maupun
   // pemain) supaya peserta lain tahu siapa yang sedang menunggu slot.
   // Tombol Terima/Tolak tetap hanya dirender untuk penyelenggara.
-  const showPendingRequests = match.pendingRequests.length > 0 && match.status === "open";
+  const showPendingRequests = match.pendingRequests.length > 0;
 
   const pendingRequestsCard = (
     <Card className="border-slate-200">

@@ -45,6 +45,7 @@ function StartingRatingInfo() {
   const [alreadySet, setAlreadySet] = useState(false);
   const [currentRating, setCurrentRating] = useState<number | null>(null);
   const [level, setLevel] = useState<SkillLevel>("novice");
+  const [accountRole, setAccountRole] = useState<"player" | "host">("player");
 
   useEffect(() => {
     let cancelled = false;
@@ -96,7 +97,7 @@ function StartingRatingInfo() {
       const response = await fetch("/api/profile/starting-level", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ level }),
+        body: JSON.stringify({ level, role: accountRole }),
       });
       const result = (await response.json()) as {
         success?: boolean;
@@ -111,6 +112,30 @@ function StartingRatingInfo() {
       setCurrentRating(result.startingRating ?? null);
       setAlreadySet(true);
       setIsSaving(false);
+
+      // Nomor WhatsApp tetap wajib untuk akun Google baru; callback OAuth
+      // melewati langkah ini karena onboarding ditangani di sini.
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
+          const { data: account } = await supabase
+            .from("users")
+            .select("phone")
+            .eq("id", user.id)
+            .maybeSingle();
+          if (!account?.phone) {
+            router.replace(`/profile/edit?required=phone&next=${encodeURIComponent(safeNext)}`);
+            router.refresh();
+            return;
+          }
+        }
+      } catch {
+        // Bila pemeriksaan gagal, lanjut ke tujuan semula.
+      }
+
       router.replace(safeNext);
       router.refresh();
     } catch {
@@ -143,7 +168,7 @@ function StartingRatingInfo() {
           <CardDescription>
             {alreadySet
               ? "MPR awal sudah ditetapkan. Kategori dan rating bergerak dari hasil pertandingan."
-              : "Pilih kategori awal Anda. Setiap kategori punya MPR awal yang berbeda."}
+              : "Lengkapi pendaftaran seperti formulir email: pilih peran, kategori awal, dan MPR awal Anda."}
           </CardDescription>
         </CardHeader>
 
@@ -170,6 +195,61 @@ function StartingRatingInfo() {
             </div>
           ) : (
             <>
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-700">Daftar Sebagai</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <label
+                    className={`cursor-pointer rounded-xl border p-3 transition-colors ${
+                      accountRole === "player"
+                        ? "border-matchpoin-navy bg-court ring-1 ring-matchpoin-navy"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="accountRole"
+                      value="player"
+                      checked={accountRole === "player"}
+                      onChange={() => setAccountRole("player")}
+                      className="sr-only"
+                      disabled={isSaving}
+                    />
+                    <span className="block text-sm font-bold text-slate-900">Pemain</span>
+                    <span className="mt-1 block text-[11px] leading-snug text-slate-500">
+                      Bergabung dan bertanding di komunitas.
+                    </span>
+                  </label>
+                  <label
+                    className={`cursor-pointer rounded-xl border p-3 transition-colors ${
+                      accountRole === "host"
+                        ? "border-matchpoin-navy bg-court ring-1 ring-matchpoin-navy"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="accountRole"
+                      value="host"
+                      checked={accountRole === "host"}
+                      onChange={() => setAccountRole("host")}
+                      className="sr-only"
+                      disabled={isSaving}
+                    />
+                    <span className="block text-sm font-bold text-slate-900">Host</span>
+                    <span className="mt-1 block text-[11px] leading-snug text-slate-500">
+                      Kelola komunitas dan buat pertandingan.
+                    </span>
+                  </label>
+                </div>
+                {accountRole === "host" && (
+                  <p className="text-[11px] leading-snug text-slate-500">
+                    Pengajuan host akan ditinjau Super Admin sebelum fitur host aktif.
+                  </p>
+                )}
+              </div>
+
+              <p className="text-xs font-semibold text-slate-700">Kategori Awal &amp; MPR Awal</p>
+
               <div className="space-y-1.5">
                 {MPR_PLAYER_LEVELS.map((option) => (
                   <label

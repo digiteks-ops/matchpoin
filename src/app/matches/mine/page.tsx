@@ -170,7 +170,7 @@ export default async function MyMatchesPage() {
         )}
 
         {sections.map((section) => (
-          <CollapsibleSection key={section.key}>
+          <CollapsibleSection key={section.key} defaultOpen={section.key === "upcoming"}>
             <summary className="flex cursor-pointer list-none items-start justify-between gap-3 marker:hidden [&::-webkit-details-marker]:hidden">
               <div className="min-w-0">
                 <h2 className="flex items-center gap-2 font-heading text-lg font-extrabold text-slate-900">
