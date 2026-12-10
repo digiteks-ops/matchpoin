@@ -374,9 +374,8 @@ export default function LeaguePage() {
             <div className="min-w-0">
               <h2 className="font-heading text-base font-bold text-slate-900">Seleksi Main Event</h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Peserta Main Event dipilih dari peringkat teratas leaderboard masing-masing
-                kategori, sesuai kuota {LEAGUE_MAIN_EVENT_SLOTS} slot pemain/tim. Peringkat teratas
-                setiap kategori berhak mendapatkan slot Main Event.
+                Peringkat teratas leaderboard berhak mendaftar pada Main Event sesuai kuota{" "}
+                {LEAGUE_MAIN_EVENT_SLOTS} slot pemain/tim di setiap kategori.
               </p>
               <p className="mt-3 text-xs font-semibold text-slate-700">Syarat Main Event:</p>
               <ul className="mt-1 list-inside list-disc space-y-1 text-xs leading-relaxed text-slate-500">
