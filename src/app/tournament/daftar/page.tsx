@@ -304,10 +304,10 @@ export default function LeaguePage() {
           </Badge>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:gap-2">
           {CATEGORIES.map((c) => (
             <button key={c.id} onClick={() => setCategory(c.id)}
-              className={`whitespace-nowrap rounded-lg border px-4 py-2 text-xs font-semibold transition-all ${category === c.id ? "bg-matchpoin-navy text-white border-matchpoin-navy" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"}`}>
+              className={`whitespace-nowrap rounded-lg border px-2 py-1.5 text-center text-[11px] font-semibold transition-all sm:px-4 sm:py-2 sm:text-xs ${category === c.id ? "bg-matchpoin-navy text-white border-matchpoin-navy" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"}`}>
               {c.label}
             </button>
           ))}
