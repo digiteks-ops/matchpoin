@@ -317,10 +317,25 @@ export default function AdminSettingsClient({
         </div>
 
         <Tabs value={tab} onValueChange={handleTabChange} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="overview">Ringkasan Sistem</TabsTrigger>
-            <TabsTrigger value="users">Manajemen User</TabsTrigger>
-            <TabsTrigger value="matches">Manajemen Pertandingan</TabsTrigger>
+          <TabsList className="grid w-full grid-cols-3 items-stretch">
+            <TabsTrigger
+              value="overview"
+              className="h-auto whitespace-normal px-1.5 py-2 text-center text-[11px] leading-snug sm:px-3 sm:text-sm"
+            >
+              Ringkasan Sistem
+            </TabsTrigger>
+            <TabsTrigger
+              value="users"
+              className="h-auto whitespace-normal px-1.5 py-2 text-center text-[11px] leading-snug sm:px-3 sm:text-sm"
+            >
+              Manajemen User
+            </TabsTrigger>
+            <TabsTrigger
+              value="matches"
+              className="h-auto whitespace-normal px-1.5 py-2 text-center text-[11px] leading-snug sm:px-3 sm:text-sm"
+            >
+              Manajemen Pertandingan
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview">
