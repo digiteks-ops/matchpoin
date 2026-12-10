@@ -21,6 +21,8 @@ export const metadata = {
 const dateLabel = (value: string) =>
   formatIndonesianDate(value, { day: "numeric", month: "long", year: "numeric" });
 
+const dayLabel = (value: string) => formatIndonesianDate(value, { day: "numeric" });
+
 const HERO_BADGES = [
   { icon: Users, label: `${LEAGUE_MAIN_EVENT_SLOTS} Slot per Kategori` },
   { icon: Trophy, label: "Klasemen Global" },
@@ -71,7 +73,7 @@ export default function TournamentsPage() {
                 <p className="mt-2 font-heading text-lg font-bold uppercase tracking-wide text-matchpoin-tennis sm:text-xl">
                   Turnamen Tennis Komunitas · Season 1 – Makassar
                 </p>
-                <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300">
+                <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:whitespace-nowrap">
                   Pertandingan terkonfirmasi dihitung dalam klasemen global dan MatchPoin Rating (MPR).
                 </p>
               </div>
@@ -96,7 +98,7 @@ export default function TournamentsPage() {
                     size="sm"
                     className="border-white/30 bg-white/10 text-xs font-bold text-white hover:bg-white/20 hover:text-white"
                   >
-                    Lihat Klasemen Global
+                    Seleksi Klasemen
                   </Button>
                 </Link>
                 <Link href="/leaderboard">
@@ -120,13 +122,12 @@ export default function TournamentsPage() {
                 <p className="text-xs text-slate-300">s.d. {dateLabel(LEAGUE_END_DATE)}</p>
               </div>
               <div className="rounded-xl bg-gradient-to-br from-[#A6FF00] to-[#84CC00] p-4 text-ink">
-                <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider">
-                  <Trophy className="h-3.5 w-3.5" /> Main Event
+                <p className="flex items-center gap-2 whitespace-nowrap text-[11px] font-bold uppercase tracking-wider">
+                  <Trophy className="h-3.5 w-3.5" /> Main Event: (estimasi)
                 </p>
-                <p className="mt-2 text-sm font-bold">
-                  {dateLabel(LEAGUE_MAIN_EVENT_START)}
+                <p className="mt-2 whitespace-nowrap text-sm font-bold">
+                  {dayLabel(LEAGUE_MAIN_EVENT_START)}–{dateLabel(LEAGUE_MAIN_EVENT_END)}
                 </p>
-                <p className="text-xs">s.d. {dateLabel(LEAGUE_MAIN_EVENT_END)}</p>
               </div>
             </div>
           </div>

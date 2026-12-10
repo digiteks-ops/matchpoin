@@ -8,7 +8,7 @@
 // Satu entri tunggal = 1 pemain. Ganda = pasangan pada satu tim di satu
 // pertandingan (dua pemain yang bermain bersama). Peringkat: MatchPoin Rating
 // (MPR) tertinggi; kemenangan, selisih game, dan game dimenangkan hanya menjadi
-// penentu bila MPR sama. Main Event diikuti 8 besar Beginner + 8 besar
+// penentu bila MPR sama. Main Event menyediakan 8 slot Beginner + 8 slot
 // Intermediate setiap kategori (Advanced tampil sebagai informasi, tanpa slot).
 
 import { ratingTierOf } from "../rating/rating-tier-core.mjs";
@@ -29,7 +29,7 @@ export function qualificationClassOfRating(rating) {
 }
 
 /**
- * Pilih entry yang lolos Main Event: 8 besar Beginner + 8 besar Intermediate.
+ * Pilih entry yang lolos Main Event: 8 slot Beginner + 8 slot Intermediate.
  * `rows` harus sudah urut peringkat untuk SATU kategori. Advanced tidak
  * memperebutkan slot.
  *

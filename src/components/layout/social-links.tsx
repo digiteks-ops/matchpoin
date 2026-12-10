@@ -52,7 +52,7 @@ export function SocialLinks({
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Instagram Matchpoin"
-        className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${linkClass}`}
+        className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-medium transition-colors ${linkClass}`}
       >
         <Instagram className="h-4 w-4" aria-hidden="true" />
         <span>{SOCIALS.instagramHandle}</span>
@@ -62,7 +62,7 @@ export function SocialLinks({
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Threads Matchpoin"
-        className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${linkClass}`}
+        className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-medium transition-colors ${linkClass}`}
       >
         <ThreadsIcon className="h-4 w-4" />
         <span>{SOCIALS.threadsHandle}</span>
@@ -72,7 +72,7 @@ export function SocialLinks({
         target="_blank"
         rel="noopener noreferrer"
         aria-label="TikTok Matchpoin"
-        className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${linkClass}`}
+        className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-medium transition-colors ${linkClass}`}
       >
         <TikTokIcon className="h-4 w-4" />
         <span>{SOCIALS.tiktokHandle}</span>
