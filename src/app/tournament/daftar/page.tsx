@@ -376,12 +376,13 @@ export default function LeaguePage() {
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
                 Peserta Main Event dipilih dari peringkat teratas leaderboard masing-masing
                 kategori, sesuai kuota {LEAGUE_MAIN_EVENT_SLOTS} slot pemain/tim. Peringkat teratas
-                setiap kategori berhak mendapatkan slot Main Event, dengan tetap memenuhi
-                persyaratan peserta.
+                setiap kategori berhak mendapatkan slot Main Event.
               </p>
-              <p className="mt-3 text-xs leading-relaxed text-slate-500">
-                Syarat Main Event: {LEAGUE_ELIGIBILITY_STATEMENT}
-              </p>
+              <p className="mt-3 text-xs font-semibold text-slate-700">Syarat Main Event:</p>
+              <ul className="mt-1 list-inside list-disc space-y-1 text-xs leading-relaxed text-slate-500">
+                <li>{LEAGUE_ELIGIBILITY_STATEMENT}</li>
+                <li>Minimal ikut 10x pertandingan di MatchPoin.</li>
+              </ul>
               <Link href="/leaderboard" className="mt-4 inline-flex">
                 <Button variant="tennis" size="sm" className="font-bold text-matchpoin-navy">
                   Lihat Leaderboard →
