@@ -499,7 +499,8 @@ export function MatchSettingsPanel({ match, cities }: MatchSettingsPanelProps) {
                 placeholder="Kosongkan untuk default"
               />
               <p className="text-[11px] text-slate-500">
-                Kapasitas tidak akan turun di bawah jumlah peserta aktif.
+                Jumlah pemain ditentukan host. Kapasitas tidak turun di bawah pemain
+                terkonfirmasi; permohonan yang masih menunggu tidak dihitung.
               </p>
             </div>
           </div>

@@ -205,6 +205,10 @@ export function MexicanoScheduler({
   const [players, setPlayers] = useState<SelectedPlayer[]>([]);
   const [mode, setMode] = useState<MexicanoMode>("doubles");
   const [matchCount, setMatchCount] = useState(STARTING_MATCHES);
+  // Teks kolom "Jumlah Match" dipisah dari angka jadwal supaya host bisa
+  // mengosongkan kolom dulu saat mengganti angkanya. Angka baru baru dipakai
+  // setelah Enter atau saat kolom ditinggalkan.
+  const [matchCountText, setMatchCountText] = useState(String(STARTING_MATCHES));
   const [rounds, setRounds] = useState<MexicanoRound[]>([]);
   const [seedOrder, setSeedOrder] = useState<string[]>([]);
   const [meta, setMeta] = useState<ScheduleMeta | null>(null);
@@ -347,6 +351,12 @@ export function MexicanoScheduler({
     if (!canGenerate || maxMatches <= 0) return;
     if (matchCount > maxMatches) setMatchCount(maxMatches);
   }, [canGenerate, maxMatches, matchCount]);
+
+  // Kolom jumlah match selalu mengikuti angka jadwal terbaru, kecuali saat host
+  // sedang mengetik (mis. menghapus isi kolom untuk mengganti angkanya).
+  useEffect(() => {
+    setMatchCountText(String(matchCount));
+  }, [matchCount]);
 
   // Kategori skor diturunkan otomatis dari mode dan susunan pemain, karena
   // rating Mexicano dihitung per individu. Host tidak perlu memilih manual.
@@ -680,7 +690,14 @@ export function MexicanoScheduler({
     }
   };
 
-  const changeMatchCount = (value: number) => {
+  /**
+   * Terapkan jumlah match baru ke jadwal.
+   *
+   * Mengembalikan jumlah match yang benar-benar dipakai supaya kolom input bisa
+   * kembali ke angka jadwal saat ketikan host ditolak (di atas batas, atau di
+   * bawah hasil yang sudah tersimpan).
+   */
+  const changeMatchCount = (value: number): number => {
     const max = Math.max(1, maxMatchesForRoster(players, mode));
     const target = Math.min(max, Math.max(1, Math.floor(value) || 1));
     const current = flatMatches.length;
@@ -691,7 +708,7 @@ export function MexicanoScheduler({
     if (scheduleLocked) {
       if (target === current) {
         setMatchCount(current);
-        return;
+        return current;
       }
       if (target > current) {
         const next = appendRounds({
@@ -706,7 +723,7 @@ export function MexicanoScheduler({
           setMatchCount(current);
           setError("Tidak dapat menambah match. Periksa jumlah pemain terkonfirmasi.");
           setNotice(null);
-          return;
+          return current;
         }
         const added = flattenRounds(next).length;
         setRounds(next);
@@ -716,7 +733,7 @@ export function MexicanoScheduler({
         setNotice(
           `${added - current} match ditambahkan. Match yang sudah tersimpan tidak berubah.`
         );
-        return;
+        return added;
       }
       if (target < savedMatchFloor) {
         setMatchCount(current);
@@ -724,7 +741,7 @@ export function MexicanoScheduler({
           `Minimal ${savedMatchFloor} match karena ada hasil yang sudah tersimpan.`
         );
         setNotice(null);
-        return;
+        return current;
       }
       const keep = new Set(flatMatches.slice(0, target).map((match) => match.id));
       const nextRounds = rounds
@@ -743,7 +760,7 @@ export function MexicanoScheduler({
       });
       setError(null);
       setNotice(`Jumlah match diubah menjadi ${target}.`);
-      return;
+      return target;
     }
 
     setMatchCount(target);
@@ -756,6 +773,23 @@ export function MexicanoScheduler({
         { seedOrder }
       );
     }
+    return target;
+  };
+
+  /**
+   * Simpan isi kolom jumlah match setelah host selesai mengetik.
+   *
+   * Kolom boleh dikosongkan sementara supaya host bisa menghapus angka lama
+   * lebih dulu. Nilai kosong, nol, atau bukan angka mengembalikan kolom ke
+   * jumlah match yang sedang dipakai — jadwal tidak dipaksa menjadi 1 match.
+   */
+  const commitMatchCount = () => {
+    const parsed = Math.floor(Number(matchCountText));
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setMatchCountText(String(matchCount));
+      return;
+    }
+    setMatchCountText(String(changeMatchCount(parsed)));
   };
 
   const generate = () => {
@@ -1605,12 +1639,23 @@ export function MexicanoScheduler({
                 </Button>
                 <Input
                   id="mexicano-match-count"
-                  type="number"
-                  min={1}
-                  max={maxMatches || undefined}
-                  value={matchCount}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="off"
+                  value={matchCountText}
                   disabled={!canGenerate}
-                  onChange={(event) => changeMatchCount(Number(event.target.value))}
+                  onChange={(event) =>
+                    setMatchCountText(event.target.value.replace(/\D/g, ""))
+                  }
+                  onBlur={commitMatchCount}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      commitMatchCount();
+                      event.currentTarget.blur();
+                    }
+                  }}
                   className="h-9 text-center text-xs font-bold"
                 />
                 <Button

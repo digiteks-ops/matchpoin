@@ -112,10 +112,10 @@ test("jadwal edit memakai WITA dan menolak jam atau tanggal yang salah", () => {
   );
 });
 
-test("kapasitas tidak pernah turun di bawah peserta aktif", () => {
+test("kapasitas tidak pernah turun di bawah peserta yang menempati slot", () => {
   const result = resolveSettingsCapacity({
     requestedOpenSlots: 0,
-    activeRowCount: 4,
+    reservedRowCount: 4,
     hostRowCount: 1,
     minimumPlayers: 2,
     logicalPlayers: 2,
@@ -125,7 +125,7 @@ test("kapasitas tidak pernah turun di bawah peserta aktif", () => {
 
   const roomy = resolveSettingsCapacity({
     requestedOpenSlots: 5,
-    activeRowCount: 1,
+    reservedRowCount: 1,
     hostRowCount: 1,
     minimumPlayers: 2,
     logicalPlayers: 2,
@@ -134,11 +134,33 @@ test("kapasitas tidak pernah turun di bawah peserta aktif", () => {
   assert.equal(roomy.openSlots, 5);
 });
 
+test("permohonan slot yang belum diterima tidak menahan jumlah pemain", () => {
+  // Host memutuskan kapasitas. Baris pending tidak ikut dihitung sebagai
+  // reservedRowCount, jadi host tetap boleh menurunkan jumlah pemain selama
+  // pemain terkonfirmasi masih muat.
+  const pendingOnly = resolveSettingsCapacity({
+    requestedOpenSlots: 1,
+    reservedRowCount: 1,
+    hostRowCount: 1,
+    minimumPlayers: 2,
+    logicalPlayers: 2,
+  });
+  assert.deepEqual(pendingOnly, { capacity: 2, openSlots: 1 });
+
+  // Service menghitung reserved dari status host/confirmed/invited, bukan
+  // semua baris aktif.
+  assert.match(service, /const reservedRows = activeRows\.filter/);
+  assert.match(service, /status === "confirmed" \|\| status === "invited"/);
+  assert.match(service, /reservedRowCount: reservedRows\.length/);
+  assert.doesNotMatch(service, /activeRowCount: activeRows\.length/);
+  assert.match(service, /Jumlah pemain minimal \$\{floor\} untuk pertandingan ini\./);
+});
+
 test("edit default tidak menambah slot melebihi format pertandingan", () => {
   // Host ikut bermain menempati satu slot: tunggal 2 pemain, ganda 4 pemain.
   const single = resolveSettingsCapacity({
     requestedOpenSlots: 1,
-    activeRowCount: 1,
+    reservedRowCount: 1,
     hostRowCount: 1,
     minimumPlayers: 2,
     logicalPlayers: 2,
@@ -147,7 +169,7 @@ test("edit default tidak menambah slot melebihi format pertandingan", () => {
 
   const double = resolveSettingsCapacity({
     requestedOpenSlots: 3,
-    activeRowCount: 1,
+    reservedRowCount: 1,
     hostRowCount: 1,
     minimumPlayers: 4,
     logicalPlayers: 4,
@@ -226,7 +248,7 @@ test("format pertandingan tunggal/ganda dapat diubah setelah dibuat", () => {
   assert.match(service, /nextMatchKind/);
   assert.match(service, /match_kind: nextMatchKind/);
   assert.match(service, /womens_doubles/);
-  assert.match(service, /Ubah ke tunggal hanya bisa bila peserta aktif maksimal 2 orang\./);
+  assert.match(service, /Ubah ke tunggal hanya bisa bila peserta terkonfirmasi maksimal 2 orang\./);
 });
 
 test("jam mulai dan selesai digabung menjadi satu kolom Jadwal Match", () => {

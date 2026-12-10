@@ -39,7 +39,8 @@ export interface SettingsCapacity {
 
 export function resolveSettingsCapacity(input: {
   requestedOpenSlots?: number | string | null;
-  activeRowCount?: number | null;
+  /** Baris yang sudah menempati slot: host, terkonfirmasi, dan undangan. */
+  reservedRowCount?: number | null;
   hostRowCount?: number | null;
   minimumPlayers?: number | null;
   logicalPlayers?: number | null;

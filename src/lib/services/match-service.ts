@@ -1938,9 +1938,11 @@ export async function updateMatchLineup(
  * Mengubah jumlah pemain (kapasitas) Open Match setelah pertandingan dibuat.
  *
  * Hanya penyelenggara, hanya selama pendaftaran masih dibuka, dan tidak boleh
- * lebih kecil dari jumlah baris peserta aktif (terkonfirmasi, menunggu, atau
- * diundang) agar tidak ada slot yang tiba-tiba hilang. Kapasitas baru langsung
- * dipakai RPC join dan panel pemain komunitas.
+ * lebih kecil dari jumlah pemain yang sudah menempati slot (host,
+ * terkonfirmasi, dan undangan) agar tidak ada pemain yang tiba-tiba kehilangan
+ * slot. Permohonan yang masih menunggu persetujuan tidak dihitung: jumlah
+ * pemain sepenuhnya ditentukan host. Kapasitas baru langsung dipakai RPC join
+ * dan panel pemain komunitas.
  */
 export async function updateMatchCapacity(
   matchId: string,
@@ -1990,7 +1992,17 @@ export async function updateMatchCapacity(
     left_at: string | null;
   }>).filter((row) => row.left_at === null);
 
-  const floor = Math.max(minimum, activeRows.length);
+  // Jumlah pemain ditentukan host. Permohonan slot yang masih "pending" belum
+  // menempati slot, jadi tidak boleh menahan host menurunkan kapasitas. Yang
+  // menjadi lantai hanya peserta yang sudah pasti mengisi slot: host, pemain
+  // terkonfirmasi, dan undangan yang masih berlaku.
+  const reservedRows = activeRows.filter((row) => {
+    if (row.is_organizer) return true;
+    const status = asParticipantMetadata(row.metadata).status;
+    return status === "confirmed" || status === "invited";
+  });
+
+  const floor = Math.max(minimum, reservedRows.length);
   if (capacity < floor) {
     throw new Error(`Jumlah pemain minimal ${floor} untuk pertandingan ini.`);
   }
@@ -2144,10 +2156,13 @@ export interface UpdateMatchSettingsInput {
  *  - ajakan sparring (`is_challenge`) tidak boleh diubah karena lawannya sudah
  *    diundang dan menunggu jawaban;
  *  - jenis pertandingan (tunggal/ganda) boleh diubah selama format rotasi
- *    (Mexicano) atau jumlah peserta aktif masih sesuai format baru.
+ *    (Mexicano) atau jumlah peserta yang sudah menempati slot masih sesuai
+ *    format baru.
  *
- * Kapasitas (`max_players`) tidak pernah turun di bawah jumlah baris peserta
- * aktif, dan `metadata.open_slots` dihitung ulang dari kapasitas tersebut.
+ * Kapasitas (`max_players`) tidak pernah turun di bawah jumlah pemain yang
+ * sudah menempati slot (host, terkonfirmasi, undangan) — permohonan yang masih
+ * menunggu tidak dihitung karena jumlah pemain ditentukan host — dan
+ * `metadata.open_slots` dihitung ulang dari kapasitas tersebut.
  */
 export async function updateMatchSettings(
   matchId: string,
@@ -2242,21 +2257,32 @@ export async function updateMatchSettings(
     left_at: string | null;
   }>).filter((row) => row.left_at === null);
   const hostRows = activeRows.filter((row) => row.is_organizer).length;
+  // Baris yang benar-benar menempati slot. Permohonan "pending" belum tentu
+  // diterima, jadi tidak ikut menentukan jumlah pemain minimum — host yang
+  // memutuskan kapasitas lewat slot yang dibuka.
+  const reservedRows = activeRows.filter((row) => {
+    if (row.is_organizer) return true;
+    const status = asParticipantMetadata(row.metadata).status;
+    return status === "confirmed" || status === "invited";
+  });
   // Status harus mengikuti kapasitas baru: pertandingan `full` yang slotnya
-  // ditambah kembali `open` agar pemain baru bisa diterima.
+  // ditambah kembali `open` agar pemain baru bisa diterima. Status hanya
+  // dihitung dari pemain terkonfirmasi (undangan belum tentu diterima),
+  // sedangkan lantai kapasitas memakai `reservedRows`.
   const confirmedRows = activeRows.filter(
     (row) => row.is_organizer || asParticipantMetadata(row.metadata).status === "confirmed"
   ).length;
 
   // Format standar (bukan rotasi) tidak bisa menampung lebih dari 2 pemain
-  // aktif saat diubah ke tunggal; minta host mengurangi peserta dahulu.
-  if (nextMatchKind === "single" && meta.format !== "mexicano" && activeRows.length > 2) {
-    throw new Error("Ubah ke tunggal hanya bisa bila peserta aktif maksimal 2 orang.");
+  // yang sudah menempati slot saat diubah ke tunggal; minta host mengurangi
+  // peserta dahulu.
+  if (nextMatchKind === "single" && meta.format !== "mexicano" && reservedRows.length > 2) {
+    throw new Error("Ubah ke tunggal hanya bisa bila peserta terkonfirmasi maksimal 2 orang.");
   }
 
   const capacity = resolveSettingsCapacity({
     requestedOpenSlots: input.openSlots,
-    activeRowCount: activeRows.length,
+    reservedRowCount: reservedRows.length,
     hostRowCount: hostRows,
     minimumPlayers: logicalPlayers,
     logicalPlayers,

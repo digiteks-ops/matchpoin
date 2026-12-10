@@ -21,6 +21,26 @@ test("host dapat mengatur jumlah pemain di samping jumlah match", () => {
   assert.match(capacityRoute, /updateMatchCapacity\(params\.id, user\.id, capacity\)/);
 });
 
+test("kolom jumlah match boleh dikosongkan dulu sebelum diisi angka baru", () => {
+  // Input teks dengan state terpisah supaya host bisa menghapus angka lama
+  // tanpa jadwal langsung dipaksa menjadi 1 match di tengah ketikan.
+  for (const source of [panel, scheduler]) {
+    assert.match(source, /matchCountText/);
+    assert.match(source, /setMatchCountText\(event\.target\.value\.replace\(\/\\D\/g, ""\)\)/);
+    assert.match(source, /onBlur=\{commitMatchCount\}/);
+    assert.match(source, /commitMatchCount/);
+    assert.match(source, /if \(!Number\.isFinite\(parsed\) \|\| parsed < 1\)/);
+  }
+  assert.match(panel, /type="text"\s+inputMode="numeric"\s+pattern="\[0-9\]\*"/);
+  assert.match(scheduler, /type="text"\s+inputMode="numeric"\s+pattern="\[0-9\]\*"/);
+  // Angka baru baru dipakai setelah Enter atau saat kolom ditinggalkan.
+  assert.doesNotMatch(panel, /onChange=\{\(event\) => rebuild\(Number\(event\.target\.value\)/);
+  assert.doesNotMatch(scheduler, /onChange=\{\(event\) => changeMatchCount\(Number\(event\.target\.value\)\)\}/);
+  // Tombol +/- tetap memakai jalur yang sama dan tetap menjaga minimal 1 match.
+  assert.match(panel, /Math\.max\(1, Math\.floor\(count\) \|\| 1\)/);
+  assert.match(scheduler, /Math\.max\(1, Math\.floor\(value\) \|\| 1\)/);
+});
+
 test("open match ganda dengan lebih dari 4 pemain memakai rotasi otomatis", () => {
   assert.match(detail, /const isRotation =/);
   assert.match(detail, /match\.participants\.length > 4/);

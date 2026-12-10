@@ -146,6 +146,10 @@ export function MatchRotationPanel({
     return pairs;
   }, [partnerLocks, players]);
   const [matchCount, setMatchCount] = useState(0);
+  // Teks kolom "Jumlah match" dipisah dari angka jadwal supaya host bisa
+  // menghapus isinya dulu saat mengganti angka. Angka baru dipakai setelah
+  // Enter atau saat kolom ditinggalkan, bukan di setiap ketikan.
+  const [matchCountText, setMatchCountText] = useState("0");
   const [rounds, setRounds] = useState<RotationRound[]>([]);
   const [seedOrder, setSeedOrder] = useState<string[]>([]);
   const [scores, setScores] = useState<Record<string, RotationScoreDraft>>({});
@@ -257,6 +261,11 @@ export function MatchRotationPanel({
   }, [restored, rounds, seedOrder, matchCount, scores, storageKey]);
 
   const maxMatches = Math.max(1, maxMatchesForRoster(players, mode));
+  // Kolom jumlah match selalu mengikuti angka jadwal terbaru, kecuali saat
+  // host sedang mengetik (mis. menghapus isi kolom untuk mengganti angkanya).
+  useEffect(() => {
+    setMatchCountText(String(matchCount));
+  }, [matchCount]);
   const summary = playCountSummary(rounds, players);
   const nameById = useMemo(
     () =>
@@ -372,7 +381,14 @@ export function MatchRotationPanel({
     return floor;
   }, [flatMatches, savedMatchIds]);
 
-  const rebuild = (count: number, order: string[]) => {
+  /**
+   * Terapkan jumlah match baru ke jadwal.
+   *
+   * Mengembalikan jumlah match yang benar-benar dipakai, atau `null` bila
+   * ketikan host ditolak (di atas batas atau di bawah hasil yang sudah
+   * tersimpan) — kolom lalu dikembalikan ke jumlah match yang sedang dipakai.
+   */
+  const rebuild = (count: number, order: string[]): number | null => {
     const target = Math.min(Math.max(1, Math.floor(count) || 1), maxMatches);
 
     // Setelah ada skor tersimpan, jumlah match tetap bisa diubah tanpa
@@ -380,7 +396,7 @@ export function MatchRotationPanel({
     // match ujung yang belum tersimpan.
     if (scheduleLocked) {
       const current = flatMatches.length;
-      if (target === current) return;
+      if (target === current) return current;
       if (target > current) {
         const next = appendRounds({
           rounds,
@@ -392,20 +408,20 @@ export function MatchRotationPanel({
         });
         if (next === rounds) {
           setError("Tidak dapat menambah match. Periksa jumlah pemain terkonfirmasi.");
-          return;
+          return null;
         }
         const added = flattenRounds(next).length;
         setRounds(next);
         setMatchCount(added);
         setError(null);
         setNotice(`${added - current} match ditambahkan. Match tersimpan tidak berubah.`);
-        return;
+        return added;
       }
       if (target < savedMatchFloor) {
         setError(
           `Minimal ${savedMatchFloor} match karena ada hasil yang sudah tersimpan.`
         );
-        return;
+        return null;
       }
       const keep = new Set(flatMatches.slice(0, target).map((match) => match.id));
       setRounds((currentRounds) =>
@@ -424,7 +440,7 @@ export function MatchRotationPanel({
       });
       setError(null);
       setNotice(`Jumlah match diubah menjadi ${target}.`);
-      return;
+      return target;
     }
 
     setMatchCount(target);
@@ -437,6 +453,25 @@ export function MatchRotationPanel({
         partnerLocks: lockPairs,
       })
     );
+    return target;
+  };
+
+  /**
+   * Simpan isi kolom jumlah match setelah host selesai mengetik.
+   *
+   * Kolom boleh dikosongkan sementara supaya host bisa menghapus angka lama
+   * lebih dulu. Nilai kosong, nol, atau bukan angka mengembalikan kolom ke
+   * jumlah match yang sedang dipakai, bukan memaksa jadwal menjadi 1 match.
+   */
+  const commitMatchCount = () => {
+    const parsed = Math.floor(Number(matchCountText));
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setMatchCountText(String(matchCount));
+      return;
+    }
+    const applied = rebuild(parsed, seedOrder);
+    if (applied !== null) setMatchCountText(String(applied));
+    else setMatchCountText(String(matchCount));
   };
 
   /**
@@ -737,11 +772,21 @@ export function MatchRotationPanel({
             <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
               Jumlah match
               <input
-                type="number"
-                min={scheduleLocked ? savedMatchFloor : 1}
-                max={maxMatches}
-                value={matchCount}
-                onChange={(event) => rebuild(Number(event.target.value), seedOrder)}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="off"
+                value={matchCountText}
+                onChange={(event) => setMatchCountText(event.target.value.replace(/\D/g, ""))}
+                onBlur={commitMatchCount}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitMatchCount();
+                    event.currentTarget.blur();
+                  }
+                }}
+                aria-label="Jumlah match"
                 className="h-8 w-16 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700 disabled:bg-slate-100 disabled:text-slate-400"
               />
             </label>

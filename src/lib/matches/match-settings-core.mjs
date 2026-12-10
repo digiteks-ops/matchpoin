@@ -146,20 +146,21 @@ export function normalizeSettingsSchedule({ matchDate, startTime, endTime, now }
  * Hitung kapasitas (`matches.max_players`) dan slot terbuka
  * (`metadata.open_slots`) setelah host mengubah pengaturan pertandingan.
  *
- * Kapasitas tidak boleh turun di bawah jumlah baris peserta aktif
- * (terkonfirmasi, menunggu, atau diundang) agar tidak ada pemain yang tiba-tiba
- * kehilangan slot, dan jumlah slot tidak boleh membuat total pemain kurang dari
- * pemain minimum pertandingan. Data yang dipakai selalu dari baris peserta
- * aktif, bukan kiriman klien.
+ * Jumlah pemain ditentukan host. Kapasitas tidak boleh turun di bawah peserta
+ * yang sudah menempati slot — host, pemain terkonfirmasi, dan undangan yang
+ * masih berlaku — agar tidak ada pemain yang tiba-tiba kehilangan slot.
+ * Permohonan yang masih menunggu persetujuan tidak menempati slot, jadi tidak
+ * ikut menahan kapasitas. Data yang dipakai selalu dari baris peserta, bukan
+ * kiriman klien.
  */
 export function resolveSettingsCapacity({
   requestedOpenSlots,
-  activeRowCount,
+  reservedRowCount,
   hostRowCount,
   minimumPlayers,
   logicalPlayers,
 }) {
-  const active = Math.max(0, toInt(activeRowCount) ?? 0);
+  const reserved = Math.max(0, toInt(reservedRowCount) ?? 0);
   const hostRows = Math.max(0, toInt(hostRowCount) ?? 0);
   const minimum = Math.max(1, toInt(minimumPlayers) ?? 1);
   const logical = Math.max(1, toInt(logicalPlayers) ?? minimum);
@@ -170,10 +171,10 @@ export function resolveSettingsCapacity({
       ? Math.max(0, requested)
       : Math.max(1, minimum - hostRows);
 
-  // Kapasitas minimum: baris peserta aktif dan jumlah pemain inti pertandingan.
-  // `logical` sudah memuat host (tunggal 2, ganda 4), jadi host tidak boleh
-  // ditambahkan lagi ke lantai kapasitas.
-  const capacityFloor = Math.max(active, logical);
+  // Kapasitas minimum: baris peserta yang sudah menempati slot dan jumlah
+  // pemain inti pertandingan. `logical` sudah memuat host (tunggal 2, ganda 4),
+  // jadi host tidak boleh ditambahkan lagi ke lantai kapasitas.
+  const capacityFloor = Math.max(reserved, logical);
   const capacity = Math.max(capacityFloor, hostRows + slots);
   const openSlots = Math.max(1, capacity - hostRows);
 
