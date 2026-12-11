@@ -1,7 +1,5 @@
 ﻿import Link from "next/link";
-import { ArrowLeft, ArrowRight, ClipboardList, Link2, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowLeft } from "lucide-react";
 import { requirePageHost } from "@/lib/auth/guards";
 import { logError } from "@/lib/errors";
 import { listHostCommunities } from "@/lib/supabase/community-service";
@@ -97,101 +95,6 @@ export default async function CreateHostMatchPage() {
           currentUserId={hostId}
           isHost
         />
-
-        <div className="space-y-3 pt-2">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-            Format lain
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Card className="flex flex-col border-slate-200">
-              <CardHeader className="pb-3">
-                <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-matchpoin-tennis/15">
-                  <Sparkles className="h-4 w-4 text-matchpoin-navy" />
-                </div>
-                <CardTitle className="text-lg">Mexicano</CardTitle>
-                <CardDescription className="text-xs">
-                  Format ganda 2 vs 2 atau tunggal 1 vs 1. Pilih pemain terdaftar
-                  MATCHPOIN, atur total match, lalu catat semua skor sekaligus.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="mt-auto flex flex-col gap-3">
-                <ul className="space-y-1.5 text-[11px] text-slate-500">
-                  <li>• Jadwal seimbang dan jumlah bermain merata</li>
-                  <li>• Skor per match dengan kategori otomatis</li>
-                  <li>• Submit semua match dalam satu kali klik</li>
-                </ul>
-                <Button
-                  asChild
-                  variant="tennis"
-                  size="sm"
-                  className="w-full gap-1.5 font-bold text-matchpoin-navy"
-                >
-                  <Link href="/host/matches/mexicano">
-                    Buat Daftar Mexicano
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="flex flex-col border-slate-200">
-              <CardHeader className="pb-3">
-                <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100">
-                  <Link2 className="h-4 w-4 text-emerald-700" />
-                </div>
-                <CardTitle className="text-lg">Mexicano Pasangan Tetap</CardTitle>
-                <CardDescription className="text-xs">
-                  Format ganda dengan pasangan yang dikunci sepanjang sesi. Pemain
-                  tanpa pasangan tetap ikut rotasi seperti biasa.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="mt-auto flex flex-col gap-3">
-                <ul className="space-y-1.5 text-[11px] text-slate-500">
-                  <li>• Kunci dua pemain agar selalu bermain bersama</li>
-                  <li>• Rotasi istirahat tetap adil per pasangan</li>
-                  <li>• Cocok untuk liga pasangan atau sparring rutin</li>
-                </ul>
-                <Button
-                  asChild
-                  variant="outline"
-                  size="sm"
-                  className="w-full gap-1.5 border-emerald-200 font-bold text-emerald-800 hover:bg-emerald-50"
-                >
-                  <Link href="/host/matches/mexicano?pairs=1">
-                    Buat Pasangan Tetap
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="flex flex-col border-slate-200">
-              <CardHeader className="pb-3">
-                <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100">
-                  <ClipboardList className="h-4 w-4 text-slate-600" />
-                </div>
-                <CardTitle className="text-lg">Catat Hasil</CardTitle>
-                <CardDescription className="text-xs">
-                  Catat skor akhir pertandingan, lengkap dengan foto bukti untuk
-                  dikonfirmasi pemain. Hasil pertandingan langsung dihitung ke MPR.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="mt-auto flex flex-col gap-3">
-                <ul className="space-y-1.5 text-[11px] text-slate-500">
-                  <li>• Susun tim dan isi skor race to 6</li>
-                  <li>• Lampirkan foto bukti wajib</li>
-                  <li>• Hasil pertandingan memengaruhi MPR pemain</li>
-                </ul>
-                <Button asChild variant="outline" size="sm" className="w-full gap-1.5">
-                  <Link href="/host/matches/record">
-                    Catat Hasil
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
       </div>
     </div>
   );
