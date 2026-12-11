@@ -275,11 +275,13 @@ export default function AdminSettingsClient({
   const userRangeEnd = filteredUsers.length === 0 ? 0 : userRangeStart + paginatedUsers.length - 1;
 
   const getRoleBadges = (roles: string) => {
-    const roleList = roles.split(",");
+    const roleList = Array.from(new Set(roles.split(",").map((role) => role.trim()).filter(Boolean)));
     return roleList.map((role) => {
       if (role === "super_admin") return <Badge key={role} variant="destructive" className="gap-1"><ShieldCheck className="w-3 h-3" />Super Admin</Badge>;
       if (role === "admin") return <Badge key={role} variant="secondary" className="gap-1"><ShieldCheck className="w-3 h-3" />Admin</Badge>;
-      return <Badge key={role} variant="outline">Pemain</Badge>;
+      if (role === "host") return <Badge key={role} variant="success">Host</Badge>;
+      if (role === "player") return <Badge key={role} variant="outline">Pemain</Badge>;
+      return null;
     });
   };
 
