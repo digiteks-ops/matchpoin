@@ -403,7 +403,7 @@ export function HostRecordMatchForm({
               className="gap-1.5 font-bold text-matchpoin-navy"
             >
               <Plus className="h-4 w-4" />
-              Tambah +1 Match
+              1 Match
             </Button>
             <Link href={`/matches/${savedMatchId}`}>
               <Button type="button" variant="outline" className="gap-1.5">
@@ -434,7 +434,7 @@ export function HostRecordMatchForm({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="matchTime">Jam Pertandingan (WITA)</Label>
+            <Label htmlFor="matchTime">Jam Pertandingan</Label>
             <Input
               id="matchTime"
               type="time"

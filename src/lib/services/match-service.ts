@@ -236,6 +236,8 @@ type MatchMetadata = {
   court_city?: string | null;
   court_address?: string | null;
   manual_court?: boolean;
+  court_tbd?: boolean;
+  meet_fee_per_player?: number | null;
   end_time?: string | null;
   open_slots?: number | null;
   [key: string]: unknown;
@@ -613,6 +615,15 @@ export async function createOpenMatch(
   const manualCourtName = (input.courtName ?? "").trim();
   const manualProvince = (input.province ?? "").trim();
   const manualCity = (input.cityName ?? "").trim();
+  const courtTbd = input.courtTbd === true;
+  // Biaya pertemuan per pemain (rupiah). Nilai tidak valid/samar diabaikan
+  // supaya pertandingan tanpa biaya tetap bisa dibuat.
+  const meetFeePerPlayer =
+    typeof input.meetFeePerPlayer === "number" &&
+    Number.isInteger(input.meetFeePerPlayer) &&
+    input.meetFeePerPlayer >= 0
+      ? input.meetFeePerPlayer
+      : null;
   let resolvedCourtId: string | null = input.courtId ?? null;
 
   if (resolvedCourtId) {
@@ -625,7 +636,7 @@ export async function createOpenMatch(
     if (!court) throw new Error("Lapangan tidak ditemukan.");
     if (court.status !== "available") throw new Error("Lapangan sedang tidak tersedia.");
   } else {
-    if (manualCourtName.length < 2) {
+    if (!courtTbd && manualCourtName.length < 2) {
       throw new Error("Nama lapangan minimal 2 karakter.");
     }
     if (!manualProvince) {
@@ -875,12 +886,15 @@ export async function createOpenMatch(
     court_switch_at: input.courtSwitchAt ?? DEFAULT_COURT_SWITCH_AT,
     court_swapped: false,
     manual_court: !resolvedCourtId,
-    court_name: manualCourtName || null,
+    court_tbd: courtTbd,
+    court_name: courtTbd ? null : manualCourtName || null,
     court_province: manualProvince || null,
     court_city: manualCity || null,
-    court_address: manualCourtName
-      ? [manualCourtName, manualCity, manualProvince].filter(Boolean).join(", ")
-      : null,
+    court_address:
+      !courtTbd && manualCourtName
+        ? [manualCourtName, manualCity, manualProvince].filter(Boolean).join(", ")
+        : null,
+    meet_fee_per_player: meetFeePerPlayer,
     // Phase 2: pilihan host disimpan juga di metadata supaya terbaca tanpa
     // perubahan skema dan mudah ditampilkan di kartu pertandingan.
     match_kind: matchKind,
@@ -3430,7 +3444,14 @@ function buildMatchDetail(
     courtName:
       court?.name ||
       (typeof meta.court_name === "string" && meta.court_name.trim()) ||
-      "Lapangan tidak diketahui",
+      (meta.court_tbd === true ? "Lapangan belum ditentukan" : "Lapangan tidak diketahui"),
+    courtTbd: meta.court_tbd === true,
+    meetFeePerPlayer:
+      meta.meet_fee_per_player !== null &&
+      meta.meet_fee_per_player !== undefined &&
+      Number.isFinite(Number(meta.meet_fee_per_player))
+        ? Number(meta.meet_fee_per_player)
+        : null,
     courtAddress:
       court?.address ||
       (typeof meta.court_address === "string" && meta.court_address.trim()) ||

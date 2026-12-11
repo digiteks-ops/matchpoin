@@ -71,6 +71,17 @@ export async function POST(request: Request) {
 
   const title = text(payload.title);
   const courtName = text(payload.courtName);
+  const courtTbd = payload.courtTbd === true;
+  // Biaya pertemuan per pemain (rupiah). Kosong/negatif/pecahan diabaikan.
+  const rawMeetFee = payload.meetFeePerPlayer;
+  const meetFeeNumber =
+    typeof rawMeetFee === "number"
+      ? rawMeetFee
+      : rawMeetFee === null || rawMeetFee === undefined || String(rawMeetFee).trim() === ""
+        ? Number.NaN
+        : Number(String(rawMeetFee).trim());
+  const meetFeePerPlayer =
+    Number.isInteger(meetFeeNumber) && meetFeeNumber >= 0 ? meetFeeNumber : null;
   const matchDate = text(payload.matchDate);
   const startTime = text(payload.startTime);
   const endTime = text(payload.endTime);
@@ -81,7 +92,7 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-  if (courtName.length < 2) {
+  if (!courtTbd && courtName.length < 2) {
     return NextResponse.json(
       { success: false, message: "Nama lapangan minimal 2 karakter." },
       { status: 400 }
@@ -210,6 +221,8 @@ export async function POST(request: Request) {
       title,
       description: text(payload.description) || undefined,
       courtName,
+      courtTbd,
+      meetFeePerPlayer,
       province: text(payload.province) || undefined,
       cityName: text(payload.cityName) || undefined,
       matchDate,

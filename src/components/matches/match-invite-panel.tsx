@@ -302,7 +302,7 @@ export function MatchInvitePanel({
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <Users className="h-4 w-4 text-matchpoin-tennis" />
-          Undang Pemain Berdasarkan Rating
+          Undang Pemain
         </CardTitle>
         <CardDescription className="text-xs">
           Masukkan satu rating target. Kandidat otomatis dipilih dalam rentang
@@ -311,10 +311,8 @@ export function MatchInvitePanel({
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2 rounded-lg border border-matchpoin-tennis/40 bg-matchpoin-tennis/5 p-3">
-          <p className="text-xs font-bold text-slate-800">Undang Lawan 1 Klik</p>
           <p className="text-[11px] leading-relaxed text-slate-600">
-            Kirim undangan sekaligus ke semua pemain yang MPR-nya sesuai rentang
-            yang Anda isi saat membuat pertandingan. Pemain tanpa nomor WhatsApp,
+            Kirim undangan ke semua pemain berdasarkan rating MPR. Pemain tanpa nomor WhatsApp,
             opt-out, atau yang sudah diundang akan dilewati.
           </p>
           <Button

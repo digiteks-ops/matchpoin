@@ -65,6 +65,10 @@ export interface CreateOpenMatchInput {
   description?: string;
   courtId?: string | null;
   courtName?: string;
+  /** Lapangan belum ditentukan (To Be Determined). */
+  courtTbd?: boolean;
+  /** Biaya pertemuan per pemain dalam rupiah; null/undefined bila tidak diisi. */
+  meetFeePerPlayer?: number | null;
   province?: string;
   cityName?: string;
   matchDate: string; // YYYY-MM-DD
@@ -145,6 +149,10 @@ export interface OpenMatchDetail {
   courtId: string | null;
   courtName: string;
   courtAddress: string;
+  /** True bila lapangan sengaja dibiarkan belum ditentukan (TBD). */
+  courtTbd?: boolean;
+  /** Biaya pertemuan per pemain (rupiah); null bila tidak diisi. */
+  meetFeePerPlayer?: number | null;
   province?: string | null;
   cityName?: string | null;
   organizerId: string;

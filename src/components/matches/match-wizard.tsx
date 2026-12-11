@@ -183,6 +183,8 @@ export function MatchWizard({
   const [occurrences, setOccurrences] = useState(4);
   const [hostRole, setHostRole] = useState<HostRole>("host_and_play");
   const [matchFinder, setMatchFinder] = useState(false);
+  const [courtTbd, setCourtTbd] = useState(false);
+  const [meetFeePerPlayer, setMeetFeePerPlayer] = useState("");
 
   // Ajak Sparring & Admin state
   const [players, setPlayers] = useState<PlayerOption[]>([]);
@@ -384,7 +386,15 @@ export function MatchWizard({
         }
         if (duration > 12) return "Durasi pertandingan maksimal 12 jam.";
       }
-      if (!courtName.trim()) return "Nama lapangan wajib diisi.";
+      if (!courtTbd && !courtName.trim()) {
+        return "Isi nama lapangan, atau centang \"Lapangan belum ditentukan\".";
+      }
+      if (meetFeePerPlayer !== "") {
+        const fee = Number(meetFeePerPlayer);
+        if (!Number.isInteger(fee) || fee < 0) {
+          return "Meet fee harus berupa angka rupiah bulat 0 atau lebih.";
+        }
+      }
       if (!province) return "Pilih provinsi lokasi pertandingan.";
       if (!cityName) return "Pilih kota/kabupaten lokasi pertandingan.";
       const startsAt = toPlatformIsoString(matchDate, startTime);
@@ -598,7 +608,9 @@ export function MatchWizard({
           endTime,
           province,
           cityName,
-          courtName: courtName.trim(),
+          courtName: courtTbd ? "" : courtName.trim(),
+          courtTbd,
+          meetFeePerPlayer: meetFeePerPlayer === "" ? undefined : Number(meetFeePerPlayer),
           openSlots: isChallengeMatch || isAdmin ? undefined : Number(openSlots),
           format: effectiveFormat,
           matchType: isChallengeMatch || isAdmin || isPrivate ? "private" : "open",
@@ -963,6 +975,25 @@ export function MatchWizard({
                 durasi untuk menghitung jam selesai.
               </p>
 
+              <div className="space-y-2 sm:max-w-xs">
+                <Label htmlFor="meetFeePerPlayer" className="text-xs font-semibold text-slate-700">
+                  Meet Fee per Pemain (Rp)
+                </Label>
+                <Input
+                  id="meetFeePerPlayer"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  inputMode="numeric"
+                  value={meetFeePerPlayer}
+                  onChange={(event) => setMeetFeePerPlayer(event.target.value)}
+                  placeholder="cth. 50000"
+                />
+                <p className="text-[11px] text-slate-400">
+                  Biaya pertemuan tiap pemain. Kosongkan bila tidak ada biaya.
+                </p>
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="province" className="text-xs font-semibold text-slate-700">
@@ -1013,16 +1044,21 @@ export function MatchWizard({
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <Input
                     id="courtName"
-                    value={courtName}
+                    value={courtTbd ? "" : courtName}
                     onChange={(event) => {
                       setCourtName(event.target.value);
                       setLocationOpen(true);
                     }}
                     onFocus={() => setLocationOpen(true)}
                     onBlur={() => window.setTimeout(() => setLocationOpen(false), 250)}
-                    placeholder="Cari lokasi (Google Maps) atau ketik manual"
+                    placeholder={
+                      courtTbd
+                        ? "Lapangan belum ditentukan"
+                        : "Cari lokasi (Google Maps) atau ketik manual"
+                    }
                     autoComplete="off"
-                    className="pl-9"
+                    disabled={courtTbd}
+                    className="pl-9 disabled:bg-slate-100"
                   />
                   {locationOpen && (locationLoading || locationSuggestions.length > 0) && (
                     <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
@@ -1063,6 +1099,22 @@ export function MatchWizard({
                   Pilih saran bila lokasi cocok. Jika tidak ditemukan, tetap ketik nama lapangan
                   secara manual.
                 </p>
+                <label className="flex items-center gap-2 text-xs text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={courtTbd}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setCourtTbd(checked);
+                      if (checked) {
+                        setCourtName("");
+                        setLocationOpen(false);
+                      }
+                    }}
+                    className="h-4 w-4 rounded border-slate-300"
+                  />
+                  Lapangan belum ditentukan (To Be Determined)
+                </label>
               </div>
             </div>
           )}
@@ -1679,8 +1731,13 @@ export function MatchWizard({
           </Badge>
           <Badge variant="outline" className="gap-1">
             <MapPin className="h-3 w-3" />
-            {courtName || "Lapangan belum diisi"}
+            {courtTbd ? "Lapangan belum ditentukan" : courtName || "Lapangan belum diisi"}
           </Badge>
+          {meetFeePerPlayer !== "" && (
+            <Badge variant="outline" className="gap-1">
+              Meet Fee Rp {Number(meetFeePerPlayer).toLocaleString("id-ID")} / pemain
+            </Badge>
+          )}
           {!isChallengeMatch && !isAdmin && (
             <Badge variant="outline" className="gap-1">
               <Users className="h-3 w-3" />

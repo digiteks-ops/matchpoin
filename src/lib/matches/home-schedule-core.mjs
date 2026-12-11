@@ -178,9 +178,9 @@ export function buildScheduleCard(match, href) {
     date: date?.full ?? "Tanggal menyusul",
     time:
       startTime && endTime
-        ? `${startTime}–${endTime} WITA`
+        ? `${startTime}–${endTime}`
         : startTime
-        ? `${startTime} WITA`
+        ? `${startTime}`
         : "Jam menyusul",
     court: city ? `${courtName} · ${city}` : courtName,
     ratingRange: ratingRangeLabel(meta.min_rating, meta.max_rating),

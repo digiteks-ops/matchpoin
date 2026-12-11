@@ -822,7 +822,7 @@ export default function AdminSettingsClient({
                                 month: "short",
                               })}
                               <br />
-                              {formatIndonesianTime(`1970-01-01T${match.start_time}+08:00`)} WITA
+                              {formatIndonesianTime(`1970-01-01T${match.start_time}+08:00`)}
                             </td>
                             <td className="py-3 align-top text-xs text-slate-500">
                               {match.court_name || "Belum ditetapkan"}

@@ -276,7 +276,7 @@ export default function AdminDashboardClient({
                               month: "short",
                               year: "numeric",
                             })}{" "}
-                            {formatIndonesianTime(item.createdAt)} WITA
+                            {formatIndonesianTime(item.createdAt)}
                           </p>
                           {item.reason && (
                             <p className="text-xs italic text-slate-600">

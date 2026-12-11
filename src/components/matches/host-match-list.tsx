@@ -66,7 +66,7 @@ export function HostMatchList({ matches, emptyText }: HostMatchListProps) {
                     year: "numeric",
                   })}
                   {" · "}
-                  {formatIndonesianTime(`1970-01-01T${match.start_time}+08:00`)} WITA
+                  {formatIndonesianTime(`1970-01-01T${match.start_time}+08:00`)}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Users className="h-3.5 w-3.5 text-slate-400" />

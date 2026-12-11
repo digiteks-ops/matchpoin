@@ -66,6 +66,7 @@ import {
   Link2,
   MessageCircle,
   UserMinus,
+  Wallet,
 } from "lucide-react";
 
 export interface ViewerInfo {
@@ -1182,7 +1183,7 @@ export function MatchDetailClient({
                 <Clock className="w-4 h-4 text-slate-400" />
                 <span>
                   {formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} –{" "}
-                  {formatIndonesianTime(`1970-01-01T${endTime}+08:00`)} WITA
+                  {formatIndonesianTime(`1970-01-01T${endTime}+08:00`)}
                 </span>
               </div>
               <div className="flex items-start gap-2 sm:col-span-2">
@@ -1192,6 +1193,17 @@ export function MatchDetailClient({
                   {match.courtAddress ? ` — ${match.courtAddress}` : ""}
                 </span>
               </div>
+              {typeof match.meetFeePerPlayer === "number" && match.meetFeePerPlayer > 0 ? (
+                <div className="flex items-center gap-2">
+                  <Wallet className="w-4 h-4 text-slate-400" />
+                  <span>
+                    Meet Fee:{" "}
+                    <strong className="text-slate-800">
+                      Rp {match.meetFeePerPlayer.toLocaleString("id-ID")} / pemain
+                    </strong>
+                  </span>
+                </div>
+              ) : null}
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-slate-400" />
                 <span>

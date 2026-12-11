@@ -83,7 +83,9 @@ test("tombol +1 Match tersedia di panel rotasi", async () => {
   const panel = await read("src/components/matches/match-rotation-panel.tsx");
 
   assert.match(panel, /appendRounds\(/);
-  assert.match(panel, /\+1 Match/);
+  // The button keeps the Plus icon and a plain "1 Match" label so the rendered
+  // control reads "+1 Match" without drawing a duplicate plus glyph.
+  assert.match(panel, /<Plus\b[\s\S]*?\/>\s*1 Match/);
   // Jumlah match tidak lagi dibekukan oleh jadwal yang sudah tersimpan.
   assert.doesNotMatch(panel, /const addMatch = \(\) => \{\s*if \(scheduleLocked\)/);
 });

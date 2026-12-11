@@ -294,7 +294,7 @@ export default async function PlayerDashboardPage() {
                               <span>{formatIndonesianDate(match.matchDate, { day: "numeric", month: "short" })}</span>
                               <span>·</span>
                               <Clock className="h-3 w-3" />
-                              <span>{formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} WITA</span>
+                              <span>{formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)}</span>
                               <span>·</span>
                               <MapPin className="h-3 w-3" />
                               <span className="truncate">{match.courtName}</span>

@@ -105,7 +105,7 @@ function MatchCard({
                 month: "short",
                 year: "numeric",
               })}{" "}
-              · {match.startTime.slice(0, 5)} WITA · {match.category}
+              · {match.startTime.slice(0, 5)} · {match.category}
             </p>
           </div>
           <Badge

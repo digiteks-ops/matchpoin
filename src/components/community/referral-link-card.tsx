@@ -137,9 +137,6 @@ export function ReferralLinkCard({
                 <p className="select-all break-all rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-600">
                   {fullUrl}
                 </p>
-                <p className="text-[11px] leading-snug text-slate-500">
-                  Salin tautan ini atau minta pemain memindai QR di sampingnya.
-                </p>
               </div>
               <div className="flex shrink-0 justify-center rounded-lg border border-slate-200 bg-white p-2">
                 {qrDataUrl ? (
@@ -193,9 +190,7 @@ export function ReferralLinkCard({
             </div>
           </div>
           <p className="mt-2 text-[11px] leading-snug text-slate-500">
-            Tautan ini dibuat dari dasbor host, jadi pemain yang membukanya
-            langsung bergabung ke komunitas Anda. Pemain baru mendaftar lebih
-            dulu, lalu otomatis menjadi anggota komunitas.
+            Pemain yang membuka link langsung bergabung ke komunitas.
           </p>
           <div className="mt-3 border-t border-slate-200/80 pt-3">
             <div className="mb-2 flex items-center justify-between gap-2">

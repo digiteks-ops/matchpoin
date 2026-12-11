@@ -90,7 +90,7 @@ test("kartu jadwal memuat semua keterangan yang dibaca pemain", () => {
   assert.equal(card.title, "Ganda di PLN");
   assert.equal(card.category, "Ganda Putra");
   assert.equal(card.date, "Jum, 4 Des");
-  assert.equal(card.time, "16.00–17.30 WITA");
+  assert.equal(card.time, "16.00–17.30");
   assert.equal(card.court, "PLN · Makassar");
   assert.equal(card.ratingRange, "Disarankan MPR 1.200–1.900");
   assert.equal(card.players, "2/4 terisi");

@@ -910,7 +910,7 @@ export function MatchRotationPanel({
               disabled={matchCount >= maxMatches}
               onClick={appendMatch}
             >
-              <Plus className="h-3.5 w-3.5" /> +1 Match
+              <Plus className="h-3.5 w-3.5" /> 1 Match
             </Button>
             <Button
               type="button"
