@@ -4,8 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { HostRecordMatchForm, type HostRecordCandidate } from "@/components/matches/host-record-match-form";
 import { requirePageHost } from "@/lib/auth/guards";
+import { hasRole } from "@/lib/auth/roles";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { logError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getHostCommunity, listCommunityMembers } from "@/lib/supabase/community-service";
 import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
 import { DEFAULT_CITY_NAME, DEFAULT_PROVINCE } from "@/lib/constants/location";
@@ -22,12 +25,20 @@ export default async function RecordHostMatchPage() {
   const session = await requirePageHost("/host/matches/record");
   const hostId = session.user.id;
 
+  // Admin dan Super Admin bebas mencatat pemain mana pun, termasuk di luar
+  // komunitas. Host biasa tetap dibatasi ke anggota komunitasnya sendiri.
+  const roles = await getUserRoles(hostId).catch((error) => {
+    logError("host.match.record.roles", error, { hostId });
+    return [] as Awaited<ReturnType<typeof getUserRoles>>;
+  });
+  const isAdmin = hasRole(roles, "admin");
+
   const community = await getHostCommunity(hostId).catch((error) => {
     logError("host.match.record.community", error, { hostId });
     return null;
   });
 
-  if (!community) {
+  if (!community && !isAdmin) {
     return (
       <div className="flex-1 bg-slate-50 py-8">
         <div className="page-shell px-4 sm:px-6">
@@ -59,11 +70,17 @@ export default async function RecordHostMatchPage() {
   }
 
   const supabase = createClient();
-  const [members, hostResult, citiesResult] = await Promise.all([
-    listCommunityMembers(community.id).catch((error) => {
-      logError("host.match.record.members", error, { communityId: community.id });
-      return [];
-    }),
+  // Admin/Super Admin bebas memilih pemain mana pun. `public_players` menyembunyikan
+  // akun admin dan profil privat, jadi lookup memakai service role agar seluruh
+  // akun MATCHPOIN tersedia sebagai kandidat.
+  const adminClient = isAdmin ? createAdminClient() : null;
+  const [members, hostResult, citiesResult, allPlayers] = await Promise.all([
+    community
+      ? listCommunityMembers(community.id).catch((error) => {
+          logError("host.match.record.members", error, { communityId: community.id });
+          return [];
+        })
+      : Promise.resolve([]),
     supabase
       .from("users")
       .select("full_name, email")
@@ -74,6 +91,23 @@ export default async function RecordHostMatchPage() {
       .select("id, name, province")
       .eq("is_active", true)
       .order("name", { ascending: true }),
+    adminClient
+      ? adminClient
+          .from("users")
+          .select("id, full_name, email")
+          .order("full_name", { ascending: true })
+          .limit(1000)
+          .then(({ data, error }) => {
+            if (error) {
+              logError("host.match.record.players", error, { hostId });
+              return [];
+            }
+            return (data ?? []).map((row) => ({
+              id: row.id as string,
+              name: (row.full_name as string | null) || (row.email as string | null) || "Pemain",
+            }));
+          })
+      : Promise.resolve([]),
   ]);
 
   const cities = (citiesResult.error ? [] : citiesResult.data ?? []) as CityOption[];
@@ -93,8 +127,17 @@ export default async function RecordHostMatchPage() {
   const byId = new Map<string, string>();
   byId.set(
     hostId,
-    hostResult.data?.full_name || hostResult.data?.email || community.admin_name || "Anda"
+    hostResult.data?.full_name ||
+      hostResult.data?.email ||
+      community?.admin_name ||
+      "Anda"
   );
+  // Admin/Super Admin dapat memilih pemain mana pun yang terdaftar di MATCHPOIN.
+  for (const player of allPlayers) {
+    if (!byId.has(player.id)) {
+      byId.set(player.id, player.name);
+    }
+  }
   for (const member of members) {
     if (!byId.has(member.user_id)) {
       byId.set(member.user_id, member.full_name || member.email || "Pemain");
@@ -102,6 +145,12 @@ export default async function RecordHostMatchPage() {
   }
 
   const ratingByUserId = new Map<string, number | null>();
+  if (allPlayers.length > 0) {
+    const playerRatings = await getPlayerRatings(allPlayers.map((player) => player.id));
+    playerRatings.forEach((rating, userId) => {
+      ratingByUserId.set(userId, rating);
+    });
+  }
   for (const member of members) {
     if (member.rating !== null) ratingByUserId.set(member.user_id, member.rating);
   }
@@ -129,7 +178,9 @@ export default async function RecordHostMatchPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             Kembali ke Buat Pertandingan
           </Link>
-          <span className="text-xs text-slate-400">{community.name}</span>
+          <span className="text-xs text-slate-400">
+            {community?.name ?? "Super Admin"}
+          </span>
         </div>
 
         <div>
@@ -139,8 +190,9 @@ export default async function RecordHostMatchPage() {
             </h1>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            Pilih pemain dari komunitas, isi skor akhir, lalu kirim untuk
-            dikonfirmasi pemain. Hasil yang dicatat host memengaruhi MPR.
+            {isAdmin
+              ? "Pilih pemain mana pun yang terdaftar di MATCHPOIN, isi skor akhir, lalu kirim untuk dikonfirmasi pemain. Hasil yang dicatat memengaruhi MPR."
+              : "Pilih pemain dari komunitas, isi skor akhir, lalu kirim untuk dikonfirmasi pemain. Hasil yang dicatat host memengaruhi MPR."}
           </p>
         </div>
 

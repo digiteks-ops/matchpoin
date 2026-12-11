@@ -2,6 +2,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getHostCommunity, listCommunityMembers } from "@/lib/supabase/community-service";
+import { hasRole } from "@/lib/auth/roles";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { createNotificationsForUsers } from "@/lib/notifications/notification-service";
 import { logError } from "@/lib/errors";
 import { todayInPlatformTimeZone } from "@/lib/utils";
@@ -340,19 +342,22 @@ export async function recordHostMatch(
   const isMexicano = input.source === "mexicano";
   const sourceId = isMexicano ? (input.sourceId ?? "").trim() : "";
   const community = await getHostCommunity(hostId);
-  if (!community && !isMexicano) {
+  // Admin dan Super Admin bebas mencatat pemain mana pun, termasuk di luar
+  // komunitas dan tanpa harus memiliki komunitas sendiri.
+  const isAdmin = hasRole(await getUserRoles(hostId), "admin");
+  if (!community && !isMexicano && !isAdmin) {
     throw new HostRecordError("Buat komunitas terlebih dahulu sebelum mencatat hasil.");
   }
 
   let nameOf: (playerId: string) => string;
-  if (isMexicano) {
+  if (isMexicano || isAdmin) {
     const { data: users, error: usersError } = await admin
       .from("users")
       .select("id, full_name, email")
       .in("id", allPlayers);
 
     if (usersError) {
-      logError("host.record.mexicano_players", usersError, { hostId });
+      logError("host.record.player_lookup", usersError, { hostId });
       throw new HostRecordError("Gagal memeriksa data pemain.", 500);
     }
 
