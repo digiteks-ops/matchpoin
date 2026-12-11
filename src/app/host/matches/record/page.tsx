@@ -8,8 +8,15 @@ import { logError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 import { getHostCommunity, listCommunityMembers } from "@/lib/supabase/community-service";
 import { getPlayerRatings } from "@/lib/players/player-rating-lookup";
+import { DEFAULT_CITY_NAME, DEFAULT_PROVINCE } from "@/lib/constants/location";
 
 export const dynamic = "force-dynamic";
+
+interface CityOption {
+  id: string;
+  name: string;
+  province: string;
+}
 
 export default async function RecordHostMatchPage() {
   const session = await requirePageHost("/host/matches/record");
@@ -52,7 +59,7 @@ export default async function RecordHostMatchPage() {
   }
 
   const supabase = createClient();
-  const [members, hostResult] = await Promise.all([
+  const [members, hostResult, citiesResult] = await Promise.all([
     listCommunityMembers(community.id).catch((error) => {
       logError("host.match.record.members", error, { communityId: community.id });
       return [];
@@ -62,7 +69,26 @@ export default async function RecordHostMatchPage() {
       .select("full_name, email")
       .eq("id", hostId)
       .maybeSingle(),
+    supabase
+      .from("cities")
+      .select("id, name, province")
+      .eq("is_active", true)
+      .order("name", { ascending: true }),
   ]);
+
+  const cities = (citiesResult.error ? [] : citiesResult.data ?? []) as CityOption[];
+  const provinceNames = Array.from(
+    new Set(cities.map((city) => city.province).filter(Boolean))
+  );
+  const defaultProvince = provinceNames.includes(DEFAULT_PROVINCE)
+    ? DEFAULT_PROVINCE
+    : provinceNames[0] ?? "";
+  const defaultCity =
+    cities.find(
+      (city) =>
+        city.province === defaultProvince &&
+        city.name.toLowerCase() === DEFAULT_CITY_NAME.toLowerCase()
+    )?.name ?? "";
 
   const byId = new Map<string, string>();
   byId.set(
@@ -118,7 +144,17 @@ export default async function RecordHostMatchPage() {
           </p>
         </div>
 
-        <HostRecordMatchForm hostId={hostId} candidates={candidates} />
+        <HostRecordMatchForm
+          hostId={hostId}
+          candidates={candidates}
+          cities={cities.map((city) => ({
+            id: city.id,
+            name: city.name,
+            province: city.province,
+          }))}
+          defaultProvince={defaultProvince}
+          defaultCity={defaultCity}
+        />
       </div>
     </div>
   );

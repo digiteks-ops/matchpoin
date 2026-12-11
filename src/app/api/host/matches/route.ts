@@ -74,6 +74,9 @@ export async function POST(request: Request) {
     team2Score: Number(form.get("team2Score")),
     winnerTeam,
     photos: form.getAll("photos").filter(isUploadedFile),
+    courtName: String(form.get("courtName") ?? ""),
+    courtProvince: String(form.get("courtProvince") ?? ""),
+    courtCity: String(form.get("courtCity") ?? ""),
     source: source === "mexicano" ? "mexicano" : "manual",
     sourceId: source === "mexicano" && sourceId ? sourceId.slice(0, 300) : null,
   };

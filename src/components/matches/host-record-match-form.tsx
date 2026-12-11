@@ -18,7 +18,7 @@ import {
   type MatchCategory,
 } from "@/lib/matches/constants";
 import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
-import { AlertCircle, Camera, CheckCircle2, Loader2, Plus, Trophy, Users, X } from "lucide-react";
+import { AlertCircle, Camera, CheckCircle2, Loader2, MapPin, Plus, Search, Trophy, Users, X } from "lucide-react";
 
 export interface HostRecordCandidate {
   userId: string;
@@ -26,9 +26,26 @@ export interface HostRecordCandidate {
   currentRating?: number | null;
 }
 
+export interface HostRecordCity {
+  id: string;
+  name: string;
+  province: string;
+}
+
+interface LocationSuggestion {
+  name: string;
+  address: string;
+  province: string | null;
+  city: string | null;
+  source: "google" | "osm";
+}
+
 interface HostRecordMatchFormProps {
   hostId: string;
   candidates: HostRecordCandidate[];
+  cities?: HostRecordCity[];
+  defaultProvince?: string;
+  defaultCity?: string;
 }
 
 const MAX_PHOTOS = 4;
@@ -44,11 +61,32 @@ function todayValue(): string {
   return local.toISOString().slice(0, 10);
 }
 
-export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormProps) {
+function matchLocationOption(value: string | null | undefined, options: string[]): string | null {
+  if (!value) return null;
+  const normalized = value
+    .toLowerCase()
+    .replace(/^(kota|kabupaten|kab\.?)\s+/i, "")
+    .trim();
+  return options.find((option) => option.toLowerCase() === normalized) ?? null;
+}
+
+export function HostRecordMatchForm({
+  hostId,
+  candidates,
+  cities = [],
+  defaultProvince = "",
+  defaultCity = "",
+}: HostRecordMatchFormProps) {
   const busyRef = useRef(false);
   const previewsRef = useRef<string[]>([]);
   const [matchDate, setMatchDate] = useState(todayValue);
   const [category, setCategory] = useState<MatchCategory>("mens_singles");
+  const [province, setProvince] = useState(defaultProvince);
+  const [cityName, setCityName] = useState(defaultCity);
+  const [courtName, setCourtName] = useState("");
+  const [locationOpen, setLocationOpen] = useState(false);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
   const [team1, setTeam1] = useState<string[]>([""]);
   const [team2, setTeam2] = useState<string[]>([""]);
   const [team1Score, setTeam1Score] = useState("");
@@ -64,6 +102,23 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
 
   const playersPerTeam = category.includes("singles") ? 1 : 2;
 
+  const provinceOptions = useMemo(
+    () => Array.from(new Set(cities.map((city) => city.province).filter(Boolean))).sort(),
+    [cities]
+  );
+  const cityOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          cities
+            .filter((city) => !province || city.province === province)
+            .map((city) => city.name)
+            .filter(Boolean)
+        )
+      ).sort(),
+    [cities, province]
+  );
+
   useEffect(() => {
     setTeam1((current) => resizeSlots(current, playersPerTeam));
     setTeam2((current) => resizeSlots(current, playersPerTeam));
@@ -74,6 +129,65 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
       previewsRef.current.forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
+
+  // Saran lokasi hanya muncul saat host mengetik; input tetap bisa diisi manual
+  // bila Google Maps/OSM tidak mengembalikan hasil.
+  useEffect(() => {
+    const query = courtName.trim();
+    if (!locationOpen || query.length < 3) {
+      setLocationSuggestions([]);
+      setLocationLoading(false);
+      return;
+    }
+
+    setLocationSuggestions([]);
+    setLocationLoading(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q: query });
+        if (province) params.set("province", province);
+        if (cityName) params.set("city", cityName);
+        const response = await fetch(`/api/locations/search?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("location search failed");
+        const json = (await response.json()) as { suggestions?: LocationSuggestion[] };
+        if (controller.signal.aborted) return;
+        setLocationSuggestions(Array.isArray(json.suggestions) ? json.suggestions.slice(0, 6) : []);
+      } catch {
+        if (!controller.signal.aborted) setLocationSuggestions([]);
+      } finally {
+        if (!controller.signal.aborted) setLocationLoading(false);
+      }
+    }, 450);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [cityName, courtName, locationOpen, province]);
+
+  const selectLocationSuggestion = (suggestion: LocationSuggestion) => {
+    setCourtName(suggestion.name);
+    const matchedProvince = matchLocationOption(suggestion.province, provinceOptions);
+    const nextProvince = matchedProvince ?? province;
+    if (matchedProvince) setProvince(matchedProvince);
+
+    const nextCityOptions = Array.from(
+      new Set(
+        cities
+          .filter((city) => !nextProvince || city.province === nextProvince)
+          .map((city) => city.name)
+          .filter(Boolean)
+      )
+    );
+    const matchedCity = matchLocationOption(suggestion.city, nextCityOptions);
+    if (matchedCity) setCityName(matchedCity);
+
+    setLocationOpen(false);
+    setLocationSuggestions([]);
+  };
 
   const nameOf = useMemo(() => {
     const map = new Map(
@@ -146,9 +260,9 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
   };
 
   /**
-   * Mengosongkan form untuk mencatat pertandingan berikutnya. Tanggal dan
-   * kategori dipertahankan karena host biasanya mencatat beberapa laga pada
-   * hari dan format yang sama.
+   * Mengosongkan form untuk mencatat pertandingan berikutnya. Tanggal, kategori,
+   * dan lokasi dipertahankan karena host biasanya mencatat beberapa laga pada
+   * hari, format, dan lapangan yang sama.
    */
   const resetForm = () => {
     previewsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -166,6 +280,7 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
   const validate = (): string | null => {
     if (!matchDate) return "Tanggal pertandingan wajib diisi.";
     if (matchDate > todayValue()) return "Tanggal pertandingan tidak boleh di masa depan.";
+    if (!courtName.trim()) return "Nama lapangan wajib diisi.";
     if (team1.some((player) => !player) || team2.some((player) => !player)) {
       return "Lengkapi semua pemain di kedua tim.";
     }
@@ -220,6 +335,9 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
       form.append("team1Score", String(numericTeam1));
       form.append("team2Score", String(numericTeam2));
       form.append("winnerTeam", String(winnerTeam));
+      form.append("courtName", courtName.trim());
+      form.append("courtProvince", province);
+      form.append("courtCity", cityName);
       compressed.forEach((file, index) => {
         form.append("photos", file, `hasil-${index + 1}.webp`);
       });
@@ -309,6 +427,115 @@ export function HostRecordMatchForm({ hostId, candidates }: HostRecordMatchFormP
             </select>
             <p className="text-[10px] text-slate-400">
               {playersPerTeam === 1 ? "Singles: 1 pemain per tim." : "Doubles: 2 pemain per tim."}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="border-slate-200">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <MapPin className="h-4 w-4 text-matchpoin-tennis" />
+            Lokasi Lapangan
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Tentukan tempat pertandingan berlangsung. Ketik nama lapangan untuk mencari lewat Google Maps, atau isi manual.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="courtProvince">Provinsi</Label>
+              <select
+                id="courtProvince"
+                value={province}
+                onChange={(event) => {
+                  setProvince(event.target.value);
+                  setCityName("");
+                }}
+                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+              >
+                <option value="">Pilih provinsi</option>
+                {provinceOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="courtCity">Kota / Kabupaten</Label>
+              <select
+                id="courtCity"
+                value={cityName}
+                onChange={(event) => setCityName(event.target.value)}
+                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+              >
+                <option value="">Pilih kota</option>
+                {cityOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="courtName">Nama Lapangan</Label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                id="courtName"
+                value={courtName}
+                onChange={(event) => {
+                  setCourtName(event.target.value);
+                  setLocationOpen(true);
+                }}
+                onFocus={() => setLocationOpen(true)}
+                onBlur={() => window.setTimeout(() => setLocationOpen(false), 250)}
+                placeholder="Cari lokasi (Google Maps) atau ketik manual"
+                autoComplete="off"
+                className="pl-9"
+                required
+              />
+              {locationOpen && (locationLoading || locationSuggestions.length > 0) && (
+                <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                  {locationLoading ? (
+                    <p className="flex items-center gap-2 px-3 py-2 text-[11px] text-slate-500">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Mencari lokasi...
+                    </p>
+                  ) : (
+                    <ul className="max-h-56 overflow-y-auto">
+                      {locationSuggestions.map((suggestion, index) => (
+                        <li key={`${suggestion.name}-${index}`}>
+                          <button
+                            type="button"
+                            onClick={() => selectLocationSuggestion(suggestion)}
+                            className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-slate-50"
+                          >
+                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-matchpoin-tennis" />
+                            <span className="min-w-0">
+                              <span className="block truncate text-xs font-semibold text-slate-800">
+                                {suggestion.name}
+                              </span>
+                              {suggestion.address && suggestion.address !== suggestion.name && (
+                                <span className="block truncate text-[10px] text-slate-500">
+                                  {suggestion.address}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+            <p className="text-[10px] text-slate-400">
+              Lokasi ini tampil di kartu pertandingan dan riwayat hasil.
             </p>
           </div>
         </CardContent>

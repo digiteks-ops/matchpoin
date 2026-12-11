@@ -32,6 +32,10 @@ export interface HostRecordInput {
   team2Score: number;
   winnerTeam: 1 | 2;
   photos: File[];
+  /** Lokasi lapangan tempat pertandingan dicatat. Opsional untuk jalur Mexicano. */
+  courtName?: string;
+  courtProvince?: string;
+  courtCity?: string;
   /** `mexicano` allows rematches and validates players against all MATCHPOIN accounts. */
   source?: "manual" | "mexicano";
   /** Stable client id used to block duplicate submissions of the same Mexicano match. */
@@ -282,6 +286,18 @@ export async function recordHostMatch(
     throw new HostRecordError("Tanggal pertandingan tidak boleh di masa depan.");
   }
 
+  // Lokasi lapangan opsional; bila diisi, batasi panjangnya agar metadata tetap
+  // wajar dan aman ditampilkan di kartu pertandingan.
+  const courtName = (input.courtName ?? "").trim();
+  const courtProvince = (input.courtProvince ?? "").trim();
+  const courtCity = (input.courtCity ?? "").trim();
+  if (courtName.length > 120) {
+    throw new HostRecordError("Nama lapangan maksimal 120 karakter.");
+  }
+  if (courtProvince.length > 80 || courtCity.length > 80) {
+    throw new HostRecordError("Provinsi atau kota maksimal 80 karakter.");
+  }
+
   const playersPerTeam = input.category.includes("singles") ? 1 : 2;
   const team1 = cleanIds(input.team1UserIds);
   const team2 = cleanIds(input.team2UserIds);
@@ -503,10 +519,11 @@ export async function recordHostMatch(
         court_switch_at: 3,
         court_swapped: false,
         manual_court: true,
-        court_name: isMexicano ? "Mexicano" : "Catatan Host",
-        court_province: null,
-        court_city: null,
-        court_address: null,
+        court_name: courtName || (isMexicano ? "Mexicano" : "Catatan Host"),
+        court_province: courtProvince || null,
+        court_city: courtCity || null,
+        court_address:
+          [courtName, courtCity, courtProvince].filter(Boolean).join(", ") || null,
         recorded_by_host: true,
         is_ranked: true,
         ranked_by: hostId,
