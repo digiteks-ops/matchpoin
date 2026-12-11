@@ -3,6 +3,13 @@
 > Salin seluruh isi file ini sebagai prompt awal di sesi/agent baru.
 > Repo: `D:\idea-to-code\matchpoin-v1` (Next.js 14 App Router + Supabase, TypeScript, Node 20/22).
 > Branch: `main`. Working tree **sudah kotor sejak sebelum sesi ini** — lihat bagian "Working tree" agar tidak bingung.
+>
+> **STATUS (2026-12-12): SELESAI.** `/matches/new` kini menjadi satu-satunya pintu
+> **Buat Pertandingan** untuk host dan pemain. `/host/matches/new` dan
+> `/host/matches/mexicano` hanya pengalihan; scheduler Mexicano mandiri dihapus.
+> Ringkasan perubahan dan verifikasi ada di `docs/PROGRESS.md` bagian
+> **Phase 5O**. Kalimat di bawah yang masih menggambarkan hub/Mexicano lama
+> disimpan sebagai catatan sejarah.
 
 ---
 

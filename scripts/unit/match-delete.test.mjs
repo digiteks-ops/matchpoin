@@ -4,7 +4,9 @@ import test from "node:test";
 
 const read = (relative) => readFile(new URL(`../../${relative}`, import.meta.url), "utf8");
 
-const migration = await read("supabase/migrations/00094_admin_delete_match.sql");
+const migration = await read(
+  "supabase/migrations/00095_admin_delete_match_pending_result.sql"
+);
 const service = await read("src/lib/services/match-delete-service.ts");
 const adminRoute = await read("src/app/api/admin/matches/[id]/route.ts");
 const hostRoute = await read("src/app/api/host/matches/[id]/route.ts");
@@ -24,10 +26,18 @@ test("RPC hapus pertandingan transaksional dan hanya untuk service_role", () => 
   assert.match(migration, /'match\.delete'/);
 });
 
-test("RPC mengizinkan Super Admin untuk semua match, host hanya match tanpa hasil", () => {
+test("RPC mengizinkan Super Admin untuk semua match, host hanya hasil non-final", () => {
   assert.match(migration, /has_role\(v_actor, 'super_admin'\)/);
   assert.match(migration, /v_match\.organizer_id <> v_actor/);
-  assert.match(migration, /Pertandingan yang sudah punya hasil tidak dapat dihapus/);
+  // Host boleh menghapus hasil pending, tetapi tidak hasil final/ditinjau.
+  assert.match(
+    migration,
+    /status IN \('confirmed', 'under_review', 'disputed'\)/
+  );
+  assert.match(
+    migration,
+    /Pertandingan yang sudah dikonfirmasi atau sedang ditinjau hasilnya tidak dapat dihapus/
+  );
   assert.match(migration, /Pertandingan turnamen hanya dapat dihapus Super Admin/);
 });
 
@@ -72,11 +82,13 @@ test("UI admin punya tombol Hapus dan dialog konfirmasi ketik judul + alasan", (
   assert.match(adminClient, /canDeleteUsers && \(/);
 });
 
-test("host melihat daftar match buatannya dengan tombol Hapus yang dibatasi", () => {
+test("host melihat daftar match buatannya tanpa aksi hapus permanen", () => {
   assert.match(hostListService, /export async function listHostCreatedMatches/);
   assert.match(hostListService, /\.eq\("organizer_id", hostId\)/);
-  assert.match(hostListService, /can_delete: !hasResult && row\.tournament_id === null/);
-  assert.match(hostList, /\/api\/host\/matches\/\$\{target\.id\}/);
-  assert.match(hostList, /Hapus Permanen/);
-  assert.match(hostPage, /<HostMatchList matches=\{hostMatches\} \/>/);
+  // Penghapusan bukan lagi aksi di daftar host; pembatalan lewat kartu Aksi
+  // detail laga, dan hapus draft lewat panel rotasi/Mexicano.
+  assert.doesNotMatch(hostList, /api\/host\/matches/);
+  assert.doesNotMatch(hostList, /Hapus Permanen/);
+  // Halaman hub lama hidup sebagai pengalihan ke dasbor host.
+  assert.match(hostPage, /redirect\("\/host"\)/);
 });

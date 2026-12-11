@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Save,
   Shuffle,
+  Trash2,
   X,
 } from "lucide-react";
 import { formatPlayerName, formatRatingValue } from "@/lib/players/player-name-core.mjs";
@@ -158,6 +159,7 @@ export function MatchRotationPanel({
   const [capacityInput, setCapacityInput] = useState(String(maxPlayers));
   const [capacitySaving, setCapacitySaving] = useState(false);
   const [restored, setRestored] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   // Menyimpan berapa match yang sudah dikunci. Selama ada match tersimpan,
   // perubahan daftar pemain (misalnya pemain pulang / pengganti masuk) tidak
   // boleh membuat ulang jadwal karena akan menghapus hasil yang sudah dikirim.
@@ -751,6 +753,84 @@ export function MatchRotationPanel({
     setError(null);
   };
 
+  const removeMatchLocally = (matchId: string) => {
+    setRounds((current) =>
+      current
+        .map((round) => ({
+          ...round,
+          matches: round.matches.filter((item) => item.id !== matchId),
+        }))
+        .filter((round) => round.matches.length > 0)
+    );
+    setScores((current) => {
+      const next = { ...current };
+      delete next[matchId];
+      return next;
+    });
+    setMatchCount((current) => Math.max(0, current - 1));
+  };
+
+  /**
+   * Menghapus satu match dari susunan rotasi.
+   *
+   * Match yang belum disimpan cukup dibuang dari state lokal. Match yang sudah
+   * tersimpan dikirim ke server lebih dulu: hasil `pending` boleh dihapus,
+   * sedangkan hasil yang sudah `confirmed`/ditinjau ditolak server dan pesannya
+   * ditampilkan. Tombol Hapus tetap terlihat agar host tahu alasannya.
+   */
+  const removeMatch = async (match: RotationMatch, index: number) => {
+    if (!canManage || deletingId) return;
+    const draft = draftFor(match);
+    const savedId = draft.savedMatchId;
+    const label = `Match ${index + 1}`;
+
+    if (!savedId) {
+      if (
+        !window.confirm(
+          `${label} belum disimpan. Hapus match ini dari susunan?`
+        )
+      ) {
+        return;
+      }
+      removeMatchLocally(match.id);
+      setNotice(`${label} dihapus dari susunan.`);
+      setError(null);
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `${label} sudah disimpan. Hapus match ini beserta hasil yang belum dikonfirmasi?`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingId(match.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/host/matches/${savedId}`, {
+        method: "DELETE",
+      });
+      const json = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+      };
+      if (!response.ok || json.success === false) {
+        setError(json.message || "Gagal menghapus match.");
+        return;
+      }
+      removeMatchLocally(match.id);
+      setNotice(`${label} dihapus.`);
+    } catch (err) {
+      logError("rotation.match.delete", err, { matchId: match.id });
+      setError(isOffline() ? ERROR_NETWORK : ERROR_GENERIC);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   if (players.length < 2) {
     return (
       <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
@@ -948,6 +1028,21 @@ export function MatchRotationPanel({
                         <Save className="h-3.5 w-3.5" />
                       )}
                       {scoreButtonLabel(draft.status)}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1 text-xs text-red-600"
+                      disabled={isSaving || deletingId === match.id}
+                      onClick={() => void removeMatch(match, index)}
+                    >
+                      {deletingId === match.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      Hapus
                     </Button>
                   </div>
                 )}

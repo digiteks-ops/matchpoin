@@ -178,7 +178,7 @@ export default async function PlayerDashboardPage() {
               </Link>
             )}
             {isHostAccount ? (
-              <Link href="/host/matches/new">
+              <Link href="/matches/new">
                 <Button variant="outline" size="sm" className="gap-1.5 text-xs">
                   <PlusCircle className="h-4 w-4" />
                   Buat Pertandingan
@@ -298,6 +298,9 @@ export default async function PlayerDashboardPage() {
                               <span>·</span>
                               <MapPin className="h-3 w-3" />
                               <span className="truncate">{match.courtName}</span>
+                            </p>
+                            <p className="mt-0.5 truncate text-[10px] text-slate-500">
+                              Host: {match.organizerName}
                             </p>
                           </div>
                           <Badge variant="secondary" className="shrink-0 text-[10px]">

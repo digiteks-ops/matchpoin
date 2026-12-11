@@ -67,6 +67,9 @@ function ScheduleRow({ card }: { card: ScheduleCard }) {
           <h3 className="mt-1.5 line-clamp-2 text-sm font-bold leading-snug text-ink">
             {card.title}
           </h3>
+          {card.host && (
+            <p className="mt-0.5 text-[11px] text-slate-500">Host: {card.host}</p>
+          )}
         </div>
         <span className="stat-num shrink-0 rounded bg-court px-2 py-1 text-[11px] font-semibold text-ink">
           {card.ratingRange}

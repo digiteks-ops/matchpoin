@@ -41,14 +41,11 @@ test("dua slot kosong bukan duplikat", () => {
   assert.equal(findDuplicatePlayerId([null, null]), null);
 });
 
-test("panel rotasi dan scheduler memakai aturan slot yang sama", async () => {
+test("panel rotasi memakai aturan slot yang sama", async () => {
   const panel = await read("src/components/matches/match-rotation-panel.tsx");
-  const scheduler = await read("src/components/matches/mexicano-scheduler.tsx");
-  for (const source of [panel, scheduler]) {
-    assert.match(source, /selectablePlayers\(/);
-    assert.match(source, /filledSlotIds\(/);
-    assert.match(source, /from "@\/lib\/matches\/lineup-core\.mjs"/);
-  }
+  assert.match(panel, /selectablePlayers\(/);
+  assert.match(panel, /filledSlotIds\(/);
+  assert.match(panel, /from "@\/lib\/matches\/lineup-core\.mjs"/);
 });
 
 test("server juga menolak pemain ganda saat susunan tim diubah", async () => {

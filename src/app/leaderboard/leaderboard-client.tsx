@@ -374,7 +374,7 @@ export default function LeaderboardClient() {
             <Link href="/players">
               <Button variant="outline">Cari Sparring</Button>
             </Link>
-            <Link href="/matches">
+            <Link href="/matches/new">
               <Button variant="tennis" className="text-matchpoin-navy font-bold">
                 Buat Pertandingan
               </Button>

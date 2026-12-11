@@ -45,13 +45,17 @@ test("kartu Aksi mobile tampil paling atas, sebelum kartu detail pertandingan", 
   );
 });
 
-test("pemohon dapat membatalkan pengajuan slot dari kartu Aksi mobile", () => {
-  const mobileActions = source.indexOf('<Card className="lg:hidden border-slate-200">');
+test("pemohon dapat membatalkan pengajuan slot dari kartu Aksi", () => {
+  const actionContent = source.indexOf("const actionCardContent = (");
   const cancel = source.indexOf("Batalkan Pengajuan Slot");
-  assert.ok(mobileActions >= 0, "kartu Aksi mobile harus ada");
-  assert.ok(cancel > mobileActions, "tombol batalkan harus berada di kartu Aksi mobile");
-  // Kartu Aksi mobile juga dirender untuk pemohon yang masih menunggu.
-  assert.match(source, /viewer\.isPending \|\|/);
+  assert.ok(actionContent >= 0, "konten Aksi bersama harus ada");
+  assert.ok(cancel > actionContent, "tombol batalkan harus berada di konten Aksi");
+  // Konten yang sama dipakai versi mobile dan desktop.
+  assert.equal(
+    (source.match(/\{actionCardContent\}/g) ?? []).length,
+    2,
+    "kartu Aksi mobile dan desktop memakai konten bersama"
+  );
   assert.match(source, /\{viewer\.id && viewer\.isPending && \(/);
   assert.match(source, /onClick=\{handleCancelRequest\}/);
 });
@@ -60,7 +64,7 @@ test("daftar permohonan bergabung terlihat semua pengunjung, tombol aksi khusus 
   // Visibilitas kartu tidak boleh digerbangi isOrganizer lagi.
   assert.match(
     source,
-    /const showPendingRequests =\s*match\.pendingRequests\.length > 0 && match\.status === "open";/
+    /const showPendingRequests =\s*match\.pendingRequests\.length > 0;/
   );
   // Terima/Tolak tetap eksklusif untuk penyelenggara.
   const acceptButton = source.indexOf("onClick={() => handleAccept(p.userId)}");

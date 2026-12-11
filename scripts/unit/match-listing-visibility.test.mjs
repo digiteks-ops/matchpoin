@@ -165,8 +165,9 @@ test("halaman detail menampilkan tombol 'Slot penuh' nonaktif saat penuh", async
   // Kartu aksi ikut dirender untuk laga penuh (status efektif), bukan disembunyikan.
   assert.match(detail, /match\.status === "open" \|\| match\.status === "full"/);
 
-  // Tombol disabled "Slot penuh" hadir di kedua kartu (mobile + desktop).
+  // Tombol disabled "Slot penuh" kini ditulis sekali di konten Aksi bersama
+  // yang dipakai versi mobile dan desktop.
   const fullButtons =
     detail.match(/disabled>\s*<Users className="w-4 h-4 mr-2" \/>\s*Slot penuh/g) ?? [];
-  assert.equal(fullButtons.length, 2);
+  assert.equal(fullButtons.length, 1);
 });

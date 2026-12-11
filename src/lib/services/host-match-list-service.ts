@@ -9,11 +9,10 @@ import {
 } from "@/lib/matches/constants";
 
 /**
- * Daftar pertandingan yang dibuat host, untuk halaman /host/matches.
+ * Daftar pertandingan yang dibuat host, untuk dasbor host (/host).
  *
- * Hanya match milik host itu sendiri (organizer_id). `has_result` menentukan
- * apakah tombol Hapus ditampilkan: RPC menolak hapus match yang sudah punya
- * hasil, jadi UI tidak menawarkan aksi yang pasti gagal.
+ * Hanya match milik host itu sendiri (organizer_id). Daftar ini bersifat
+ * informasi; pembatalan dilakukan dari kartu Aksi di detail laga.
  */
 export interface HostMatchRow {
   id: string;
@@ -26,9 +25,6 @@ export interface HostMatchRow {
   court_name: string | null;
   city_name: string | null;
   participant_count: number;
-  has_result: boolean;
-  can_delete: boolean;
-  tournament_id: string | null;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,7 +39,7 @@ export async function listHostCreatedMatches(
   const { data, error } = await supabase
     .from("matches")
     .select(
-      "id, title, match_date, start_time, status, metadata, tournament_id, tennis_courts(name), match_results(match_id)"
+      "id, title, match_date, start_time, status, metadata, tennis_courts(name)"
     )
     .eq("organizer_id", hostId)
     .order("match_date", { ascending: false })
@@ -62,9 +58,7 @@ export async function listHostCreatedMatches(
     start_time: string;
     status: string;
     metadata: Record<string, unknown> | null;
-    tournament_id: string | null;
     tennis_courts: { name: string | null } | Array<{ name: string | null }> | null;
-    match_results: Array<{ match_id: string }> | null;
   }>;
 
   if (rows.length === 0) return [];
@@ -84,7 +78,6 @@ export async function listHostCreatedMatches(
   return rows.map((row) => {
     const meta = (row.metadata ?? {}) as Record<string, unknown>;
     const court = Array.isArray(row.tennis_courts) ? row.tennis_courts[0] : row.tennis_courts;
-    const hasResult = Array.isArray(row.match_results) && row.match_results.length > 0;
     return {
       id: row.id,
       title: row.title,
@@ -97,9 +90,6 @@ export async function listHostCreatedMatches(
         court?.name || (typeof meta.court_name === "string" ? meta.court_name : null),
       city_name: typeof meta.court_city === "string" ? meta.court_city : null,
       participant_count: countByMatch.get(row.id) ?? 0,
-      has_result: hasResult,
-      can_delete: !hasResult && row.tournament_id === null,
-      tournament_id: row.tournament_id,
     };
   });
 }

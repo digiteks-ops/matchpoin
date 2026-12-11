@@ -196,6 +196,18 @@ export interface OpenMatchDetail {
   invitedPlayers: MatchParticipantInfo[];
   /** Foto bersama pertandingan (opsional, satu foto, URL publik). */
   groupPhotoUrl?: string | null;
+  /**
+   * Status keikutsertaan pengguna yang sedang melihat daftar "Pertandingan Saya".
+   * Diisi hanya oleh getMyMatches; halaman detail tidak memakainya.
+   */
+  viewerParticipationStatus?:
+    | "confirmed"
+    | "pending"
+    | "rejected"
+    | "invited"
+    | "declined"
+    | "cancelled"
+    | null;
   createdAt: string;
   raceToScore: number;
   courtSwitchAt: number;

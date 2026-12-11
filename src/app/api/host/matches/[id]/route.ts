@@ -16,8 +16,9 @@ export const runtime = "nodejs";
  *
  * Host menghapus pertandingan yang ia buat sendiri. Kebijakan ditegakkan di RPC
  * `admin_delete_match`: selain Super Admin hanya organizer match, dan hanya bila
- * match belum punya hasil serta bukan match turnamen. Yang sudah punya hasil
- * harus dibatalkan lewat alur pembatalan/admin, bukan dihapus.
+ * match bukan match turnamen serta tidak punya hasil yang sudah `confirmed`,
+ * `under_review`, atau `disputed`. Hasil yang masih `pending` boleh dihapus
+ * bersama draft match-nya. Hasil final harus dibatalkan lewat alur admin.
  *
  * Body opsional: { reason?: string }
  */

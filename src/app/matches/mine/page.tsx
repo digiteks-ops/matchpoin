@@ -35,6 +35,14 @@ function isInvitee(match: OpenMatchDetail, userId: string): boolean {
   return match.invitedPlayers.some((player) => player.userId === userId);
 }
 
+function isSlotRequestPending(match: OpenMatchDetail): boolean {
+  return match.viewerParticipationStatus === "pending";
+}
+
+function isSlotRequestRejected(match: OpenMatchDetail): boolean {
+  return match.viewerParticipationStatus === "rejected";
+}
+
 function isUpcoming(match: OpenMatchDetail, now: Date): boolean {
   const start = matchStartInstant(match.matchDate, match.startTime);
   return start ? start.getTime() > now.getTime() : false;
@@ -62,6 +70,18 @@ export default async function MyMatchesPage() {
   const now = new Date();
   const sections: MatchSection[] = [
     {
+      key: "request_pending",
+      title: "Permohonan Slot Menunggu",
+      description: "Permohonan slot Anda sedang menunggu persetujuan host.",
+      matches: matches.filter(isSlotRequestPending),
+    },
+    {
+      key: "request_rejected",
+      title: "Permohonan Slot Ditolak",
+      description: "Host belum menerima permohonan slot Anda.",
+      matches: matches.filter(isSlotRequestRejected),
+    },
+    {
       key: "invited",
       title: "Tantangan Menunggu Jawaban",
       description: "Tantangan yang perlu Anda terima atau tolak sebelum jadwalnya lewat.",
@@ -72,7 +92,11 @@ export default async function MyMatchesPage() {
       title: "Menunggu Konfirmasi Hasil",
       description: "Hasil sudah dikirim. Konfirmasi atau sanggah dalam 24 jam.",
       matches: matches.filter(
-        (match) => !isInvitee(match, user.id) && match.status === "pending"
+        (match) =>
+          !isInvitee(match, user.id) &&
+          !isSlotRequestPending(match) &&
+          !isSlotRequestRejected(match) &&
+          match.status === "pending"
       ),
     },
     {
@@ -82,6 +106,8 @@ export default async function MyMatchesPage() {
       matches: matches.filter(
         (match) =>
           !isInvitee(match, user.id) &&
+          !isSlotRequestPending(match) &&
+          !isSlotRequestRejected(match) &&
           match.status !== "pending" &&
           ["open", "full", "in_progress"].includes(match.status) &&
           isUpcoming(match, now)
@@ -94,6 +120,8 @@ export default async function MyMatchesPage() {
       matches: matches.filter(
         (match) =>
           !isInvitee(match, user.id) &&
+          !isSlotRequestPending(match) &&
+          !isSlotRequestRejected(match) &&
           match.status !== "pending" &&
           ["open", "full", "in_progress"].includes(match.status) &&
           !isUpcoming(match, now)
@@ -106,6 +134,8 @@ export default async function MyMatchesPage() {
       matches: matches.filter(
         (match) =>
           !isInvitee(match, user.id) &&
+          !isSlotRequestPending(match) &&
+          !isSlotRequestRejected(match) &&
           ["confirmed", "completed"].includes(match.status)
       ),
     },
@@ -116,6 +146,8 @@ export default async function MyMatchesPage() {
       matches: matches.filter(
         (match) =>
           !isInvitee(match, user.id) &&
+          !isSlotRequestPending(match) &&
+          !isSlotRequestRejected(match) &&
           ["cancelled", "expired", "declined", "rejected", "disputed"].includes(match.status)
       ),
     },
@@ -217,6 +249,11 @@ export default async function MyMatchesPage() {
                           Tantangan
                         </span>
                       )}
+                      {match.organizerId === user.id && (
+                        <span className="text-[9px] font-semibold uppercase tracking-wide text-matchpoin-navy">
+                          Anda buat
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -241,6 +278,18 @@ export default async function MyMatchesPage() {
                   {isInvitee(match, user.id) && (
                     <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-semibold text-amber-800">
                       Buka detail untuk menerima atau menolak tantangan.
+                    </p>
+                  )}
+
+                  {isSlotRequestPending(match) && (
+                    <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-semibold text-amber-800">
+                      Menunggu persetujuan host.
+                    </p>
+                  )}
+
+                  {isSlotRequestRejected(match) && (
+                    <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-semibold text-rose-700">
+                      Permohonan slot ditolak host.
                     </p>
                   )}
 

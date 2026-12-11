@@ -100,9 +100,9 @@ test("pemain dapat mengajukan diri sebagai host dari dasbor", async () => {
   assert.match(route, /requireApiRole\("host"\)/);
 });
 
-test("host utama menerima kotak masuk pengajuan host di dasbor", async () => {
-  const page = await read("src/app/host/page.tsx");
-  assert.match(page, /const isMainHost = Boolean\(community && community\.admin_id === hostId\)/);
+test("host utama menerima kotak masuk pengajuan host di halaman komunitas", async () => {
+  const page = await read("src/app/communities/[id]/page.tsx");
+  assert.match(page, /const isMainHost = Boolean\(user && community\.admin_id === user\.id\)/);
   assert.match(page, /listPendingHostJoinRequests/);
   assert.match(page, /<HostRequestInbox requests=\{hostRequests\} \/>/);
   assert.match(page, /<CommunityHostList hosts=\{hosts\} \/>/);

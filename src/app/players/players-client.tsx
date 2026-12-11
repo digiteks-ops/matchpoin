@@ -370,7 +370,7 @@ export default function PlayersDirectoryClient() {
                 </Button>
               </Link>
             ) : (
-              <Link href="/matches">
+              <Link href="/matches/new">
                 <Button variant="tennis" className="text-matchpoin-navy font-bold">
                   Buat Pertandingan
                 </Button>

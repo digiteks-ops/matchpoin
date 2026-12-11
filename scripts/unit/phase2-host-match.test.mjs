@@ -341,9 +341,6 @@ test("Carikan Sparring memakai alur undangan yang sudah ada", async () => {
 });
 
 test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia", async () => {
-  const hostWizardReexport = await read("src/app/host/matches/new/HostMatchWizard.tsx");
-  assert.match(hostWizardReexport, /MatchWizard as HostMatchWizard/);
-
   const wizard = await read("src/components/matches/match-wizard.tsx");
   const stepsBlock = wizard.match(/const STEPS = \[[\s\S]*?\] as const;/)?.[0];
   assert.ok(stepsBlock, "daftar STEPS tidak ditemukan");
@@ -440,14 +437,13 @@ test("pencarian lokasi memakai Google Maps bila tersedia dan tetap bisa manual",
   assert.match(route, /AbortSignal\.timeout/);
 });
 
-test("halaman Buat Pertandingan host memuat komunitas dan tetap menawarkan Mexicano", async () => {
-  const page = await read("src/app/host/matches/new/page.tsx");
-  assert.match(page, /requirePageHost\("\/host\/matches\/new"\)/);
-  assert.match(page, /listHostCommunities\(hostId\)/);
-  assert.match(page, /<HostMatchWizard/);
-  assert.match(page, /href="\/host\/matches\/mexicano"/);
-  assert.match(page, /href="\/host\/matches\/record"/);
-  assert.match(page, /Hanya host komunitas yang dapat membuat pertandingan/);
+test("Buat Pertandingan memakai satu pintu /matches/new untuk host dan pemain", async () => {
+  const page = await read("src/app/matches/new/page.tsx");
+  assert.match(page, /<MatchWizard/);
+
+  // Alamat lama host tetap hidup sebagai pengalihan, bukan halaman duplikat.
+  const hostRedirect = await read("src/app/host/matches/new/page.tsx");
+  assert.match(hostRedirect, /redirect\("\/matches\/new"\)/);
 });
 
 test("pemain biasa dapat membuat pertandingan terbuka selama coaching belum dirilis", async () => {

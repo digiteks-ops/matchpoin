@@ -8,37 +8,31 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { CommunityHostList } from "@/components/community/community-host-list";
-import { CommunityJoinRequests } from "@/components/community/community-join-requests";
 import { CommunityLogo } from "@/components/community/community-logo";
-import { CommunityLogoUploader } from "@/components/community/community-logo-uploader";
-import { CommunityMemberManager } from "@/components/community/community-member-manager";
-import { CommunitySettingsForm } from "@/components/community/community-settings-form";
-import { HostRequestInbox } from "@/components/community/host-request-inbox";
+import { HostMatchList } from "@/components/matches/host-match-list";
 import { ReferralLinkCard } from "@/components/community/referral-link-card";
 import { requirePageHost } from "@/lib/auth/guards";
 import { logError } from "@/lib/errors";
 import {
-  listCommunityMembers,
   listHostCommunities,
-  listPendingInvites,
-  listPendingJoinRequests,
-  type CommunityJoinRequest,
-  type CommunityMember,
   type CommunityWithMeta,
 } from "@/lib/supabase/community-service";
-import {
-  listCommunityHosts,
-  listPendingHostJoinRequests,
-  type CommunityHostEntry,
-  type HostRequestRow,
-} from "@/lib/supabase/community-host-service";
 import {
   getCommunityReferralSummary,
   type CommunityReferralSummary,
 } from "@/lib/supabase/referral-service";
-import { getPublicPlayers } from "@/lib/supabase/public-player-service";
-import { ClipboardList, ExternalLink, MapPin, MessageCircle, ShieldPlus, Users } from "lucide-react";
+import {
+  listHostCreatedMatches,
+  type HostMatchRow,
+} from "@/lib/services/host-match-list-service";
+import {
+  ClipboardList,
+  ExternalLink,
+  MapPin,
+  MessageCircle,
+  ShieldPlus,
+  Users,
+} from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -67,71 +61,19 @@ export default async function HostDashboardPage({
   const isMainHost = Boolean(community && community.admin_id === hostId);
 
   let referral: CommunityReferralSummary = { code: null, count: 0, registrations: [] };
-  let members: CommunityMember[] = [];
-  let pendingRequests: CommunityJoinRequest[] = [];
-  let pendingInvites: CommunityJoinRequest[] = [];
-  let hosts: CommunityHostEntry[] = [];
-  let hostRequests: HostRequestRow[] = [];
-  let candidates: {
-    userId: string;
-    displayName: string;
-    cityName: string;
-    currentRating: number | null;
-  }[] = [];
-
   if (community) {
-    const [
-      memberResult,
-      pendingResult,
-      inviteResult,
-      playerResult,
-      referralResult,
-      hostResult,
-      hostRequestResult,
-    ] = await Promise.all([
-      listCommunityMembers(community.id).catch((error) => {
-        logError("host.dashboard.members", error, { communityId: community?.id });
-        return [] as CommunityMember[];
-      }),
-      listPendingJoinRequests(hostId, community.id).catch((error) => {
-        logError("host.dashboard.join_requests", error, { communityId: community?.id });
-        return [] as CommunityJoinRequest[];
-      }),
-      listPendingInvites(hostId, community.id).catch((error) => {
-        logError("host.dashboard.invites", error, { communityId: community?.id });
-        return [] as CommunityJoinRequest[];
-      }),
-      getPublicPlayers(200, "name").catch((error) => {
-        logError("host.dashboard.players", error, { userId: hostId });
-        return [];
-      }),
-      getCommunityReferralSummary(community.id).catch((error) => {
-        logError("host.dashboard.referral", error, { communityId: community?.id });
-        return { code: null, count: 0, registrations: [] } satisfies CommunityReferralSummary;
-      }),
-      listCommunityHosts(community.id).catch((error) => {
-        logError("host.dashboard.hosts", error, { communityId: community?.id });
-        return [] as CommunityHostEntry[];
-      }),
-      isMainHost
-        ? listPendingHostJoinRequests(hostId).catch((error) => {
-            logError("host.dashboard.host_requests", error, { userId: hostId });
-            return [] as HostRequestRow[];
-          })
-        : Promise.resolve([] as HostRequestRow[]),
-    ]);
-    members = memberResult;
-    pendingRequests = pendingResult;
-    pendingInvites = inviteResult;
-    referral = referralResult;
-    hosts = hostResult;
-    hostRequests = hostRequestResult;
-    candidates = playerResult.map((player) => ({
-      userId: player.userId,
-      displayName: player.displayName,
-      cityName: player.cityName,
-      currentRating: player.currentRating,
-    }));
+    try {
+      referral = await getCommunityReferralSummary(community.id);
+    } catch (error) {
+      logError("host.dashboard.referral", error, { communityId: community.id });
+    }
+  }
+
+  let hostMatches: HostMatchRow[] = [];
+  try {
+    hostMatches = await listHostCreatedMatches(hostId);
+  } catch (error) {
+    logError("host.dashboard.matches", error, { hostId });
   }
 
   return (
@@ -146,24 +88,20 @@ export default async function HostDashboardPage({
               Dasbor Host
             </h1>
             <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
-              Kelola komunitas, anggota, dan kontak admin.
+              Kelola pertandingan dan pantau komunitas Anda.
             </p>
-            {pendingRequests.length > 0 && (
-              <Badge variant="destructive" className="mt-2">
-                {pendingRequests.length} permintaan bergabung menunggu
-              </Badge>
-            )}
-            {hostRequests.length > 0 && (
-              <Badge variant="destructive" className="mt-2 ml-2">
-                {hostRequests.length} pengajuan host menunggu
-              </Badge>
-            )}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link href="/host/matches/new">
+            <Link href="/matches/new">
               <Button variant="tennis" size="sm" className="gap-1.5 text-xs font-bold text-matchpoin-navy">
                 <ClipboardList className="h-4 w-4" />
                 Buat Pertandingan
+              </Button>
+            </Link>
+            <Link href="/host/matches/record">
+              <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                <ClipboardList className="h-4 w-4" />
+                Catat Hasil
               </Button>
             </Link>
             {community && (
@@ -213,36 +151,36 @@ export default async function HostDashboardPage({
           </div>
         )}
 
-        {loadError ? (
-          <Card className="border-rose-200">
-            <CardContent className="p-6 text-sm text-rose-600">
-              Data komunitas belum bisa dimuat. Coba muat ulang halaman.
-            </CardContent>
-          </Card>
-        ) : !community ? (
-          <Card className="mx-auto max-w-2xl border-slate-200">
-            <CardHeader>
-              <CardTitle>Belum Ada Komunitas</CardTitle>
-              <CardDescription>
-                Komunitas baru kini didaftarkan lewat pengajuan dan disetujui Super Admin.
-                Setelah disetujui, Anda otomatis menjadi host utama komunitas tersebut.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Link href="/jadi-host">
-                <Button variant="tennis" className="gap-1.5 text-xs font-bold text-matchpoin-navy">
-                  <ShieldPlus className="h-4 w-4" />
-                  Buat Komunitas
-                </Button>
-              </Link>
-              <p className="text-[11px] leading-relaxed text-slate-500">
-                Anda juga dapat bergabung sebagai host tambahan pada komunitas yang sudah ada
-                melalui halaman yang sama.
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
+          {loadError ? (
+            <Card className="border-rose-200">
+              <CardContent className="p-6 text-sm text-rose-600">
+                Data komunitas belum bisa dimuat. Coba muat ulang halaman.
+              </CardContent>
+            </Card>
+          ) : !community ? (
+            <Card className="border-slate-200">
+              <CardHeader>
+                <CardTitle>Belum Ada Komunitas</CardTitle>
+                <CardDescription>
+                  Komunitas baru kini didaftarkan lewat pengajuan dan disetujui Super Admin.
+                  Setelah disetujui, Anda otomatis menjadi host utama komunitas tersebut.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Link href="/jadi-host">
+                  <Button variant="tennis" className="gap-1.5 text-xs font-bold text-matchpoin-navy">
+                    <ShieldPlus className="h-4 w-4" />
+                    Buat Komunitas
+                  </Button>
+                </Link>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  Anda juga dapat bergabung sebagai host tambahan pada komunitas yang sudah ada
+                  melalui halaman yang sama.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
             <Card className="border-slate-200">
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
@@ -300,109 +238,36 @@ export default async function HostDashboardPage({
                   communityName={community.name}
                   registrations={referral.registrations}
                 />
-
-                <div className="border-t border-slate-100 pt-4">
-                  <h3 className="mb-3 font-heading text-sm font-bold text-slate-900">
-                    Logo Komunitas
-                  </h3>
-                  <CommunityLogoUploader
-                    communityId={community.id}
-                    communityName={community.name}
-                    logoUrl={community.logo_url}
-                  />
-                </div>
-
-                <div className="border-t border-slate-100 pt-4">
-                  <h3 className="mb-3 font-heading text-sm font-bold text-slate-900">
-                    Pengaturan Komunitas
-                  </h3>
-                  <CommunitySettingsForm
-                    community={{
-                      id: community.id,
-                      name: community.name,
-                      description: community.description,
-                      city: community.city,
-                      admin_phone: community.admin_phone,
-                    }}
-                  />
-                </div>
-
-                <div className="border-t border-slate-100 pt-4">
-                  <h3 className="mb-1 font-heading text-sm font-bold text-slate-900">
-                    Host Komunitas
-                  </h3>
-                  <p className="mb-3 text-[11px] leading-relaxed text-slate-500">
-                    Satu komunitas dapat dikelola beberapa host. Hanya host utama yang dapat
-                    menerima host baru.
-                  </p>
-                  <CommunityHostList hosts={hosts} />
-                </div>
               </CardContent>
             </Card>
+          )}
 
-            <div className="space-y-5">
-              {isMainHost && (
-                <Card className="border-slate-200">
-                  <CardHeader>
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <CardTitle className="text-base">Pengajuan Menjadi Host</CardTitle>
-                        <CardDescription className="text-xs">
-                          Pemain yang ingin ikut mengelola komunitas Anda.
-                        </CardDescription>
-                      </div>
-                      <Badge
-                        variant={hostRequests.length > 0 ? "destructive" : "secondary"}
-                        className="shrink-0 text-[10px]"
-                      >
-                        {hostRequests.length} menunggu
-                      </Badge>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <HostRequestInbox requests={hostRequests} />
-                  </CardContent>
-                </Card>
-              )}
-
-              <Card className="border-slate-200">
-                <CardHeader>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <CardTitle className="text-base">Anggota & Pendaftaran</CardTitle>
-                      <CardDescription className="text-xs">
-                        Setujui permintaan bergabung, kirim undangan, lalu kelola anggota komunitas.
-                      </CardDescription>
-                    </div>
-                    <Badge
-                      variant={pendingRequests.length > 0 ? "destructive" : "secondary"}
-                      className="shrink-0 text-[10px]"
-                    >
-                      {pendingRequests.length} menunggu
-                    </Badge>
+          <div className="space-y-5">
+            <Card className="border-slate-200">
+              <CardHeader className="space-y-1">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-base font-bold text-slate-900">
+                      Pertandingan yang Anda Buat
+                    </CardTitle>
+                    <CardDescription className="text-xs leading-relaxed">
+                      Semua pertandingan yang Anda buat sebagai host, termasuk yang Anda
+                      buat tanpa ikut bermain.
+                    </CardDescription>
                   </div>
-                </CardHeader>
-                <CardContent className="space-y-5">
-                  <div className="space-y-2 border-b border-slate-100 pb-4">
-                    <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-                      Permintaan Bergabung
-                    </h4>
-                    <CommunityJoinRequests
-                      communityId={community.id}
-                      requests={pendingRequests}
-                    />
-                  </div>
-                  <CommunityMemberManager
-                    communityId={community.id}
-                    members={members}
-                    pendingInvites={pendingInvites}
-                    candidates={candidates}
-                  />
-                </CardContent>
-              </Card>
-            </div>
+                  <Link href="/matches/mine">
+                    <Button variant="outline" size="sm" className="shrink-0 text-xs">
+                      Pertandingan Saya
+                    </Button>
+                  </Link>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <HostMatchList matches={hostMatches} />
+              </CardContent>
+            </Card>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

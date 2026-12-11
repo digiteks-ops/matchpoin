@@ -3119,19 +3119,39 @@ export async function getMyMatches(
     throw new Error(toUserMessage(participationError, "Gagal memuat pertandingan Anda."));
   }
 
-  const matchIds = Array.from(
-    new Set(
-      (participations ?? [])
-        .filter((row) => {
-          const status = asParticipantMetadata(row.metadata).status;
-          if (status === "pending" || status === "rejected" || status === "cancelled") return false;
-          if (status === "invited") return options.includeInvited === true;
-          return true;
-        })
-        .map((row) => row.match_id)
-    )
-  );
-  if (matchIds.length === 0) return [];
+  // Status permohonan slot tetap disimpan agar "Pertandingan Saya" dapat
+  // menampilkan permohonan yang masih menunggu atau ditolak. Sebelumnya ketiga
+  // status itu dibuang, sehingga pemain tidak pernah tahu hasil permohonannya.
+  type ParticipationStatus = NonNullable<OpenMatchDetail["viewerParticipationStatus"]>;
+  const participationRank: Record<ParticipationStatus, number> = {
+    confirmed: 5,
+    pending: 4,
+    rejected: 3,
+    invited: 2,
+    declined: 1,
+    cancelled: 0,
+  };
+  const participationStatus = new Map<string, ParticipationStatus>();
+  const inactiveStatuses = new Set(["cancelled", "declined"]);
+
+  for (const row of participations ?? []) {
+    const status = asParticipantMetadata(row.metadata).status ?? "confirmed";
+    if (inactiveStatuses.has(status)) continue;
+    if (status === "invited" && options.includeInvited !== true) continue;
+    const normalized: ParticipationStatus =
+      status === "pending" ||
+      status === "rejected" ||
+      status === "invited" ||
+      status === "confirmed"
+        ? status
+        : "confirmed";
+    const existing = participationStatus.get(row.match_id);
+    if (!existing || participationRank[normalized] > participationRank[existing]) {
+      participationStatus.set(row.match_id, normalized);
+    }
+  }
+
+  const matchIds = Array.from(participationStatus.keys());
 
   const statuses = options.includePast
     ? [
@@ -3149,27 +3169,57 @@ export async function getMyMatches(
       ]
     : ["open", "full", "in_progress", "pending"];
 
-  let query = supabase
-    .from("matches")
-    .select(MATCH_SELECT)
-    .in("id", matchIds)
-    .in("status", statuses);
+  const buildQuery = () => {
+    let query = supabase
+      .from("matches")
+      .select(MATCH_SELECT)
+      .in("status", statuses);
 
-  if (!options.includePast) {
-    query = query.gte("match_date", todayInPlatformTimeZone());
-  }
+    if (!options.includePast) {
+      query = query.gte("match_date", todayInPlatformTimeZone());
+    }
 
-  const { data: matches, error } = await query
-    .order("match_date", { ascending: !options.includePast })
-    .order("start_time", { ascending: !options.includePast })
-    .limit(limit);
+    return query
+      .order("match_date", { ascending: !options.includePast })
+      .order("start_time", { ascending: !options.includePast })
+      .limit(limit);
+  };
 
+  // Dua sumber: match tempat pengguna terlibat (termasuk permohonan pending/
+  // ditolak) dan match yang ia buat sebagai host, walaupun host tidak ikut
+  // bermain sehingga tidak punya baris peserta.
+  const organizerResult = await buildQuery().eq("organizer_id", userId);
+  const participationResult =
+    matchIds.length > 0 ? await buildQuery().in("id", matchIds) : { data: [], error: null };
+
+  const error = organizerResult.error ?? participationResult.error;
   if (error) {
     logError("match.mine", error, { userId });
     throw new Error(toUserMessage(error, "Gagal memuat pertandingan Anda."));
   }
 
-  return hydrateMatches((matches ?? []) as unknown as MatchRow[]);
+  const byId = new Map<string, MatchRow>();
+  for (const row of [
+    ...((participationResult.data ?? []) as unknown as MatchRow[]),
+    ...((organizerResult.data ?? []) as unknown as MatchRow[]),
+  ]) {
+    byId.set(row.id, row);
+  }
+
+  const direction = options.includePast ? 1 : -1;
+  const matches = Array.from(byId.values())
+    .sort((a, b) => {
+      const left = `${a.match_date} ${a.start_time}`;
+      const right = `${b.match_date} ${b.start_time}`;
+      return direction * left.localeCompare(right);
+    })
+    .slice(0, limit);
+
+  const hydrated = await hydrateMatches(matches);
+  return hydrated.map((match) => ({
+    ...match,
+    viewerParticipationStatus: participationStatus.get(match.id) ?? null,
+  }));
 }
 
 /**

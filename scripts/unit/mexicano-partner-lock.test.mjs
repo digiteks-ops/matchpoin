@@ -152,40 +152,41 @@ test("without locks the generator keeps its previous output", () => {
   assert.deepEqual(emptyLocks, base);
 });
 
-test("host UI exposes the fixed partner mode during match creation", async () => {
-  const scheduler = await read("src/components/matches/mexicano-scheduler.tsx");
-  const mexicanoPage = await read("src/app/host/matches/mexicano/page.tsx");
-  const createHub = await read("src/app/host/matches/new/page.tsx");
+test("format Fix Partner dapat dipilih saat membuat pertandingan", async () => {
+  const wizard = await read("src/components/matches/match-wizard.tsx");
+  const detail = await read("src/components/matches/match-detail-client.tsx");
 
-  assert.match(scheduler, /Pasangan Tetap/);
-  assert.match(scheduler, /partnerLocks/);
-  assert.match(mexicanoPage, /initialFixedPartnerMode/);
-  assert.match(createHub, /\/host\/matches\/mexicano\?pairs=1/);
+  assert.match(wizard, /Format Pasangan/);
+  assert.match(wizard, /fix_partner/);
+  assert.match(wizard, /Pasangan Fix Partner tidak dipilih saat pembuatan/);
+  // Pasangan dikunci setelah match dibuat lewat kartu Pasangan Tetap.
+  assert.match(detail, /MatchFixedPairPanel/);
+  assert.match(detail, /Pasangan Tetap/);
 });
 
-test("the lineup only locks once a partner is actually locked", async () => {
-  // Turning the mode on without locking anyone must not freeze the player
-  // dropdowns; that made the schedule uneditable for no reason.
-  const scheduler = await read("src/components/matches/mexicano-scheduler.tsx");
-  const lineup = scheduler.match(/const partnerLineupLocked = [^;]+;/)?.[0] ?? "";
-  const locked = scheduler.match(/const lineupLocked =[\s\S]*?;/)?.[0] ?? "";
+test("lineup rotasi hanya terkunci untuk match tersimpan, bukan mode pasangan", async () => {
+  // Mengaktifkan mode pasangan tidak boleh membekukan dropdown pemain; yang
+  // membekukan hanya match yang skornya sudah disimpan.
+  const panel = await read("src/components/matches/match-rotation-panel.tsx");
+  const lineup = panel.match(/const lineupLocked = [^;]+;/)?.[0] ?? "";
 
-  assert.match(lineup, /locksActive/);
-  assert.match(locked, /partnerLineupLocked/);
-  assert.doesNotMatch(locked, /fixedPartnerMode && mode === "doubles"/);
+  assert.match(lineup, /isSaved/);
+  assert.match(lineup, /isEditing/);
+  assert.doesNotMatch(lineup, /partnerLocks/);
+  assert.match(panel, /partnerLocks\?: Array<\[string, string\]>;/);
 });
 
 test("every schedule rebuild threads the fixed partners", async () => {
-  const scheduler = await read("src/components/matches/mexicano-scheduler.tsx");
-  const appendCalls = scheduler.match(/appendRounds\(\{[\s\S]*?\}\)/g) ?? [];
-  const swapCalls = scheduler.match(/regenerateAfterSwap\(\{[\s\S]*?\}\)/g) ?? [];
+  const panel = await read("src/components/matches/match-rotation-panel.tsx");
+  const generateCalls = panel.match(/generateSchedule\(\{[\s\S]*?\}\)/g) ?? [];
+  const appendCalls = panel.match(/appendRounds\(\{[\s\S]*?\}\)/g) ?? [];
+  const swapCalls = panel.match(/regenerateAfterSwap\(\{[\s\S]*?\}\)/g) ?? [];
+  const allCalls = [...generateCalls, ...appendCalls, ...swapCalls];
 
-  assert.equal(appendCalls.length, 2, "both +1 Match paths must thread locks");
-  for (const call of appendCalls) {
-    assert.match(call, /partnerLocks: locksActive \? lockPairs : \[\]/);
+  assert.ok(allCalls.length >= 5, "semua jalur rebuild jadwal harus ditemukan");
+  for (const call of allCalls) {
+    assert.match(call, /partnerLocks: lockPairs/);
   }
-  assert.equal(swapCalls.length, 1, "the manual swap rebuild must thread locks");
-  assert.match(swapCalls[0], /partnerLocks: locksActive \? lockPairs : \[\]/);
 });
 
 test("rebuilding later rounds after a swap keeps fixed partners", () => {

@@ -824,6 +824,243 @@ export function MatchDetailClient({
     </Card>
   );
 
+  // Satu isi kartu "Aksi" dipakai di dua tempat: di bawah kolom utama pada
+  // mobile dan di sidebar pada desktop. Sebelumnya keduanya ditulis terpisah,
+  // sehingga tombol "Batalkan Pertandingan" tidak pernah muncul di mobile.
+  const actionCardContent = (
+    <>
+      {!viewer.id && (
+        <>
+          <p className="text-slate-500">Masuk untuk mengajukan slot atau mengirim hasil.</p>
+          <Link href={loginHref}>
+            <Button variant="tennis" className="w-full text-matchpoin-navy font-bold">
+              Masuk
+            </Button>
+          </Link>
+        </>
+      )}
+
+      {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && (match.status === "open" || match.status === "full") && (
+        isFull ? (
+          <div className="space-y-2">
+            <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled>
+              <Users className="w-4 h-4 mr-2" />
+              Slot penuh
+            </Button>
+            <p className="text-[10px] leading-relaxed text-slate-500">
+              Pertandingan sudah penuh. Host dapat membuka slot tambahan, dan laga
+              kembali terbuka saat ada pemain yang keluar.
+            </p>
+          </div>
+        ) : isSinglesMatch || isMexicano ? (
+          <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled={isBusy} onClick={() => handleJoin()}>
+            {isBusy ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                Memproses...
+              </>
+            ) : (
+              <>
+                <Users className="w-4 h-4 mr-2" />
+                Ajukan Slot
+              </>
+            )}
+          </Button>
+        ) : (
+          <div className="space-y-2">
+            <Button
+              variant="tennis"
+              className="w-full text-matchpoin-navy font-bold"
+              disabled={isBusy || !hostTeamAvailable}
+              onClick={() => handleJoin(1)}
+            >
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+              ) : (
+                <Users className="w-4 h-4 mr-2" />
+              )}
+              Gabung Tim Host
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full font-bold"
+              disabled={isBusy || !opponentTeamAvailable}
+              onClick={() => handleJoin(2)}
+            >
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+              ) : (
+                <Swords className="w-4 h-4 mr-2" />
+              )}
+              Ajukan sebagai Lawan
+            </Button>
+            <p className="text-[10px] leading-relaxed text-slate-500">
+              {hostTeamAvailable
+                ? "Pilih menjadi partner host atau pemain lawan. Host tetap harus menyetujui."
+                : "Tim host sudah penuh. Anda dapat mengajukan diri sebagai lawan."}
+            </p>
+          </div>
+        )
+      )}
+
+      {viewer.id && viewer.isPending && (
+        <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
+          <p>Permohonan Anda sedang menunggu persetujuan Host.</p>
+          {viewer.hostWhatsappUrl && (
+            <>
+              <p className="text-[11px] leading-relaxed text-amber-700">
+                Konfirmasi langsung ke host lewat WhatsApp agar slot Anda cepat diproses.
+              </p>
+              <Button
+                asChild
+                variant="tennis"
+                className="w-full font-bold text-matchpoin-navy"
+              >
+                <a
+                  href={viewer.hostWhatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <MessageSquare className="mr-2 h-4 w-4" />
+                  Chat WhatsApp Host
+                </a>
+              </Button>
+            </>
+          )}
+          <Button
+            variant="outline"
+            className="w-full border-amber-300 bg-white text-red-600"
+            disabled={isBusy}
+            onClick={handleCancelRequest}
+          >
+            {isBusy ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                Membatalkan...
+              </>
+            ) : (
+              <>
+                <XCircle className="w-3.5 h-3.5 mr-2" />
+                Batalkan Pengajuan Slot
+              </>
+            )}
+          </Button>
+        </div>
+      )}
+
+      {viewer.id && viewer.isInvited && (
+        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
+          <p className="text-amber-800 font-semibold">Anda diundang ke pertandingan ini.</p>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="tennis"
+              className="flex-1 text-matchpoin-navy text-[11px]"
+              disabled={isBusy}
+              onClick={() => handleInviteResponse("accept")}
+            >
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+              ) : (
+                <Check className="w-3.5 h-3.5 mr-1" />
+              )}
+              Terima
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="flex-1 text-[11px]"
+              disabled={isBusy}
+              onClick={() => handleInviteResponse("decline")}
+            >
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+              ) : (
+                <XCircle className="w-3.5 h-3.5 mr-1" />
+              )}
+              Tolak
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Chat: satu grup untuk semua peserta pertandingan ini. */}
+      {viewer.id && viewer.isParticipant && (
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={isBusy}
+          onClick={() => handleOpenChat({ matchId: match.id })}
+        >
+          {isBusy ? (
+            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+          ) : (
+            <MessageSquare className="w-4 h-4 mr-2" />
+          )}
+          Chat Semua Peserta
+        </Button>
+      )}
+
+      {/* Chat pribadi dengan host, untuk peserta maupun penantang. */}
+      {viewer.id && !viewer.isOrganizer && (
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={isBusy}
+          onClick={() => handleOpenChat({ userId: hostId })}
+        >
+          {isBusy ? (
+            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+          ) : (
+            <MessageSquare className="w-4 h-4 mr-2" />
+          )}
+          Chat Host
+        </Button>
+      )}
+
+      {viewer.id && viewer.hostWhatsappUrl && !viewer.isPending && !viewer.isOrganizer && (
+        <Button
+          asChild
+          variant="outline"
+          className="w-full border-emerald-300 text-emerald-700"
+        >
+          <a
+            href={viewer.hostWhatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <MessageSquare className="mr-2 h-4 w-4" />
+            Chat WhatsApp Host
+          </a>
+        </Button>
+      )}
+
+      {viewer.id &&
+        (viewer.isOrganizer || viewer.isParticipant) &&
+        ["open", "full"].includes(match.status) && (
+          <Button
+            variant="outline"
+            className="w-full text-red-600"
+            disabled={isBusy}
+            onClick={handleCancel}
+          >
+            {isBusy ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                Membatalkan...
+              </>
+            ) : (
+              "Batalkan Pertandingan"
+            )}
+          </Button>
+        )}
+
+      {viewer.id && !viewer.isOrganizer && !viewer.isParticipant && match.status !== "open" && (
+        <p className="text-slate-500">Pendaftaran sudah ditutup.</p>
+      )}
+    </>
+  );
+
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
       <div className="page-shell space-y-6">
@@ -856,139 +1093,12 @@ export function MatchDetailClient({
           </div>
         )}
 
-        {(!viewer.id ||
-          (viewer.id &&
-            (viewer.isPending ||
-              (!viewer.isParticipant &&
-                !viewer.isPending &&
-                !viewer.isInvited &&
-                (match.status === "open" || match.status === "full"))))) && (
-          <Card className="lg:hidden border-slate-200">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Aksi</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {!viewer.id && (
-                <>
-                  <p className="text-slate-500">Masuk untuk mengajukan slot atau mengirim hasil.</p>
-                  <Link href={loginHref}>
-                    <Button variant="tennis" className="w-full text-matchpoin-navy font-bold">
-                      Masuk
-                    </Button>
-                  </Link>
-                </>
-              )}
-
-              {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && (match.status === "open" || match.status === "full") && (
-                isFull ? (
-                  <div className="space-y-2">
-                    <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled>
-                      <Users className="w-4 h-4 mr-2" />
-                      Slot penuh
-                    </Button>
-                    <p className="text-[10px] leading-relaxed text-slate-500">
-                      Pertandingan sudah penuh. Host dapat membuka slot tambahan, dan laga
-                      kembali terbuka saat ada pemain yang keluar.
-                    </p>
-                  </div>
-                ) : isSinglesMatch || isMexicano ? (
-                  <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled={isBusy} onClick={() => handleJoin()}>
-                    {isBusy ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                        Memproses...
-                      </>
-                    ) : (
-                      <>
-                        <Users className="w-4 h-4 mr-2" />
-                        Ajukan Slot
-                      </>
-                    )}
-                  </Button>
-                ) : (
-                  <div className="space-y-2">
-                    <Button
-                      variant="tennis"
-                      className="w-full text-matchpoin-navy font-bold"
-                      disabled={isBusy || !hostTeamAvailable}
-                      onClick={() => handleJoin(1)}
-                    >
-                      {isBusy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                      ) : (
-                        <Users className="w-4 h-4 mr-2" />
-                      )}
-                      Gabung Tim Host
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full font-bold"
-                      disabled={isBusy || !opponentTeamAvailable}
-                      onClick={() => handleJoin(2)}
-                    >
-                      {isBusy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                      ) : (
-                        <Swords className="w-4 h-4 mr-2" />
-                      )}
-                      Ajukan sebagai Lawan
-                    </Button>
-                    <p className="text-[10px] leading-relaxed text-slate-500">
-                      {hostTeamAvailable
-                        ? "Pilih menjadi partner host atau pemain lawan. Host tetap harus menyetujui."
-                        : "Tim host sudah penuh. Anda dapat mengajukan diri sebagai lawan."}
-                    </p>
-                  </div>
-                )
-              )}
-
-              {viewer.id && viewer.isPending && (
-                <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
-                  <p>Permohonan Anda sedang menunggu persetujuan Host.</p>
-                  {viewer.hostWhatsappUrl && (
-                    <>
-                      <p className="text-[11px] leading-relaxed text-amber-700">
-                        Konfirmasi langsung ke host lewat WhatsApp agar slot Anda cepat diproses.
-                      </p>
-                      <Button
-                        asChild
-                        variant="tennis"
-                        className="w-full font-bold text-matchpoin-navy"
-                      >
-                        <a
-                          href={viewer.hostWhatsappUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <MessageSquare className="mr-2 h-4 w-4" />
-                          Chat WhatsApp Host
-                        </a>
-                      </Button>
-                    </>
-                  )}
-                  <Button
-                    variant="outline"
-                    className="w-full border-amber-300 bg-white text-red-600"
-                    disabled={isBusy}
-                    onClick={handleCancelRequest}
-                  >
-                    {isBusy ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                        Membatalkan...
-                      </>
-                    ) : (
-                      <>
-                        <XCircle className="w-3.5 h-3.5 mr-2" />
-                        Batalkan Pengajuan Slot
-                      </>
-                    )}
-                  </Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
+        <Card className="lg:hidden border-slate-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Aksi</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">{actionCardContent}</CardContent>
+        </Card>
 
         <Card className="border-slate-200">
           <CardHeader className="space-y-3">
@@ -2003,237 +2113,7 @@ export function MatchDetailClient({
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Aksi</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2 text-xs">
-                {!viewer.id && (
-                  <>
-                    <p className="text-slate-500">Masuk untuk mengajukan slot atau mengirim hasil.</p>
-                    <Link href={loginHref}>
-                      <Button variant="tennis" className="w-full text-matchpoin-navy font-bold">
-                        Masuk
-                      </Button>
-                    </Link>
-                  </>
-                )}
-
-                {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && (match.status === "open" || match.status === "full") && (
-                  isFull ? (
-                    <div className="space-y-2">
-                      <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled>
-                        <Users className="w-4 h-4 mr-2" />
-                        Slot penuh
-                      </Button>
-                      <p className="text-[10px] leading-relaxed text-slate-500">
-                        Pertandingan sudah penuh. Host dapat membuka slot tambahan, dan laga
-                        kembali terbuka saat ada pemain yang keluar.
-                      </p>
-                    </div>
-                  ) : isSinglesMatch || isMexicano ? (
-                    <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled={isBusy} onClick={() => handleJoin()}>
-                      {isBusy ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                          Memproses...
-                        </>
-                      ) : (
-                        <>
-                          <Users className="w-4 h-4 mr-2" />
-                          Ajukan Slot
-                        </>
-                      )}
-                    </Button>
-                  ) : (
-                    <div className="space-y-2">
-                      <Button
-                        variant="tennis"
-                        className="w-full text-matchpoin-navy font-bold"
-                        disabled={isBusy || !hostTeamAvailable}
-                        onClick={() => handleJoin(1)}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                        ) : (
-                          <Users className="w-4 h-4 mr-2" />
-                        )}
-                        Gabung Tim Host
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="w-full font-bold"
-                        disabled={isBusy || !opponentTeamAvailable}
-                        onClick={() => handleJoin(2)}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                        ) : (
-                          <Swords className="w-4 h-4 mr-2" />
-                        )}
-                        Ajukan sebagai Lawan
-                      </Button>
-                      <p className="text-[10px] leading-relaxed text-slate-500">
-                        {hostTeamAvailable
-                          ? "Pilih menjadi partner host atau pemain lawan. Host tetap harus menyetujui."
-                          : "Tim host sudah penuh. Anda dapat mengajukan diri sebagai lawan."}
-                      </p>
-                    </div>
-                  )
-                )}
-
-                {viewer.id && viewer.isPending && (
-                  <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
-                    <p>Permohonan Anda sedang menunggu persetujuan Host.</p>
-                    {viewer.hostWhatsappUrl && (
-                      <>
-                        <p className="text-[11px] leading-relaxed text-amber-700">
-                          Konfirmasi langsung ke host lewat WhatsApp agar slot Anda cepat diproses.
-                        </p>
-                        <Button
-                          asChild
-                          variant="tennis"
-                          className="w-full font-bold text-matchpoin-navy"
-                        >
-                          <a
-                            href={viewer.hostWhatsappUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <MessageSquare className="mr-2 h-4 w-4" />
-                            Chat WhatsApp Host
-                          </a>
-                        </Button>
-                      </>
-                    )}
-                    <Button
-                      variant="outline"
-                      className="w-full border-amber-300 bg-white text-red-600"
-                      disabled={isBusy}
-                      onClick={handleCancelRequest}
-                    >
-                      {isBusy ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                          Membatalkan...
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="w-3.5 h-3.5 mr-2" />
-                          Batalkan
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                )}
-
-                {viewer.id && viewer.isInvited && (
-                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
-                    <p className="text-amber-800 font-semibold">Anda diundang ke pertandingan ini.</p>
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="tennis"
-                        className="flex-1 text-matchpoin-navy text-[11px]"
-                        disabled={isBusy}
-                        onClick={() => handleInviteResponse("accept")}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                        ) : (
-                          <Check className="w-3.5 h-3.5 mr-1" />
-                        )}
-                        Terima
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1 text-[11px]"
-                        disabled={isBusy}
-                        onClick={() => handleInviteResponse("decline")}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                        ) : (
-                          <XCircle className="w-3.5 h-3.5 mr-1" />
-                        )}
-                        Tolak
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Chat: satu grup untuk semua peserta pertandingan ini. */}
-                {viewer.id && viewer.isParticipant && (
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    disabled={isBusy}
-                    onClick={() => handleOpenChat({ matchId: match.id })}
-                  >
-                    {isBusy ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                    ) : (
-                      <MessageSquare className="w-4 h-4 mr-2" />
-                    )}
-                    Chat Semua Peserta
-                  </Button>
-                )}
-
-                {/* Chat pribadi dengan host, untuk peserta maupun penantang. */}
-                {viewer.id && !viewer.isOrganizer && (
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    disabled={isBusy}
-                    onClick={() => handleOpenChat({ userId: hostId })}
-                  >
-                    {isBusy ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                    ) : (
-                      <MessageSquare className="w-4 h-4 mr-2" />
-                    )}
-                    Chat Host
-                  </Button>
-                )}
-
-                {viewer.id && viewer.hostWhatsappUrl && !viewer.isPending && !viewer.isOrganizer && (
-                  <Button
-                    asChild
-                    variant="outline"
-                    className="w-full border-emerald-300 text-emerald-700"
-                  >
-                    <a
-                      href={viewer.hostWhatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <MessageSquare className="mr-2 h-4 w-4" />
-                      Chat WhatsApp Host
-                    </a>
-                  </Button>
-                )}
-
-                {viewer.id &&
-                  (viewer.isOrganizer || viewer.isParticipant) &&
-                  ["open", "full"].includes(match.status) && (
-                    <Button
-                      variant="outline"
-                      className="w-full text-red-600"
-                      disabled={isBusy}
-                      onClick={handleCancel}
-                    >
-                      {isBusy ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                          Membatalkan...
-                        </>
-                      ) : (
-                        "Batalkan Pertandingan"
-                      )}
-                    </Button>
-                  )}
-
-                {viewer.id && !viewer.isOrganizer && !viewer.isParticipant && match.status !== "open" && (
-                  <p className="text-slate-500">Pendaftaran sudah ditutup.</p>
-                )}
-              </CardContent>
+              <CardContent className="space-y-2 text-xs">{actionCardContent}</CardContent>
             </Card>
 
             <MatchRulesCard raceToScore={raceTo} courtSwitchAt={switchAt} />

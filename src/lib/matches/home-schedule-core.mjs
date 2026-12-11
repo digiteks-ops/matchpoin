@@ -163,6 +163,8 @@ export function buildScheduleCard(match, href) {
 
   const city = text(meta.court_city);
 
+  const host = text(match?.organizer_name);
+
   const tag = text(match?.status) === "full" ? "Penuh" : "Slot Terbuka";
 
   return {
@@ -172,6 +174,7 @@ export function buildScheduleCard(match, href) {
     tone: tag === "Penuh" ? "closed" : "open",
     title: text(match?.title) ?? categoryLabel(meta.category),
     category: categoryLabel(meta.category),
+    host,
     date: date?.full ?? "Tanggal menyusul",
     time:
       startTime && endTime

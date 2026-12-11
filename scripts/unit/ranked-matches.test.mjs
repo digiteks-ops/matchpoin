@@ -12,7 +12,6 @@ const detail = await read("src/components/matches/match-detail-client.tsx");
 const matchesPage = await read("src/app/matches/page.tsx");
 const hostNew = await read("src/app/host/matches/new/page.tsx");
 const hostRecord = await read("src/app/host/matches/record/page.tsx");
-const scheduler = await read("src/components/matches/mexicano-scheduler.tsx");
 const profile = await read("src/app/(protected)/profile/page.tsx");
 const history = await read("src/app/(protected)/profile/history/page.tsx");
 
@@ -40,7 +39,6 @@ test("label dan teks ranked/unranked sudah hilang dari UI", () => {
     "matches": matchesPage,
     "host new": hostNew,
     "host record": hostRecord,
-    "mexicano scheduler": scheduler,
     "profile": profile,
     "history": history,
   };

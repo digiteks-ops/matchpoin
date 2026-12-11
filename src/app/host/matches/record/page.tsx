@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,7 +43,7 @@ export default async function RecordHostMatchPage() {
       <div className="flex-1 bg-slate-50 py-8">
         <div className="page-shell px-4 sm:px-6">
           <Link
-            href="/host/matches/new"
+            href="/matches/new"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-matchpoin-navy"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -172,7 +172,7 @@ export default async function RecordHostMatchPage() {
       <div className="page-shell space-y-6 px-4 sm:px-6">
         <div className="flex items-center justify-between">
           <Link
-            href="/host/matches/new"
+            href="/matches/new"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-matchpoin-navy"
           >
             <ArrowLeft className="h-3.5 w-3.5" />

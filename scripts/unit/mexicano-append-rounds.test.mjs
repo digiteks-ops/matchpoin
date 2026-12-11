@@ -79,14 +79,11 @@ test("appendRounds membulatkan jumlah yang tidak valid menjadi no-op", () => {
   );
 });
 
-test("tombol +1 Match tersedia di panel rotasi dan scheduler Mexicano", async () => {
+test("tombol +1 Match tersedia di panel rotasi", async () => {
   const panel = await read("src/components/matches/match-rotation-panel.tsx");
-  const scheduler = await read("src/components/matches/mexicano-scheduler.tsx");
 
   assert.match(panel, /appendRounds\(/);
   assert.match(panel, /\+1 Match/);
-  assert.match(scheduler, /appendRounds\(/);
   // Jumlah match tidak lagi dibekukan oleh jadwal yang sudah tersimpan.
   assert.doesNotMatch(panel, /const addMatch = \(\) => \{\s*if \(scheduleLocked\)/);
-  assert.doesNotMatch(scheduler, /function addMatch[\s\S]{0,200}guardScheduleLocked/);
 });

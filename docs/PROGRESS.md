@@ -576,3 +576,30 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - `npm run test:unit` **624/624** lulus, termasuk berkas baru `scripts/unit/match-settings-edit.test.mjs` (15 test: aturan murni, kapasitas default, sinkronisasi status, deskripsi multi-baris, ubah format, dan jadwal gabungan).
 - `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` berhasil (rute `/api/matches/[id]/settings` ikut ter-build).
 - Tidak ada perubahan skema database; RLS `organizers can update their matches` sudah ada dan kolom `matches.gender`/`is_private` sudah tersedia.
+
+## Phase 5O - Satukan pengelolaan pertandingan host & rapikan "Pertandingan Saya" (2026-12-12)
+
+### Satu pintu membuat pertandingan
+- `/matches/new` menjadi satu-satunya halaman **Buat Pertandingan**, untuk host maupun pemain. Semua tautan (beranda pemain, papan peringkat, daftar pemain, catat hasil) diarahkan ke sana.
+- Alamat lama tetap hidup sebagai pengalihan agar bookmark tidak 404: `/host/matches` → `/host`, `/host/matches/new` → `/matches/new`, dan `/host/matches/mexicano` → `/matches/new`.
+- `MexicanoScheduler` mandiri (`src/components/matches/mexicano-scheduler.tsx`) dan re-export `HostMatchWizard` dihapus. Format Mexicano kini dipilih langsung di wizard pembuatan, dan rotasi per-match diatur di detail laga.
+
+### Dasbor host dan halaman komunitas
+- `/host` kini berisi daftar **Pertandingan yang Anda Buat** (termasuk laga yang host tidak ikuti), tombol **Buat Pertandingan**, **Catat Hasil**, dan ringkasan komunitas (Host Utama, anggota, WhatsApp, tautan referral, QR, daftar pendaftar). Kartu Mexicano dihapus.
+- Pengelolaan komunitas (logo, pengaturan, daftar host, pengajuan host, permintaan bergabung, anggota & undangan) dipindahkan ke `/communities/[id]` dan hanya dirender untuk host komunitas tersebut; pemain biasa tidak melihatnya.
+- Penghapusan permanen di daftar match host dihapus. Pembatalan tetap lewat kartu **Aksi** di detail laga; hapus data khusus tetap milik Super Admin.
+
+### "Pertandingan Saya" lebih lengkap
+- `getMyMatches` kini menyertakan permohonan slot `pending`/`rejected` dan pertandingan yang dibuat pengguna sebagai host (termasuk laga tanpa baris peserta). `OpenMatchDetail.viewerParticipationStatus` menandai status keikutsertaan.
+- `/matches/mine` menampilkan bagian **Permohonan Slot Menunggu** dan **Permohonan Slot Ditolak**. Kartu laga yang dibuat pengguna tetap memakai bagian normal dengan lencana **Anda buat**.
+
+### Nama host dan kartu Aksi
+- Kartu **Jadwal Pertandingan Terdekat** di beranda dan daftar **Pertandingan Mendatang** di dasbor pemain kini menampilkan nama host.
+- Isi kartu **Aksi** di detail laga disatukan dalam satu variabel `actionCardContent` yang dipakai versi mobile (bawah) dan desktop (sidebar). Tombol **Batalkan Pertandingan** kini juga tersedia di mobile untuk host/peserta.
+
+### Hapus per match di panel rotasi/Mexicano
+- Setiap kartu match di panel rotasi mendapat tombol **Hapus**. Match draft dibuang dari susunan lokal; match tersimpan dikirim ke `DELETE /api/host/matches/[id]`.
+- Migrasi **00095** memperbarui RPC `admin_delete_match`: host boleh menghapus match yang hasilnya masih `pending`, tetapi hasil `confirmed`, `under_review`, atau `disputed` ditolak dengan pesan jelas. Tombol tetap terlihat agar host tahu alasannya; Super Admin tetap tanpa batas. Migrasi sudah diterapkan di database live dan tercatat di `schema_migrations` (`npm run audit:migrations` → bersih).
+
+### Verifikasi
+- `npx tsc --noEmit` bersih. `npm run test:unit` diperbarui untuk menghapus acuan ke scheduler/hub lama dan menambah pengujian alur baru; sisa kegagalan hanya tes lama yang tidak terkait (admin settings, liga, footer) dan sudah gagal sebelum perubahan ini.

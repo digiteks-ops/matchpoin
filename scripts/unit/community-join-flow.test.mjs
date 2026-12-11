@@ -93,10 +93,12 @@ test("community page exposes status-aware actions and host management", async ()
 });
 
 test("host dashboard lists pending requests with accept/reject and a badge", async () => {
-  const page = await read("src/app/host/page.tsx");
+  // Pengelolaan komunitas (termasuk permintaan bergabung) kini ada di halaman
+  // komunitas dan hanya dirender untuk host komunitas tersebut.
+  const page = await read("src/app/communities/[id]/page.tsx");
   assert.match(page, /listPendingJoinRequests/);
   assert.match(page, /CommunityJoinRequests/);
-  assert.match(page, /permintaan bergabung menunggu/);
+  assert.match(page, /menunggu/);
 
   const component = await read("src/components/community/community-join-requests.tsx");
   assert.match(component, /action: "approve" \| "reject"/);

@@ -127,31 +127,26 @@ test("tukar pemain hanya aman bila tidak ada skor tersimpan pada ronde itu atau 
   assert.equal(isSwapSafe(new Set([0, 1]), 2), true);
 });
 
-test("scheduler mengirim rating, mengunci hanya match tersimpan, dan tetap ranked", async () => {
-  const scheduler = await read("src/components/matches/mexicano-scheduler.tsx");
+test("panel rotasi mengirim rating, mengunci hanya match tersimpan, dan tetap ranked", async () => {
+  const panel = await read("src/components/matches/match-rotation-panel.tsx");
   const hostRecordService = await read("src/lib/services/host-record-service.ts");
 
   // Rating ikut dikirim ke mesin pairing.
-  assert.match(scheduler, /rating: player\.rating \?\? null/);
-  assert.match(scheduler, /Sistem memakai[\s\S]*?rating terbaru agar setiap match seimbang/);
+  assert.match(panel, /rating: participant\.rating \?\? null/);
 
   // Hanya match yang sudah tersimpan yang dibekukan. Match yang belum disubmit
   // tetap bisa ditukar pemainnya, dan skor tersimpan bisa dibuka lagi lewat
   // status `editing` tanpa membuka susunan pemainnya.
-  assert.match(scheduler, /const lineupLocked = isScoreLocked\(draft\.status\)/);
-  assert.match(scheduler, /const scoreLocked = !canTypeScore\(draft\.status\) \|\| bulkSaving/);
-  assert.match(scheduler, /assignPlayerInRound\(/);
-  assert.match(scheduler, /hasSavedAtOrAfter/);
-  assert.match(scheduler, /savedMatchIds/);
-  assert.doesNotMatch(scheduler, /isSwapSafe\(savedRoundIndexes/);
-  assert.match(scheduler, /disabled=\{lineupLocked\}/);
-  assert.match(scheduler, /disabled=\{disabled\}/);
+  assert.match(panel, /const lineupLocked = isSaved \|\| isEditing \|\| isSaving \|\| !canManage/);
+  assert.match(panel, /const scoreLocked = !canTypeScore\(draft\.status\) \|\| !canManage/);
+  assert.match(panel, /assignPlayerInRound\(/);
+  assert.match(panel, /hasSavedAtOrAfter/);
+  assert.match(panel, /savedMatchIds/);
+  assert.doesNotMatch(panel, /isSwapSafe\(savedRoundIndexes/);
+  assert.match(panel, /disabled=\{lineupLocked\}/);
 
   // Perubahan struktural dikunci setelah skor pertama tersimpan.
-  assert.match(scheduler, /const scheduleLocked = hasAnySavedScore;/);
-  assert.match(scheduler, /guardScheduleLocked/);
-  assert.match(scheduler, /Mulai Sesi Baru/);
-  assert.match(scheduler, /setHasSavedScore\(true\)/);
+  assert.match(panel, /const scheduleLocked = savedRoundIndexes\.size > 0;/);
 
   // Hasil yang diinput host tetap ranked.
   assert.match(hostRecordService, /is_ranked: true/);

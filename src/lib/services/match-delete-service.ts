@@ -13,12 +13,14 @@ import { recalculatePlayersFromHistory } from "@/lib/services/rating-service";
 
 /**
  * Hapus pertandingan — satu jalur untuk Super Admin (/admin/settings?tab=matches)
- * dan host pembuat match (/host/matches).
+ * dan host pembuat match (tombol Hapus pada panel rotasi/Mexicano).
  *
  * Otorisasi ditegakkan dua lapis: route memeriksa role, dan RPC
  * `admin_delete_match` memeriksa ulang aktor + kepemilikan + status hasil di
- * database. Service ini hanya menambah pekerjaan yang tidak bisa dilakukan SQL:
- * membersihkan objek storage dan menghitung ulang MPR pemain terdampak.
+ * database. Host boleh menghapus match yang hasilnya masih `pending`, tetapi
+ * tidak boleh menghapus hasil `confirmed`/`under_review`/`disputed`. Service ini
+ * hanya menambah pekerjaan yang tidak bisa dilakukan SQL: membersihkan objek
+ * storage dan menghitung ulang MPR pemain terdampak.
  */
 
 export class MatchDeleteError extends Error {
