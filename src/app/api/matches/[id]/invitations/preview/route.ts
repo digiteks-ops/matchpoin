@@ -22,7 +22,12 @@ export async function POST(
     );
   }
 
-  let body: { targetRating?: unknown; communityOnly?: unknown };
+  let body: {
+    targetRating?: unknown;
+    minRating?: unknown;
+    maxRating?: unknown;
+    communityOnly?: unknown;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -37,6 +42,10 @@ export async function POST(
       matchId: params.id,
       creatorId: user.id,
       targetRating: body.targetRating,
+      minRating:
+        body.minRating === undefined || body.minRating === null ? null : Number(body.minRating),
+      maxRating:
+        body.maxRating === undefined || body.maxRating === null ? null : Number(body.maxRating),
       communityOnly: body.communityOnly === true,
     });
     return NextResponse.json({ success: true, ...preview });

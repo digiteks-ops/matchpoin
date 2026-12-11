@@ -604,6 +604,9 @@ export interface AutoInviteResult extends SendInvitationsResult {
 export async function sendAutoMatchInvitations(input: {
   matchId: string;
   creatorId: string;
+  /** Override rentang MPR dari form; diabaikan bila tidak valid. */
+  minRating?: number | null;
+  maxRating?: number | null;
 }): Promise<AutoInviteResult> {
   const match = await assertCreator(input.matchId, input.creatorId);
   if (match.status !== "open") {
@@ -611,12 +614,30 @@ export async function sendAutoMatchInvitations(input: {
   }
 
   const meta = (match.metadata ?? {}) as Record<string, unknown>;
-  const minRating = Number.isFinite(Number(meta.min_rating))
-    ? Math.max(MPR_MIN, Math.round(Number(meta.min_rating)))
-    : MPR_MIN;
-  const maxRating = Number.isFinite(Number(meta.max_rating))
-    ? Math.min(MPR_MAX, Math.round(Number(meta.max_rating)))
-    : MPR_MAX;
+  const overrideMin =
+    input.minRating === null || input.minRating === undefined
+      ? null
+      : Math.round(Number(input.minRating));
+  const overrideMax =
+    input.maxRating === null || input.maxRating === undefined
+      ? null
+      : Math.round(Number(input.maxRating));
+  const hasOverride =
+    overrideMin !== null &&
+    overrideMax !== null &&
+    Number.isFinite(overrideMin) &&
+    Number.isFinite(overrideMax) &&
+    overrideMin <= overrideMax;
+  const minRating = hasOverride
+    ? Math.max(MPR_MIN, Math.min(MPR_MAX, overrideMin as number))
+    : Number.isFinite(Number(meta.min_rating))
+      ? Math.max(MPR_MIN, Math.round(Number(meta.min_rating)))
+      : MPR_MIN;
+  const maxRating = hasOverride
+    ? Math.min(MPR_MAX, Math.max(MPR_MIN, overrideMax as number))
+    : Number.isFinite(Number(meta.max_rating))
+      ? Math.min(MPR_MAX, Math.round(Number(meta.max_rating)))
+      : MPR_MAX;
   const gender =
     typeof meta.gender === "string" && ["male", "female"].includes(meta.gender)
       ? meta.gender

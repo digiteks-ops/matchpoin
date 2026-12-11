@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -95,7 +95,8 @@ export function MatchInvitePanel({
   matchId: string;
   communityId: string | null;
 }) {
-  const [targetRating, setTargetRating] = useState("");
+  const [minRating, setMinRating] = useState("");
+  const [maxRating, setMaxRating] = useState("");
   const [communityOnly, setCommunityOnly] = useState(false);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -132,6 +133,16 @@ export function MatchInvitePanel({
   }, [loadInvitations]);
 
   const runPreview = async () => {
+    const min = Number(minRating);
+    const max = Number(maxRating);
+    if (!minRating.trim() || !maxRating.trim()) {
+      setError("Isi Minimal Rating dan Maksimal Rating.");
+      return;
+    }
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) {
+      setError("Rentang rating tidak valid: Minimal harus lebih kecil atau sama dengan Maksimal.");
+      return;
+    }
     setError(null);
     setNotice(null);
     setIsPreviewing(true);
@@ -139,7 +150,7 @@ export function MatchInvitePanel({
       const response = await fetch(`/api/matches/${matchId}/invitations/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetRating: Number(targetRating), communityOnly }),
+        body: JSON.stringify({ minRating: min, maxRating: max, communityOnly }),
       });
       const json = (await response.json().catch(() => ({}))) as PreviewResponse;
       if (!response.ok || !json.success) {
@@ -204,7 +215,8 @@ export function MatchInvitePanel({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          targetRating: preview.targetRating,
+          minRating: preview.minRating,
+          maxRating: preview.maxRating,
           selectedUserIds: selectedIds,
           communityOnly,
         }),
@@ -245,8 +257,18 @@ export function MatchInvitePanel({
     setNotice(null);
     setIsAutoSending(true);
     try {
+      const autoMin = Number(minRating);
+      const autoMax = Number(maxRating);
+      const hasRange =
+        minRating.trim() !== "" &&
+        maxRating.trim() !== "" &&
+        Number.isFinite(autoMin) &&
+        Number.isFinite(autoMax) &&
+        autoMin <= autoMax;
       const response = await fetch(`/api/matches/${matchId}/invitations/auto`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(hasRange ? { minRating: autoMin, maxRating: autoMax } : {}),
       });
       const json = (await response.json().catch(() => ({}))) as {
         message?: string;
@@ -304,17 +326,9 @@ export function MatchInvitePanel({
           <Users className="h-4 w-4 text-matchpoin-tennis" />
           Undang Pemain
         </CardTitle>
-        <CardDescription className="text-xs">
-          Masukkan satu rating target. Kandidat otomatis dipilih dalam rentang
-          target +/- 100 (inklusif).
-        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2 rounded-lg border border-matchpoin-tennis/40 bg-matchpoin-tennis/5 p-3">
-          <p className="text-[11px] leading-relaxed text-slate-600">
-            Kirim undangan ke semua pemain berdasarkan rating MPR. Pemain tanpa nomor WhatsApp,
-            opt-out, atau yang sudah diundang akan dilewati.
-          </p>
           <Button
             type="button"
             onClick={sendAuto}
@@ -331,16 +345,28 @@ export function MatchInvitePanel({
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="space-y-1.5 sm:w-40">
-            <Label htmlFor="invite-target" className="text-xs">
-              Rating target (MPR)
+          <div className="space-y-1.5 sm:w-36">
+            <Label htmlFor="invite-min-rating" className="text-xs">
+              Minimal Rating (MPR)
             </Label>
             <Input
-              id="invite-target"
-              value={targetRating}
-              onChange={(event) => setTargetRating(event.target.value)}
+              id="invite-min-rating"
+              value={minRating}
+              onChange={(event) => setMinRating(event.target.value)}
               inputMode="numeric"
-              placeholder="1200"
+              placeholder="0"
+            />
+          </div>
+          <div className="space-y-1.5 sm:w-36">
+            <Label htmlFor="invite-max-rating" className="text-xs">
+              Maksimal Rating (MPR)
+            </Label>
+            <Input
+              id="invite-max-rating"
+              value={maxRating}
+              onChange={(event) => setMaxRating(event.target.value)}
+              inputMode="numeric"
+              placeholder="4999"
             />
           </div>
           {communityId && (
@@ -359,7 +385,7 @@ export function MatchInvitePanel({
             variant="outline"
             size="sm"
             onClick={runPreview}
-            disabled={isPreviewing || !targetRating.trim()}
+            disabled={isPreviewing || !minRating.trim() || !maxRating.trim()}
             className="gap-1.5 text-xs sm:ml-auto"
           >
             {isPreviewing ? (
@@ -402,7 +428,7 @@ export function MatchInvitePanel({
 
             {preview.candidates.length === 0 ? (
               <p className="text-xs text-slate-500">
-                Tidak ada kandidat pada rentang ini. Coba rating target lain.
+                Tidak ada kandidat pada rentang ini. Coba rentang rating lain.
               </p>
             ) : (
               <>

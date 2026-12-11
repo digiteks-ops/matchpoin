@@ -14,7 +14,7 @@ export const maxDuration = 60;
  * diisi host saat membuat pertandingan. Hanya pembuat pertandingan.
  */
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: { id: string } }
 ) {
   const supabase = createClient();
@@ -28,10 +28,21 @@ export async function POST(
     );
   }
 
+  let body: { minRating?: unknown; maxRating?: unknown } = {};
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    body = {};
+  }
+
   try {
     const result = await sendAutoMatchInvitations({
       matchId: params.id,
       creatorId: user.id,
+      minRating:
+        body.minRating === undefined || body.minRating === null ? null : Number(body.minRating),
+      maxRating:
+        body.maxRating === undefined || body.maxRating === null ? null : Number(body.maxRating),
     });
 
     if (result.candidates === 0) {

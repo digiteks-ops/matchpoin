@@ -62,6 +62,8 @@ export async function POST(
 
   let body: {
     targetRating?: unknown;
+    minRating?: unknown;
+    maxRating?: unknown;
     selectedUserIds?: unknown;
     communityOnly?: unknown;
   };
@@ -91,6 +93,10 @@ export async function POST(
       targetRating: body.targetRating,
       selectedUserIds,
       communityOnly: body.communityOnly === true,
+      minRating:
+        body.minRating === undefined || body.minRating === null ? null : Number(body.minRating),
+      maxRating:
+        body.maxRating === undefined || body.maxRating === null ? null : Number(body.maxRating),
     });
     return NextResponse.json({
       success: true,
