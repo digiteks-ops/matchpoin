@@ -195,6 +195,72 @@ export default function AdminSettingsClient({
   const [matchError, setMatchError] = useState<string | null>(null);
   const [matchesLoaded, setMatchesLoaded] = useState(false);
 
+  // --- Hapus pertandingan (Super Admin) ------------------------------------
+  const [matchDeleteTarget, setMatchDeleteTarget] = useState<MatchRow | null>(null);
+  const [matchDeleteTitle, setMatchDeleteTitle] = useState("");
+  const [matchDeleteReason, setMatchDeleteReason] = useState("");
+  const [matchDeleteBusy, setMatchDeleteBusy] = useState(false);
+  const [matchDeleteError, setMatchDeleteError] = useState<string | null>(null);
+
+  const openMatchDeleteDialog = (match: MatchRow) => {
+    setMatchDeleteTarget(match);
+    setMatchDeleteTitle("");
+    setMatchDeleteReason("");
+    setMatchDeleteError(null);
+  };
+
+  const closeMatchDeleteDialog = () => {
+    if (matchDeleteBusy) return;
+    setMatchDeleteTarget(null);
+    setMatchDeleteTitle("");
+    setMatchDeleteReason("");
+    setMatchDeleteError(null);
+  };
+
+  const confirmDeleteMatch = async () => {
+    if (!matchDeleteTarget) return;
+    if (matchDeleteTitle.trim() !== matchDeleteTarget.title.trim()) {
+      setMatchDeleteError("Ketik judul pertandingan dengan benar untuk konfirmasi.");
+      return;
+    }
+    if (!matchDeleteReason.trim()) {
+      setMatchDeleteError("Alasan penghapusan wajib diisi.");
+      return;
+    }
+    setMatchDeleteBusy(true);
+    setMatchDeleteError(null);
+    try {
+      const response = await fetch(`/api/admin/matches/${matchDeleteTarget.id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          confirmTitle: matchDeleteTitle.trim(),
+          reason: matchDeleteReason.trim(),
+        }),
+      });
+      const result = (await response.json().catch(() => null)) as
+        | { success?: boolean; message?: string }
+        | null;
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.message || "Pertandingan gagal dihapus. Coba lagi.");
+      }
+      const deletedTitle = matchDeleteTarget.title;
+      setMatchRows((current) => current.filter((row) => row.id !== matchDeleteTarget.id));
+      setMatchTotal((current) => Math.max(0, current - 1));
+      setNotice(`Pertandingan "${deletedTitle}" dihapus permanen.`);
+      setMatchDeleteTarget(null);
+      setMatchDeleteTitle("");
+      setMatchDeleteReason("");
+      router.refresh();
+    } catch (error) {
+      setMatchDeleteError(
+        error instanceof Error ? error.message : "Pertandingan gagal dihapus. Coba lagi."
+      );
+    } finally {
+      setMatchDeleteBusy(false);
+    }
+  };
+
   // Ketik = cari; jeda 350 ms supaya tidak memanggil API tiap ketukan.
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -777,6 +843,18 @@ export default function AdminSettingsClient({
                                 >
                                   Input Hasil
                                 </Link>
+                                {canDeleteUsers && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openMatchDeleteDialog(match)}
+                                    className="inline-flex items-center gap-1 text-left text-red-600 hover:underline"
+                                    aria-label={`Hapus pertandingan ${match.title}`}
+                                    title="Hapus pertandingan (Super Admin)"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                    Hapus
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -875,6 +953,106 @@ export default function AdminSettingsClient({
           </TabsContent>
 
           </Tabs>
+
+        {matchDeleteTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-match-title"
+              className="relative w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+            >
+              <button
+                type="button"
+                onClick={closeMatchDeleteDialog}
+                disabled={matchDeleteBusy}
+                className="absolute right-4 top-4 text-slate-400 hover:text-slate-600 disabled:opacity-50"
+                aria-label="Tutup"
+              >
+                <X className="h-5 w-5" />
+              </button>
+
+              <div className="space-y-2">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-600">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <h3 id="delete-match-title" className="text-lg font-bold font-heading text-slate-900">
+                  Hapus pertandingan?
+                </h3>
+                <p className="text-sm text-slate-600">
+                  Pertandingan{" "}
+                  <span className="font-semibold text-slate-900">{matchDeleteTarget.title}</span>{" "}
+                  akan dihapus permanen beserta peserta, hasil, undangan, diskusi, serta EXP
+                  yang pernah diberikan. MPR pemain terkait dihitung ulang. Tindakan ini
+                  tidak dapat dibatalkan.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="delete-match-confirm" className="text-xs font-semibold text-slate-600">
+                  Ketik <span className="font-bold">{matchDeleteTarget.title}</span> untuk konfirmasi
+                </label>
+                <Input
+                  id="delete-match-confirm"
+                  autoComplete="off"
+                  value={matchDeleteTitle}
+                  onChange={(event) => setMatchDeleteTitle(event.target.value)}
+                  disabled={matchDeleteBusy}
+                  className="border-red-200 bg-red-50/40 text-sm"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="delete-match-reason" className="text-xs font-semibold text-slate-600">
+                  Alasan penghapusan (untuk audit)
+                </label>
+                <Input
+                  id="delete-match-reason"
+                  autoComplete="off"
+                  placeholder="Mis. skor dimanipulasi / data uji"
+                  value={matchDeleteReason}
+                  onChange={(event) => setMatchDeleteReason(event.target.value)}
+                  disabled={matchDeleteBusy}
+                  className="text-sm"
+                />
+              </div>
+
+              {matchDeleteError && (
+                <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+                  {matchDeleteError}
+                </p>
+              )}
+
+              <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={closeMatchDeleteDialog}
+                  disabled={matchDeleteBusy}
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  onClick={confirmDeleteMatch}
+                  disabled={
+                    matchDeleteBusy ||
+                    !matchDeleteReason.trim() ||
+                    matchDeleteTitle.trim() !== matchDeleteTarget.title.trim()
+                  }
+                  className="gap-1.5 bg-red-600 text-white hover:bg-red-700"
+                >
+                  {matchDeleteBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                  Hapus Permanen
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {deleteTarget && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">

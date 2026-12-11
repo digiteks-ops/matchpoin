@@ -959,7 +959,7 @@ export async function getMatchRatingChanges(matchId: string): Promise<MatchRatin
  * ganti pemenang). Elo diputar ulang secara kronologis dari rating awal, lalu
  * setiap baris riwayat diperbarui (old/new/delta) dan player_ratings diselaraskan.
  */
-async function recalculatePlayersFromHistory(
+export async function recalculatePlayersFromHistory(
   userIds: string[],
   client?: SupabaseClient
 ): Promise<void> {

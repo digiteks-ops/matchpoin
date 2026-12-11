@@ -8,7 +8,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { HostMatchList } from "@/components/matches/host-match-list";
 import { requirePageHost } from "@/lib/auth/guards";
+import { logError } from "@/lib/errors";
+import {
+  listHostCreatedMatches,
+  type HostMatchRow,
+} from "@/lib/services/host-match-list-service";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +47,14 @@ const TOOLS = [
 ] as const;
 
 export default async function HostMatchesPage() {
-  await requirePageHost("/host/matches");
+  const session = await requirePageHost("/host/matches");
+
+  let hostMatches: HostMatchRow[] = [];
+  try {
+    hostMatches = await listHostCreatedMatches(session.user.id);
+  } catch (error) {
+    logError("host.matches.page", error, { hostId: session.user.id });
+  }
 
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
@@ -88,6 +101,22 @@ export default async function HostMatchesPage() {
             </Card>
           ))}
         </div>
+
+        <Card className="border-slate-200">
+          <CardHeader className="space-y-1">
+            <CardTitle className="text-base font-bold text-slate-900">
+              Pertandingan yang Anda Buat
+            </CardTitle>
+            <CardDescription className="text-xs leading-relaxed">
+              Kelola pertandingan buatan Anda sendiri. Pertandingan yang belum punya
+              hasil dapat dihapus permanen; yang sudah punya hasil harus dibatalkan
+              lewat alur admin agar riwayat dan MPR tetap utuh.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <HostMatchList matches={hostMatches} />
+          </CardContent>
+        </Card>
 
         <Card className="border-slate-200">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
