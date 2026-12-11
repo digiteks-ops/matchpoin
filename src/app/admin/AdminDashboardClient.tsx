@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import type { AdminActivityItem } from "@/lib/supabase/admin-service";
+import type { StorageUsage } from "@/lib/storage/usage-types";
+import { StorageUsageCard } from "./storage-usage-card";
 
 interface StatCardProps {
   icon: React.ReactNode;
@@ -65,6 +67,7 @@ interface AdminDashboardClientProps {
   activityQuery?: string;
   errorMessage?: string | null;
   errorDetail?: string | null;
+  storageUsage?: StorageUsage | null;
 }
 
 export default function AdminDashboardClient({
@@ -76,6 +79,7 @@ export default function AdminDashboardClient({
   activityQuery = "",
   errorMessage = null,
   errorDetail = null,
+  storageUsage = null,
 }: AdminDashboardClientProps) {
   const router = useRouter();
   const [searchInput, setSearchInput] = useState(activityQuery);
@@ -169,6 +173,8 @@ export default function AdminDashboardClient({
             </Link>
           </div>
         )}
+
+        {storageUsage && <StorageUsageCard usage={storageUsage} />}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           <StatCard
