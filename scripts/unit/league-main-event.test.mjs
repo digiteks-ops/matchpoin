@@ -70,7 +70,7 @@ test("the league rules text is the corrected one", () => {
   assert.match(tournamentsPage, /LEAGUE_MAIN_EVENT_SLOTS/);
   assert.match(tournamentsPage, /ROAD to Main Event/);
   assert.match(tournamentsPage, /Turnamen Tennis Komunitas/);
-  assert.match(tournamentsPage, /Season 1 - Makassar/);
+  assert.match(tournamentsPage, /Turnamen Tennis Komunitas · Season 1/);
   // Slot selalu disebut per kelas: 8 besar Beginner + 8 besar Intermediate.
   assert.ok(
     tournamentsPage.includes("Khusus {LEAGUE_MAIN_EVENT_SLOTS} besar Beginner dan")

@@ -75,7 +75,7 @@ export default function TournamentsPage() {
                   Main Event
                 </h1>
                 <p className="mt-2 font-heading text-lg font-bold uppercase tracking-wide text-matchpoin-tennis sm:text-xl">
-                  Turnamen Tennis Komunitas · Season 1 – Makassar
+                  Turnamen Tennis Komunitas · Season 1
                 </p>
                 <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:whitespace-nowrap">
                   Pertandingan terkonfirmasi dihitung dalam klasemen global dan MatchPoin Rating (MPR).

@@ -2141,7 +2141,7 @@ export function MatchDetailClient({
                 <li>Upload foto bukti wajib.</li>
                 <li>Pastikan skor sesuai, lalu submit untuk verifikasi.</li>
                 <li>Lawan punya 24 jam untuk konfirmasi/sanggah.</li>
-                <li>Hasil tercatat & rating diperbarui setelah terverifikasi/otomatis.</li>
+                <li>Hasil tercatat &amp; rating diperbarui otomatis.</li>
               </ol>
             </div>
           </div>
