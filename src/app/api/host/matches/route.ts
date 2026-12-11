@@ -67,6 +67,7 @@ export async function POST(request: Request) {
 
   const input: HostRecordInput = {
     matchDate: String(form.get("matchDate") ?? ""),
+    matchTime: String(form.get("matchTime") ?? ""),
     category: category as MatchCategory,
     team1UserIds: parseTeam(form.get("team1")),
     team2UserIds: parseTeam(form.get("team2")),

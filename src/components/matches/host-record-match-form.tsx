@@ -61,6 +61,17 @@ function todayValue(): string {
   return local.toISOString().slice(0, 10);
 }
 
+/** Jam saat ini di zona WITA (Asia/Makassar), format HH:mm. */
+function currentTimeValue(): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Makassar",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    hourCycle: "h23",
+  }).format(new Date());
+}
+
 function matchLocationOption(value: string | null | undefined, options: string[]): string | null {
   if (!value) return null;
   const normalized = value
@@ -80,6 +91,7 @@ export function HostRecordMatchForm({
   const busyRef = useRef(false);
   const previewsRef = useRef<string[]>([]);
   const [matchDate, setMatchDate] = useState(todayValue);
+  const [matchTime, setMatchTime] = useState("");
   const [category, setCategory] = useState<MatchCategory>("mens_singles");
   const [province, setProvince] = useState(defaultProvince);
   const [cityName, setCityName] = useState(defaultCity);
@@ -128,6 +140,12 @@ export function HostRecordMatchForm({
     return () => {
       previewsRef.current.forEach((url) => URL.revokeObjectURL(url));
     };
+  }, []);
+
+  // Jam dicatat setelah mount agar server dan klien tidak menghasilkan nilai
+  // berbeda saat menit berganti (hydration mismatch).
+  useEffect(() => {
+    setMatchTime((current) => current || currentTimeValue());
   }, []);
 
   // Saran lokasi hanya muncul saat host mengetik; input tetap bisa diisi manual
@@ -272,6 +290,7 @@ export function HostRecordMatchForm({
     setTeam1Score("");
     setTeam2Score("");
     setPhotos([]);
+    setMatchTime(currentTimeValue());
     setError(null);
     setNotice(null);
     setSavedMatchId(null);
@@ -279,6 +298,8 @@ export function HostRecordMatchForm({
 
   const validate = (): string | null => {
     if (!matchDate) return "Tanggal pertandingan wajib diisi.";
+    if (!matchTime) return "Jam pertandingan wajib diisi.";
+    if (!/^\d{2}:\d{2}$/.test(matchTime)) return "Format jam tidak valid.";
     if (matchDate > todayValue()) return "Tanggal pertandingan tidak boleh di masa depan.";
     if (!courtName.trim()) return "Nama lapangan wajib diisi.";
     if (team1.some((player) => !player) || team2.some((player) => !player)) {
@@ -329,6 +350,7 @@ export function HostRecordMatchForm({
       setProgress("Menyimpan hasil pertandingan...");
       const form = new FormData();
       form.append("matchDate", matchDate);
+      form.append("matchTime", matchTime);
       form.append("category", category);
       form.append("team1", JSON.stringify(team1));
       form.append("team2", JSON.stringify(team2));
@@ -408,6 +430,16 @@ export function HostRecordMatchForm({
               value={matchDate}
               max={todayValue()}
               onChange={(event) => setMatchDate(event.target.value)}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="matchTime">Jam Pertandingan (WITA)</Label>
+            <Input
+              id="matchTime"
+              type="time"
+              value={matchTime}
+              onChange={(event) => setMatchTime(event.target.value)}
               required
             />
           </div>

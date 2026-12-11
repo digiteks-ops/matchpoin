@@ -27,6 +27,8 @@ const CONFIRM_WINDOW_HOURS = 24;
 
 export interface HostRecordInput {
   matchDate: string;
+  /** Jam pertandingan (HH:mm) di zona WITA. Bila kosong, dianggap 00:00. */
+  matchTime?: string;
   category: MatchCategory;
   team1UserIds: string[];
   team2UserIds: string[];
@@ -288,6 +290,19 @@ export async function recordHostMatch(
     throw new HostRecordError("Tanggal pertandingan tidak boleh di masa depan.");
   }
 
+  // Jam pertandingan bersifat informatif: disimpan di `start_time` agar kartu
+  // dan detail pertandingan menampilkan kapan laga dimainkan. Nilai lama yang
+  // tidak mengirim jam tetap diterima sebagai 00:00.
+  const rawMatchTime = (input.matchTime ?? "").trim();
+  const matchTime = rawMatchTime ? rawMatchTime.slice(0, 5) : "00:00";
+  if (!/^\d{2}:\d{2}$/.test(matchTime)) {
+    throw new HostRecordError("Jam pertandingan tidak valid.");
+  }
+  const [matchHour, matchMinute] = matchTime.split(":").map(Number);
+  if (matchHour > 23 || matchMinute > 59) {
+    throw new HostRecordError("Jam pertandingan tidak valid.");
+  }
+
   // Lokasi lapangan opsional; bila diisi, batasi panjangnya agar metadata tetap
   // wajar dan aman ditampilkan di kartu pertandingan.
   const courtName = (input.courtName ?? "").trim();
@@ -497,7 +512,7 @@ export async function recordHostMatch(
       organizer_id: hostId,
       community_id: community?.id ?? null,
       match_date: input.matchDate,
-      start_time: "00:00:00",
+      start_time: `${matchTime}:00`,
       duration_minutes: 90,
       max_players: logicalMaxPlayers(input.category),
       current_players: 0,
