@@ -1824,15 +1824,15 @@ export function MexicanoScheduler({
                   </li>
                   <li>
                     <span className="font-semibold text-slate-700">No deuce:</span>{" "}
-                    Tidak ada advantage/deuce. Jika skor 40–40, poin berikutnya menentukan pemenang game.
+                    Tidak ada advantage/deuce.
                   </li>
                   <li>
-                    <span className="font-semibold text-slate-700">Format:</span>{" "}
+                    <span className="font-semibold text-slate-700">Saran format:</span>{" "}
                     Race to {RACE_TO} poin (tidak wajib).
                   </li>
                   <li>
-                    <span className="font-semibold text-slate-700">Court change:</span>{" "}
-                    Bertukar sisi lapangan saat salah satu pihak mencapai 3 poin (tidak wajib).
+                    <span className="font-semibold text-slate-700">Saran court change:</span>{" "}
+                    Bertukar sisi lapangan saat mencapai 3 poin.
                   </li>
                 </ul>
               </div>

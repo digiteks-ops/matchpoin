@@ -2244,14 +2244,12 @@ export function MatchDetailClient({
                 Alur Verifikasi
               </p>
               <ol className="list-decimal list-inside space-y-1">
-                <li>Semua peserta terkonfirmasi (singles 2, doubles 4).</li>
-                <li>Host atau lawan terkonfirmasi input skor resmi (format bebas).</li>
+                <li>Semua peserta terkonfirmasi</li>
+                <li>Host atau lawan terkonfirmasi input skor resmi.</li>
                 <li>Upload foto bukti wajib.</li>
                 <li>Pastikan skor sesuai, lalu submit untuk verifikasi.</li>
                 <li>Lawan punya 24 jam untuk konfirmasi/sanggah.</li>
-                <li>
-                  Hasil tercatat & rating diperbarui setelah terverifikasi/otomatis.
-                </li>
+                <li>Hasil tercatat & rating diperbarui setelah terverifikasi/otomatis.</li>
               </ol>
             </div>
           </div>
