@@ -30,8 +30,8 @@ export async function Footer() {
 
   return (
     <footer className="border-t border-line bg-ink text-white">
-      <div className="page-shell py-10 md:py-14">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)] md:gap-8 lg:gap-12">
+      <div className="page-shell py-8 md:py-14">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)] md:gap-8 lg:gap-12">
           {/* Brand Info */}
           <div className="min-w-0 space-y-4">
             <Logo variant="dark" />
@@ -117,7 +117,7 @@ export async function Footer() {
         </div>
 
         {/* Bottom bar */}
-        <div className="mt-10 flex flex-col gap-4 border-t border-slate-800 pt-6 text-xs text-slate-400 md:mt-12 md:flex-row md:items-center md:justify-between md:gap-6">
+        <div className="mt-8 flex flex-col gap-3 border-t border-slate-800 pt-5 text-xs text-slate-400 md:mt-12 md:flex-row md:items-center md:justify-between md:gap-6">
           <p className="whitespace-nowrap">
             &copy; {new Date().getFullYear()} MATCHPOIN. Seluruh hak cipta dilindungi.
           </p>

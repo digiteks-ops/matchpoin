@@ -390,7 +390,7 @@ export function MatchBrowser({
           </div>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {groups.map((group) => (
             <section key={group.time} className="space-y-2">
               <h2 className="flex items-center gap-2 px-1 text-xs font-bold text-slate-700">
@@ -424,7 +424,7 @@ function MatchCard({ match }: { match: MatchListItem }) {
     <Link
       href={`/matches/${match.id}`}
       data-match-date={match.matchDate}
-      className="group flex items-start gap-3 p-4 transition-colors hover:bg-court/50"
+      className="group flex items-start gap-2.5 p-3 transition-colors hover:bg-court/50 sm:gap-3 sm:p-4"
     >
       <div className="shrink-0 pt-0.5">
         {match.communityLogoUrl ? (
@@ -432,18 +432,18 @@ function MatchCard({ match }: { match: MatchListItem }) {
             src={match.communityLogoUrl}
             name={hostName}
             size="sm"
-            className="h-9 w-9 rounded-full"
+            className="h-8 w-8 rounded-full sm:h-9 sm:w-9"
           />
         ) : match.organizerAvatarUrl ? (
           <Image
             src={match.organizerAvatarUrl}
             alt={hostName}
-            width={36}
-            height={36}
-            className="h-9 w-9 rounded-full border border-slate-200 object-cover"
+            width={32}
+            height={32}
+            className="h-8 w-8 rounded-full border border-slate-200 object-cover sm:h-9 sm:w-9"
           />
         ) : (
-          <CommunityLogo name={hostName} size="sm" className="h-9 w-9 rounded-full" />
+          <CommunityLogo name={hostName} size="sm" className="h-8 w-8 rounded-full sm:h-9 sm:w-9" />
         )}
       </div>
 
@@ -451,11 +451,11 @@ function MatchCard({ match }: { match: MatchListItem }) {
         <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-slate-500">
           {hostName}
         </p>
-        <h3 className="mt-0.5 truncate font-heading text-base font-bold leading-snug text-ink">
+        <h3 className="mt-0.5 truncate font-heading text-sm font-bold leading-snug text-ink sm:text-base">
           {match.title}
         </h3>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 sm:mt-2 sm:gap-y-1.5">
           <span className="inline-flex items-center rounded-full bg-court px-2.5 py-0.5 text-[11px] font-semibold text-ink">
             {categoryLabel(match.category)}
           </span>

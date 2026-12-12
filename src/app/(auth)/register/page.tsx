@@ -254,7 +254,7 @@ export default function RegisterPage() {
           <div className="flex justify-center mb-2">
             <Logo showText={false} />
           </div>
-          <CardTitle className="text-2xl font-bold font-heading text-ink">
+          <CardTitle className="text-xl font-bold font-heading text-ink sm:text-2xl">
             Daftar Akun MATCHPOIN
           </CardTitle>
           <CardDescription>

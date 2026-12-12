@@ -154,9 +154,9 @@ export default async function MyMatchesPage() {
   ].filter((section) => section.matches.length > 0);
 
   return (
-    <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="page-shell space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex-1 bg-slate-50 py-4 md:py-12">
+      <div className="page-shell space-y-4 md:space-y-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-1.5">
             <Link
               href="/matches"

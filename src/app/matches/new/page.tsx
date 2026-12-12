@@ -89,8 +89,8 @@ export default async function NewMatchPage({
   const inviteName = inviteProfileResult.data?.display_name ?? undefined;
 
   return (
-    <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="page-shell space-y-6 px-4 sm:px-6">
+    <div className="flex-1 bg-slate-50 py-4 md:py-12">
+      <div className="page-shell space-y-4 md:space-y-6 px-4 sm:px-6">
         <div className="flex items-center justify-between">
           <Link
             href={inviteUserId ? `/players/${inviteUserId}` : "/matches"}

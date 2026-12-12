@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MATCHPOIN — Mobile Compact Study</title>
+<style>
+  :root {
+    --court: #EFF2ED;
+    --paper: #FFFFFF;
+    --ink: #0B1F44;
+    --ink-2: #133177;
+    --slate: #64748B;
+    --slate-2: #94A3B8;
+    --line: rgba(11, 31, 68, 0.12);
+    --ball: #A6FF00;
+    --win: #0E7C4A;
+    --win-tint: #E7F6EE;
+    --warn: #B45309;
+    --danger: #B42318;
+    --radius-card: 12px;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --num: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: #E7EAE4;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    padding: 0 16px 64px;
+  }
+
+  .board { max-width: 1160px; margin: 0 auto; padding-top: 40px; }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--slate);
+  }
+  .eyebrow::before {
+    content: "";
+    width: 22px;
+    height: 2px;
+    background: var(--ball);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(24px, 3.4vw, 34px);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .lede {
+    max-width: 720px;
+    margin: 10px 0 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--slate);
+  }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.72);
+    font-size: 11px;
+    font-weight: 600;
+    color: #475569;
+  }
+  .chip strong { color: var(--ink); font-weight: 800; }
+
+  .rule-top {
+    height: 2px;
+    margin: 26px 0 0;
+    background: var(--ink);
+  }
+
+  .compare {
+    display: grid;
+    gap: 28px;
+    margin-top: 30px;
+  }
+  @media (min-width: 900px) {
+    .compare { grid-template-columns: 1fr 1fr; gap: 40px; }
+  }
+
+  .phone-col { min-width: 0; }
+
+  .phone-label {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .phone-label .idx {
+    font-family: var(--num);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--slate-2);
+    line-height: 1;
+  }
+  .phone-label h2 { margin: 0; font-size: 15px; font-weight: 800; }
+  .phone-label .tag {
+    margin-left: auto;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+  }
+  .tag.is-before { background: #FEE2E2; color: var(--danger); }
+  .tag.is-after { background: var(--ball); color: var(--ink); }
+  .phone-label p {
+    flex-basis: 100%;
+    margin: 0 0 12px;
+    font-size: 11px;
+    color: var(--slate);
+  }
+
+  /* ---------------- Device frame ---------------- */
+  .phone {
+    width: 100%;
+    max-width: 360px;
+    height: 660px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 7px solid #0B1F44;
+    border-radius: 34px;
+    background: var(--court);
+    box-shadow: 0 18px 40px -22px rgba(11, 31, 68, 0.45);
+  }
+
+  .statusbar {
+    flex: 0 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .statusbar .right { display: inline-flex; align-items: center; gap: 3px; }
+  .statusbar i {
+    display: inline-block;
+    width: 10px;
+    height: 6px;
+    border: 1px solid var(--ink);
+    border-radius: 1px;
+  }
+  .statusbar b {
+    display: inline-block;
+    width: 8px;
+    height: 6px;
+    background: var(--ink);
+    border-radius: 1px;
+  }
+
+  .appbar {
+    flex: 0 0 48px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: inline-flex; align-items: center; gap: 7px; }
+  .brand-mark {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--ink);
+  }
+  .brand-mark::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ball);
+  }
+  .brand-word { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; }
+  .appbar .grow { flex: 1; }
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--paper);
+    color: #475569;
+  }
+  .icon-btn .dot {
+    position: absolute;
+    margin: -14px 0 0 12px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #EF4444;
+    box-shadow: 0 0 0 2px var(--paper);
+  }
+  .avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #DCE7FB;
+    color: var(--ink-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 800;
+    flex: none;
+  }
+
+  .screen-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  .screen {
+    height: 100%;
+    overflow: hidden;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fade {
+    position: absolute;
+    inset: auto 0 0;
+    height: 44px;
+    background: linear-gradient(to bottom, rgba(239, 242, 237, 0), var(--court));
+    pointer-events: none;
+  }
+
+  /* ---------------- Content ---------------- */
+  .hero { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .hero h3 {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .hero h3 span { font-weight: 500; color: var(--slate); }
+  .hero .sub { margin: 2px 0 0; font-size: 11px; color: var(--slate); }
+  .hero .badges { display: flex; gap: 4px; margin-top: 4px; }
+  .hero .badge {
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1.3;
+  }
+  .hero .badge.navy { background: var(--ink); color: #fff; }
+  .hero .badge.soft { background: var(--ball); color: var(--ink); }
+
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .btn.is-primary { background: var(--ball); border-color: transparent; }
+  .btn .icon { width: 15px; height: 15px; }
+
+  .stats { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .stat {
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--paper);
+  }
+  .stat .top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .stat .label {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--slate);
+  }
+  .stat .pill {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--win-tint);
+    color: var(--win);
+    font-size: 9px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .stat .value {
+    margin: 5px 0 0;
+    font-family: var(--num);
+    font-size: 26px;
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat .meta { margin: 4px 0 0; font-size: 10.5px; color: var(--slate); }
+  .stat .bar {
+    height: 5px;
+    margin-top: 8px;
+    border-radius: 999px;
+    background: #E8EDF5;
+    overflow: hidden;
+  }
+  .stat .bar i { display: block; height: 100%; width: 62%; background: var(--ball); }
+
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .section-head h4 { margin: 0; font-size: 13px; font-weight: 800; }
+  .section-head a {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  .list {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--paper);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+    border-bottom: 1px solid #EEF1F5;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row .when {
+    flex: none;
+    width: 42px;
+    padding: 5px 0;
+    border-radius: 8px;
+    background: var(--court);
+    text-align: center;
+    font-family: var(--num);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .row .when small { display: block; font-family: var(--sans); font-size: 8px; font-weight: 700; color: var(--slate); }
+  .row .main { flex: 1; min-width: 0; }
+  .row .main b {
+    display: block;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row .main span {
+    display: block;
+    margin-top: 1px;
+    font-size: 10px;
+    color: var(--slate);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row .side {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+  .row .side .slot {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--ball);
+    font-family: var(--num);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .row .side .slot.is-full { background: #E2E8F0; color: #475569; }
+  .row .side em { font-size: 9px; font-style: normal; color: var(--slate-2); }
+  .row .score { font-family: var(--num); font-size: 15px; font-weight: 700; }
+  .wbadge {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-size: 10px;
+    font-weight: 800;
+  }
+  .wbadge.w { background: var(--win-tint); color: var(--win); }
+  .wbadge.l { background: #FEE2E2; color: var(--danger); }
+
+  /* ---------------- Bottom tabs ---------------- */
+  .tabbar {
+    flex: 0 0 54px;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: var(--slate);
+    font-size: 9px;
+    font-weight: 700;
+  }
+  .tab .icon { width: 19px; height: 19px; }
+  .tab.is-active { color: var(--ink); }
+  .tab.is-active .icon { stroke-width: 2.5; }
+  .tab .pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 24px;
+    border-radius: 999px;
+    background: var(--ball);
+    color: var(--ink);
+  }
+  .tab .pill .icon { width: 18px; height: 18px; }
+
+  /* ================= AIRY (current) ================= */
+  .is-airy .screen { padding: 20px 16px; gap: 16px; }
+  .is-airy .hero h3 { font-size: 19px; }
+  .is-airy .hero .sub { font-size: 12px; }
+  .is-airy .actions { gap: 10px; }
+  .is-airy .btn { height: 42px; font-size: 12.5px; }
+  .is-airy .stats { gap: 12px; }
+  .is-airy .stat { padding: 16px; }
+  .is-airy .stat .value { font-size: 28px; margin-top: 6px; }
+  .is-airy .stat .meta { font-size: 11.5px; }
+  .is-airy .section-head { margin-top: 2px; }
+  .is-airy .row { padding: 14px 12px; }
+
+  /* ================= COMPACT (proposed) ================= */
+  .is-compact .screen { padding: 9px 11px 8px; gap: 7px; }
+  .is-compact .hero h3 { font-size: 15px; }
+  .is-compact .hero .sub { margin-top: 1px; font-size: 10px; }
+  .is-compact .hero .badges { margin-top: 2px; }
+  .is-compact .btn { height: 32px; border-radius: 8px; font-size: 11px; }
+  .is-compact .btn .icon { width: 13px; height: 13px; }
+  .is-compact .stats { grid-template-columns: 1fr 1fr; gap: 7px; }
+  .is-compact .stat { padding: 9px 10px; border-radius: 10px; }
+  .is-compact .stat .label { font-size: 8.5px; letter-spacing: 0.05em; }
+  .is-compact .stat .value { font-size: 19px; margin-top: 3px; }
+  .is-compact .stat .meta { font-size: 9.5px; margin-top: 2px; }
+  .is-compact .stat .bar { height: 4px; margin-top: 6px; }
+  .is-compact .section-head h4 { font-size: 12px; }
+  .is-compact .section-head a { font-size: 10px; }
+  .is-compact .list { border-radius: 10px; }
+  .is-compact .row { padding: 8px 9px; gap: 7px; }
+  .is-compact .row .when { width: 36px; padding: 3px 0; border-radius: 6px; font-size: 12px; }
+  .is-compact .row .main b { font-size: 11.5px; }
+  .is-compact .row .main span { font-size: 9.5px; }
+  .is-compact .row .score { font-size: 14px; }
+  .is-compact .wbadge { width: 23px; height: 23px; font-size: 9px; }
+  .is-compact .tabbar { flex-basis: 52px; }
+
+  .phone-notes {
+    max-width: 360px;
+    margin: 12px auto 0;
+    padding: 0;
+    list-style: none;
+    font-size: 11px;
+    color: #475569;
+  }
+  .phone-notes li { display: flex; gap: 7px; padding: 3px 0; }
+  .phone-notes li::before { content: "—"; color: var(--slate-2); }
+
+  /* ---------------- Metrics ---------------- */
+  .metrics { margin-top: 52px; }
+  .metrics h2,
+  .rules h2 {
+    margin: 0 0 4px;
+    font-size: 18px;
+    letter-spacing: -0.01em;
+  }
+  .metrics .hint, .rules .hint { margin: 0 0 14px; font-size: 12px; color: var(--slate); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #EEF1F5; white-space: nowrap; }
+  th {
+    background: #F6F8F4;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--slate);
+  }
+  tr:last-child td { border-bottom: 0; }
+  td.num { font-family: var(--num); font-size: 14px; font-weight: 700; }
+  td.before { color: var(--danger); }
+  td.after { color: var(--win); font-weight: 700; }
+  td.note { color: var(--slate); white-space: normal; min-width: 220px; }
+
+  /* ---------------- Rules ---------------- */
+  .rules { margin-top: 40px; }
+  .rule-grid { display: grid; gap: 12px; }
+  @media (min-width: 720px) { .rule-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1080px) { .rule-grid { grid-template-columns: repeat(4, 1fr); } }
+  .rule-card {
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--paper);
+  }
+  .rule-card h3 { margin: 0 0 6px; font-size: 12px; font-weight: 800; }
+  .rule-card p { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--slate); }
+  .rule-card .big {
+    display: block;
+    margin-bottom: 6px;
+    font-family: var(--num);
+    font-size: 26px;
+    line-height: 1;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .code {
+    margin-top: 22px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #0B1F44;
+  }
+  .code .bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #93A4BF;
+  }
+  .code .bar i { width: 7px; height: 7px; border-radius: 50%; background: var(--ball); }
+  .code pre {
+    margin: 0;
+    padding: 14px;
+    overflow-x: auto;
+    font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.65;
+    color: #DCE7F8;
+  }
+  .code .c { color: #7E8CA3; }
+  .code .k { color: var(--ball); }
+  .code .s { color: #9CC7FF; }
+
+  footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-size: 11px;
+    color: var(--slate);
+  }
+
+  /* Inline icon system */
+  .icon {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+  }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
+  <symbol id="i-swords" viewBox="0 0 24 24"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+</svg>
+
+<div class="board">
+  <p class="eyebrow">MATCHPOIN · Mobile Density Study</p>
+  <h1>Lebih rapat, tetap enak dibaca.</h1>
+  <p class="lede">
+    Perbandingan langsung dashboard pemain pada viewport Android umum (360 × 740 dp).
+    Tujuannya bukan mengecilkan font sampai sulit dibaca, tetapi memangkas padding,
+    mengubah kartu bertumpuk menjadi grid 2 kolom, dan merapatkan baris daftar.
+  </p>
+  <div class="chips">
+    <span class="chip"><strong>Viewport</strong> 360 × 740</span>
+    <span class="chip"><strong>Target</strong> 1 layar = ringkasan + 2 daftar</span>
+    <span class="chip"><strong>Touch target</strong> ≥ 40 px</span>
+    <span class="chip"><strong>Body text</strong> ≥ 12 px</span>
+  </div>
+  <div class="rule-top"></div>
+
+  <main class="compare">
+    <!-- ================= BEFORE ================= -->
+    <section class="phone-col">
+      <div class="phone-label">
+        <span class="idx">01</span>
+        <h2>Sekarang</h2>
+        <span class="tag is-before">AIRY</span>
+        <p>Padding 16–20 px, jarak antar-blok 16 px, kartu statistik bertumpuk. Satu layar hanya menampilkan statistik; daftar di bawah terpotong.</p>
+      </div>
+
+      <div class="phone is-airy">
+        <div class="statusbar">
+          <span>09:41</span>
+          <span class="right"><span>4G</span><i></i><b></b></span>
+        </div>
+        <div class="appbar">
+          <span class="brand"><span class="brand-mark"></span><span class="brand-word">MATCHPOIN</span></span>
+          <span class="grow"></span>
+          <span class="icon-btn"><svg class="icon"><use href="#i-bell"/></svg><span class="dot"></span></span>
+          <span class="avatar">A</span>
+        </div>
+        <div class="screen-wrap">
+          <div class="screen">
+            <div class="hero">
+              <div>
+                <h3>Halo, <span>Andi</span></h3>
+                <p class="sub">Pantau rating komunitas kamu.</p>
+                <div class="badges"><span class="badge navy">LV 4</span><span class="badge soft">Terverifikasi</span></div>
+              </div>
+            </div>
+
+            <div class="actions">
+              <span class="btn"><svg class="icon"><use href="#i-search"/></svg>Cari Sparring</span>
+              <span class="btn is-primary"><svg class="icon"><use href="#i-plus"/></svg>Buat Laga</span>
+            </div>
+
+            <div class="stats">
+              <div class="stat">
+                <div class="top"><span class="label">MPR — MatchPoin Rating</span><span class="pill">Intermediate</span></div>
+                <p class="value">3.250</p>
+                <p class="meta">12 laga valid</p>
+              </div>
+              <div class="stat">
+                <div class="top"><span class="label">Level Pemain (EXP)</span><span class="pill">LV 4</span></div>
+                <p class="value">720 / 1.000</p>
+                <div class="bar"><i></i></div>
+              </div>
+              <div class="stat">
+                <div class="top"><span class="label">Pertandingan</span></div>
+                <p class="value">28</p>
+                <p class="meta">18 menang · 10 kalah</p>
+              </div>
+              <div class="stat">
+                <div class="top"><span class="label">Win Rate</span></div>
+                <p class="value">64%</p>
+                <p class="meta">Peak 3.410</p>
+              </div>
+            </div>
+
+            <div class="section-head"><h4>Pertandingan Mendatang</h4><a>Lihat semua</a></div>
+            <div class="list">
+              <div class="row">
+                <span class="when">18:00<small>SAB</small></span>
+                <span class="main"><b>Sparring Sabtu Pagi</b><span>Lap. Bantimurung · Intermediate</span></span>
+                <span class="side"><span class="slot">2/4</span><em>Makassar</em></span>
+              </div>
+              <div class="row">
+                <span class="when">07:00<small>MIN</small></span>
+                <span class="main"><b>Doubles Komunitas IKA</b><span>Lap. Karebosi · All level</span></span>
+                <span class="side"><span class="slot is-full">4/4</span><em>Makassar</em></span>
+              </div>
+            </div>
+
+            <div class="section-head"><h4>Riwayat Terakhir</h4><a>Semua</a></div>
+            <div class="list">
+              <div class="row">
+                <span class="wbadge w">W</span>
+                <span class="main"><b>Challenge vs Budi</b><span>Intermediate · 6 Des</span></span>
+                <span class="side"><span class="score">6–4, 6–3</span><em>Selesai</em></span>
+              </div>
+              <div class="row">
+                <span class="wbadge l">L</span>
+                <span class="main"><b>Sparring Rabu Malam</b><span>Intermediate · 3 Des</span></span>
+                <span class="side"><span class="score">3–6, 5–7</span><em>Selesai</em></span>
+              </div>
+            </div>
+          </div>
+          <span class="fade"></span>
+        </div>
+        <nav class="tabbar" aria-label="Navigasi contoh versi sekarang">
+          <span class="tab"><svg class="icon"><use href="#i-users"/></svg>Liga</span>
+          <span class="tab"><svg class="icon"><use href="#i-trophy"/></svg>Turnamen</span>
+          <span class="tab is-active"><span class="pill"><svg class="icon"><use href="#i-swords"/></svg></span>Laga</span>
+          <span class="tab"><svg class="icon"><use href="#i-chart"/></svg>Peringkat</span>
+          <span class="tab"><svg class="icon"><use href="#i-user"/></svg>Profil</span>
+        </nav>
+      </div>
+
+      <ul class="phone-notes">
+        <li>4 kartu statistik memakan ± 370 px — satu per satu.</li>
+        <li>Daftar "Pertandingan Mendatang" baru terlihat setelah scroll.</li>
+        <li>Judul, padding kartu, dan jarak antar-blok memakai skala desktop.</li>
+      </ul>
+    </section>
+
+    <!-- ================= AFTER ================= -->
+    <section class="phone-col">
+      <div class="phone-label">
+        <span class="idx">02</span>
+        <h2>Usulan compact</h2>
+        <span class="tag is-after">PADAT</span>
+        <p>Padding 8–12 px, jarak antar-blok 7–8 px, statistik 2 × 2. Semua ringkasan dan dua daftar utama masuk satu layar tanpa scroll.</p>
+      </div>
+
+      <div class="phone is-compact">
+        <div class="statusbar">
+          <span>09:41</span>
+          <span class="right"><span>4G</span><i></i><b></b></span>
+        </div>
+        <div class="appbar">
+          <span class="brand"><span class="brand-mark"></span><span class="brand-word">MATCHPOIN</span></span>
+          <span class="grow"></span>
+          <span class="icon-btn"><svg class="icon"><use href="#i-bell"/></svg><span class="dot"></span></span>
+          <span class="avatar">A</span>
+        </div>
+        <div class="screen-wrap">
+          <div class="screen">
+            <div class="hero">
+              <div>
+                <h3>Halo, <span>Andi</span></h3>
+                <p class="sub">Pantau rating komunitas kamu.</p>
+                <div class="badges"><span class="badge navy">LV 4</span><span class="badge soft">Terverifikasi</span></div>
+              </div>
+            </div>
+
+            <div class="actions">
+              <span class="btn"><svg class="icon"><use href="#i-search"/></svg>Cari Sparring</span>
+              <span class="btn is-primary"><svg class="icon"><use href="#i-plus"/></svg>Buat Laga</span>
+            </div>
+
+            <div class="stats">
+              <div class="stat">
+                <div class="top"><span class="label">MPR</span><span class="pill">Intermediate</span></div>
+                <p class="value">3.250</p>
+                <p class="meta">12 laga valid</p>
+              </div>
+              <div class="stat">
+                <div class="top"><span class="label">Level · EXP</span><span class="pill">LV 4</span></div>
+                <p class="value">720<span style="font-size:12px;color:#64748B"> / 1.000</span></p>
+                <div class="bar"><i></i></div>
+              </div>
+              <div class="stat">
+                <div class="top"><span class="label">Pertandingan</span></div>
+                <p class="value">28</p>
+                <p class="meta">18 menang · 10 kalah</p>
+              </div>
+              <div class="stat">
+                <div class="top"><span class="label">Win Rate</span></div>
+                <p class="value">64%</p>
+                <p class="meta">Peak 3.410</p>
+              </div>
+            </div>
+
+            <div class="section-head"><h4>Pertandingan Mendatang</h4><a>Lihat semua</a></div>
+            <div class="list">
+              <div class="row">
+                <span class="when">18:00<small>SAB</small></span>
+                <span class="main"><b>Sparring Sabtu Pagi</b><span>Lap. Bantimurung · Intermediate</span></span>
+                <span class="side"><span class="slot">2/4</span></span>
+              </div>
+              <div class="row">
+                <span class="when">07:00<small>MIN</small></span>
+                <span class="main"><b>Doubles Komunitas IKA</b><span>Lap. Karebosi · All level</span></span>
+                <span class="side"><span class="slot is-full">4/4</span></span>
+              </div>
+            </div>
+
+            <div class="section-head"><h4>Riwayat Terakhir</h4><a>Semua</a></div>
+            <div class="list">
+              <div class="row">
+                <span class="wbadge w">W</span>
+                <span class="main"><b>Challenge vs Budi</b><span>Intermediate · 6 Des</span></span>
+                <span class="side"><span class="score">6–4, 6–3</span></span>
+              </div>
+              <div class="row">
+                <span class="wbadge l">L</span>
+                <span class="main"><b>Sparring Rabu Malam</b><span>Intermediate · 3 Des</span></span>
+                <span class="side"><span class="score">3–6, 5–7</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <nav class="tabbar" aria-label="Navigasi contoh versi compact">
+          <span class="tab"><svg class="icon"><use href="#i-users"/></svg>Liga</span>
+          <span class="tab"><svg class="icon"><use href="#i-trophy"/></svg>Turnamen</span>
+          <span class="tab is-active"><span class="pill"><svg class="icon"><use href="#i-swords"/></svg></span>Laga</span>
+          <span class="tab"><svg class="icon"><use href="#i-chart"/></svg>Peringkat</span>
+          <span class="tab"><svg class="icon"><use href="#i-user"/></svg>Profil</span>
+        </nav>
+      </div>
+
+      <ul class="phone-notes">
+        <li>Semua isi utama terlihat tanpa scroll pada 360 × 740.</li>
+        <li>Informasi yang sama, hanya dipadatkan — tidak ada data yang dihilangkan.</li>
+        <li>Baris daftar ± 44 px, masih nyaman untuk jari.</li>
+      </ul>
+    </section>
+  </main>
+
+  <!-- ---------------- Metrics ---------------- -->
+  <section class="metrics">
+    <h2>Angka yang berubah</h2>
+    <p class="hint">Ukuran dalam px. Semua nilai compact tetap mematuhi batas keterbacaan dan target sentuh.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Token</th><th>Sekarang</th><th>Compact</th><th>Catatan</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Padding vertikal halaman</td><td class="num before">32</td><td class="num after">12</td><td class="note">Gunakan py-3 di mobile, py-8/12 mulai md.</td></tr>
+          <tr><td>Jarak antar-section</td><td class="num before">20–32</td><td class="num after">8</td><td class="note">space-y-2 di mobile, space-y-5 di desktop.</td></tr>
+          <tr><td>Padding kartu</td><td class="num before">16–24</td><td class="num after">10–12</td><td class="note">p-2.5/p-3 di mobile, sm:p-4/p-6.</td></tr>
+          <tr><td>Radius kartu</td><td class="num before">12–16</td><td class="num after">10</td><td class="note">Lebih kecil terasa lebih padat tanpa terlihat kaku.</td></tr>
+          <tr><td>Judul halaman</td><td class="num before">20–24</td><td class="num after">18</td><td class="note">text-lg sm:text-2xl.</td></tr>
+          <tr><td>Judul kartu</td><td class="num before">16–20</td><td class="num after">12–14</td><td class="note">text-sm font-bold, bukan text-xl.</td></tr>
+          <tr><td>Angka utama</td><td class="num before">26–28</td><td class="num after">19–20</td><td class="note">Tetap dominan lewat font condensed + tabular.</td></tr>
+          <tr><td>Teks isi</td><td class="num before">12</td><td class="num after">12</td><td class="note">Jangan turun di bawah 12 px.</td></tr>
+          <tr><td>Teks meta</td><td class="num before">10–11</td><td class="num after">9.5–10</td><td class="note">Batas bawah 10 px; naikkan kontras bila perlu.</td></tr>
+          <tr><td>Tinggi tombol</td><td class="num before">40–42</td><td class="num after">32–36</td><td class="note">Aksi utama tetap 40 px; aksi sekunder boleh 32 px.</td></tr>
+          <tr><td>Tinggi baris daftar</td><td class="num before">60–64</td><td class="num after">44–48</td><td class="note">Target sentuh minimum 44 px untuk baris yang bisa ditekan.</td></tr>
+          <tr><td>Avatar</td><td class="num before">36</td><td class="num after">30–32</td><td class="note">Cukup untuk inisial dan foto.</td></tr>
+          <tr><td>Tab bar</td><td class="num before">56</td><td class="num after">52</td><td class="note">Tetap di zona jempol, aman dengan safe-area.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ---------------- Rules ---------------- -->
+  <section class="rules">
+    <h2>Aturan main density</h2>
+    <p class="hint">Empat batas yang menjaga "compact" tidak berubah menjadi "sulit dipakai".</p>
+    <div class="rule-grid">
+      <div class="rule-card">
+        <span class="big">12px</span>
+        <h3>Teks isi minimum</h3>
+        <p>Jangan mengecilkan paragraf atau label form di bawah 12 px. Untuk pemakaian luar ruangan, 12 px dengan kontras tinggi lebih terbaca daripada 10 px.</p>
+      </div>
+      <div class="rule-card">
+        <span class="big">10px</span>
+        <h3>Meta minimum</h3>
+        <p>Tanggal, kota, dan status boleh 10 px asalkan kontras ≥ 4.5:1. Jika ragu, naikkan warna dari slate-400 ke slate-500.</p>
+      </div>
+      <div class="rule-card">
+        <span class="big">44px</span>
+        <h3>Target sentuh</h3>
+        <p>Baris, ikon, dan tombol yang bisa ditekan minimal 44 × 44 px. Jarak antar-target minimal 8 px agar tidak salah tekan.</p>
+      </div>
+      <div class="rule-card">
+        <span class="big">16px</span>
+        <h3>Font input</h3>
+        <p>Input di iOS harus ≥ 16 px agar Safari tidak auto-zoom saat fokus. Saat ini input memakai text-sm (14 px) — ubah ke text-base sm:text-sm.</p>
+      </div>
+    </div>
+
+    <div class="code">
+      <div class="bar"><i></i>Resep perubahan di codebase</div>
+<pre><span class="c">// src/components/ui/card.tsx — default lebih rapat di mobile</span>
+CardHeader   <span class="k">p-4 sm:p-6</span>
+CardContent  <span class="k">p-4 pt-0 sm:p-6 sm:pt-0</span>
+CardTitle    <span class="k">text-base sm:text-xl</span>
+
+<span class="c">// src/components/ui/input.tsx — cegah auto-zoom iOS</span>
+input        <span class="k">text-base sm:text-sm h-10</span>
+
+<span class="c">// Dashboard pemain</span>
+wrapper      <span class="k">py-4 md:py-8</span>        <span class="c">// dari py-8</span>
+section gap  <span class="k">space-y-3 md:space-y-5</span>
+stat grid    <span class="k">grid-cols-2 gap-2.5</span>  <span class="c">// dari 1 kolom</span>
+stat card    <span class="k">p-3 sm:p-4</span>
+stat value   <span class="k">text-xl sm:text-2xl</span>
+
+<span class="c">// Daftar pertandingan</span>
+page         <span class="k">py-4 md:py-12</span>
+section gap  <span class="k">space-y-4 md:space-y-8</span>
+match row    <span class="k">p-3 sm:p-4</span>
+match title  <span class="k">text-sm sm:text-base</span></pre>
+    </div>
+  </section>
+
+  <footer>
+    MATCHPOIN mobile density study · viewport acuan 360 × 740 dp · aman untuk Android umum dan iPhone SE.
+    Buka file ini di browser desktop untuk perbandingan berdampingan, atau di HP untuk merasakan ukuran sebenarnya.
+  </footer>
+</div>
+</body>
+</html>

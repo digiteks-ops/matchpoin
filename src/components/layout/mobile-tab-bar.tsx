@@ -49,7 +49,7 @@ export function MobileTabBar() {
       aria-label="Navigasi utama mobile"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
-      <ul className="flex h-14 items-stretch">
+      <ul className="flex h-[52px] items-stretch">
         {ITEMS.map((item) => {
           const isProfile = item.href === "/player";
           const isCenterMatch = item.href === "/matches";

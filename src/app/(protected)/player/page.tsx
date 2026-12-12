@@ -150,11 +150,11 @@ export default async function PlayerDashboardPage() {
   const recent = stats?.recentMatches ?? [];
 
   return (
-    <div className="flex-1 bg-court py-8">
-      <div className="page-shell space-y-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between bg-paper p-5 rounded-xl border border-line">
+    <div className="flex-1 bg-court py-3 md:py-8">
+      <div className="page-shell space-y-3 md:space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-paper p-4 rounded-xl border border-line sm:p-5">
           <div>
-            <h1 className="flex items-center gap-2 text-xl sm:text-2xl font-extrabold font-heading text-ink">
+            <h1 className="flex items-center gap-2 text-lg sm:text-2xl font-extrabold font-heading text-ink">
               Halo, <PlayerName name={displayName} rating={currentRating} ratingClassName="font-medium text-slate-500" />
               <LevelBadge totalExp={totalExp} className="text-[10px] px-1.5" />
               <CalibrationBadge validMatchCount={validMatches} className="text-[10px] px-1.5" />
@@ -203,9 +203,9 @@ export default async function PlayerDashboardPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
           <Card className="border-slate-200">
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
                   MPR – MatchPoin Rating
@@ -217,7 +217,7 @@ export default async function PlayerDashboardPage() {
                   {mprCategoryLabel(currentRating)}
                 </Badge>
               </div>
-              <p className="mt-1 text-2xl font-extrabold font-heading text-matchpoin-navy">
+              <p className="mt-1 text-xl font-extrabold font-heading sm:text-2xl text-matchpoin-navy">
                 {currentRating.toLocaleString("id-ID")}
               </p>
               <p className="text-[11px] text-slate-500">
@@ -228,7 +228,7 @@ export default async function PlayerDashboardPage() {
           </Card>
 
           <Card className="border-slate-200">
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
                 Level Pemain (EXP)
               </span>
@@ -237,9 +237,9 @@ export default async function PlayerDashboardPage() {
           </Card>
 
           <Card className="border-slate-200">
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Pertandingan</span>
-              <p className="mt-1 text-2xl font-extrabold font-heading text-slate-800">{matchesPlayed}</p>
+              <p className="mt-1 text-xl font-extrabold font-heading sm:text-2xl text-slate-800">{matchesPlayed}</p>
               <p className="text-[11px] text-slate-500">
                 {matchesWon} menang · {Math.max(0, matchesPlayed - matchesWon)} kalah
               </p>
@@ -247,16 +247,16 @@ export default async function PlayerDashboardPage() {
           </Card>
 
           <Card className="border-slate-200">
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Win Rate</span>
-              <p className="mt-1 text-2xl font-extrabold font-heading text-emerald-600">{winRate}%</p>
+              <p className="mt-1 text-xl font-extrabold font-heading sm:text-2xl text-emerald-600">{winRate}%</p>
               <p className="text-[11px] text-slate-500">Peak {Number(rating?.peak_rating ?? currentRating).toLocaleString("id-ID")}</p>
             </CardContent>
           </Card>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 space-y-5">
+        <div className="grid grid-cols-1 gap-3 md:gap-5 lg:grid-cols-3">
+          <div className="space-y-3 md:space-y-5 lg:col-span-2">
             <Card className="border-slate-200">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <div>
@@ -375,7 +375,7 @@ export default async function PlayerDashboardPage() {
             </Card>
           </div>
 
-          <div className="space-y-5">
+          <div className="space-y-3 md:space-y-5">
             <Card className="border-slate-200">
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center gap-2 text-base">

@@ -339,15 +339,15 @@ export default function PlayersDirectoryClient() {
   const rangeEnd = total === 0 ? 0 : rangeStart + players.length - 1;
 
   return (
-    <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="page-shell space-y-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div className="flex-1 bg-slate-50 py-4 md:py-12">
+      <div className="page-shell space-y-4 md:space-y-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 md:gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-matchpoin-navy bg-white border border-slate-200 px-3 py-1 rounded-full">
               <MapPin className="w-3.5 h-3.5 text-matchpoin-tennis" />
               <span>Direktori Pemain</span>
             </div>
-            <h1 className="text-3xl font-extrabold font-heading text-slate-900 tracking-tight">
+            <h1 className="text-2xl font-extrabold font-heading text-slate-900 tracking-tight sm:text-3xl">
               Cari Sparring
             </h1>
             <p className="text-slate-600 text-xs sm:text-sm max-w-xl leading-relaxed">

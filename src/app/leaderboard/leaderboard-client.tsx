@@ -348,9 +348,9 @@ export default function LeaderboardClient() {
   );
 
   return (
-    <div className="flex-1 bg-court py-8 md:py-12">
-      <div className="page-shell space-y-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div className="flex-1 bg-court py-4 md:py-12">
+      <div className="page-shell space-y-4 md:space-y-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 md:gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-3 py-1 font-display text-xs font-semibold uppercase tracking-[0.14em] text-ink">
               <Trophy className="w-3.5 h-3.5 text-matchpoin-tennis" />
