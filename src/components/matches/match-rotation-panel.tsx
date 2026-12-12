@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,9 +14,10 @@ import {
   RotateCcw,
   Save,
   Shuffle,
+  Trash2,
   X,
 } from "lucide-react";
-import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
+import { formatPlayerName, formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import {
   appendRounds,
   assignPlayerInRound,
@@ -100,16 +102,22 @@ export function MatchRotationPanel({
   hostId,
   category,
   participants,
+  maxPlayers,
   mode,
   canManage,
+  partnerLocks,
 }: {
   parentMatchId: string;
   hostId: string;
   category: MatchCategory;
   participants: RotationParticipant[];
+  maxPlayers: number;
   mode: "singles" | "doubles";
   canManage: boolean;
+  /** Pasangan yang dikunci sejak pembuatan match (mode Fix Partner). */
+  partnerLocks?: Array<[string, string]>;
 }) {
+  const router = useRouter();
   const players = useMemo(
     () =>
       participants.map((participant) => ({
@@ -119,13 +127,39 @@ export function MatchRotationPanel({
       })),
     [participants]
   );
+  // Hanya kunci yang menunjuk dua pemain terkonfirmasi dan tidak bertabrakan
+  // yang diteruskan ke generator Mexicano.
+  const lockPairs = useMemo(() => {
+    const known = new Set(players.map((player) => player.id));
+    const seen = new Set<string>();
+    const pairs: Array<[string, string]> = [];
+    for (const lock of partnerLocks ?? []) {
+      if (!Array.isArray(lock) || lock.length < 2) continue;
+      const a = lock[0];
+      const b = lock[1];
+      if (!a || !b || a === b) continue;
+      if (!known.has(a) || !known.has(b)) continue;
+      if (seen.has(a) || seen.has(b)) continue;
+      seen.add(a);
+      seen.add(b);
+      pairs.push([a, b]);
+    }
+    return pairs;
+  }, [partnerLocks, players]);
   const [matchCount, setMatchCount] = useState(0);
+  // Teks kolom "Jumlah match" dipisah dari angka jadwal supaya host bisa
+  // menghapus isinya dulu saat mengganti angka. Angka baru dipakai setelah
+  // Enter atau saat kolom ditinggalkan, bukan di setiap ketikan.
+  const [matchCountText, setMatchCountText] = useState("0");
   const [rounds, setRounds] = useState<RotationRound[]>([]);
   const [seedOrder, setSeedOrder] = useState<string[]>([]);
   const [scores, setScores] = useState<Record<string, RotationScoreDraft>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [capacityInput, setCapacityInput] = useState(String(maxPlayers));
+  const [capacitySaving, setCapacitySaving] = useState(false);
   const [restored, setRestored] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   // Menyimpan berapa match yang sudah dikunci. Selama ada match tersimpan,
   // perubahan daftar pemain (misalnya pemain pulang / pengganti masuk) tidak
   // boleh membuat ulang jadwal karena akan menghapus hasil yang sudah dikirim.
@@ -146,8 +180,16 @@ export function MatchRotationPanel({
     const target = Math.min(max, Math.max(players.length, 4));
     setSeedOrder(seeded);
     setMatchCount(target);
-    setRounds(generateSchedule({ players, mode, seedOrder: seeded, matchCount: target }));
-  }, [players, mode]);
+    setRounds(
+      generateSchedule({
+        players,
+        mode,
+        seedOrder: seeded,
+        matchCount: target,
+        partnerLocks: lockPairs,
+      })
+    );
+  }, [players, mode, lockPairs]);
 
   useEffect(() => {
     try {
@@ -221,6 +263,11 @@ export function MatchRotationPanel({
   }, [restored, rounds, seedOrder, matchCount, scores, storageKey]);
 
   const maxMatches = Math.max(1, maxMatchesForRoster(players, mode));
+  // Kolom jumlah match selalu mengikuti angka jadwal terbaru, kecuali saat
+  // host sedang mengetik (mis. menghapus isi kolom untuk mengganti angkanya).
+  useEffect(() => {
+    setMatchCountText(String(matchCount));
+  }, [matchCount]);
   const summary = playCountSummary(rounds, players);
   const nameById = useMemo(
     () =>
@@ -248,6 +295,51 @@ export function MatchRotationPanel({
   const totalRating = (ids: string[]) =>
     ids.reduce((total, id) => total + (ratingById.get(id) ?? 0), 0);
   const nameOf = (id: string) => nameById.get(id) ?? "Pemain";
+
+  useEffect(() => {
+    setCapacityInput(String(maxPlayers));
+  }, [maxPlayers]);
+
+  const capacityDirty = Number(capacityInput) !== maxPlayers;
+
+  /**
+   * Menyimpan jumlah pemain ke server. Peserta yang sudah ada tetap dihitung
+   * server sebagai batas bawah, jadi host tidak bisa "menghapus" slot pemain
+   * yang sudah terdaftar lewat angka yang lebih kecil.
+   */
+  const saveCapacity = async () => {
+    const target = Number(capacityInput);
+    if (!Number.isInteger(target) || target < 1) {
+      setError("Jumlah pemain harus bilangan bulat minimal 1.");
+      return;
+    }
+    setCapacitySaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/matches/${parentMatchId}/capacity`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ capacity: target }),
+      });
+      const json = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+        maxPlayers?: number;
+      };
+      if (!response.ok || !json.success) {
+        setError(json.message || "Gagal mengubah jumlah pemain.");
+        return;
+      }
+      setNotice(json.message || `Jumlah pemain diubah menjadi ${target}.`);
+      router.refresh();
+    } catch (fetchError) {
+      logError("match.capacity.update", fetchError, { matchId: parentMatchId });
+      setError(isOffline() ? ERROR_NETWORK : ERROR_GENERIC);
+    } finally {
+      setCapacitySaving(false);
+    }
+  };
 
   const draftFor = (match: RotationMatch): RotationScoreDraft => {
     const draft = scores[match.id];
@@ -291,7 +383,14 @@ export function MatchRotationPanel({
     return floor;
   }, [flatMatches, savedMatchIds]);
 
-  const rebuild = (count: number, order: string[]) => {
+  /**
+   * Terapkan jumlah match baru ke jadwal.
+   *
+   * Mengembalikan jumlah match yang benar-benar dipakai, atau `null` bila
+   * ketikan host ditolak (di atas batas atau di bawah hasil yang sudah
+   * tersimpan) — kolom lalu dikembalikan ke jumlah match yang sedang dipakai.
+   */
+  const rebuild = (count: number, order: string[]): number | null => {
     const target = Math.min(Math.max(1, Math.floor(count) || 1), maxMatches);
 
     // Setelah ada skor tersimpan, jumlah match tetap bisa diubah tanpa
@@ -299,7 +398,7 @@ export function MatchRotationPanel({
     // match ujung yang belum tersimpan.
     if (scheduleLocked) {
       const current = flatMatches.length;
-      if (target === current) return;
+      if (target === current) return current;
       if (target > current) {
         const next = appendRounds({
           rounds,
@@ -307,23 +406,24 @@ export function MatchRotationPanel({
           mode,
           seedOrder: order,
           count: target - current,
+          partnerLocks: lockPairs,
         });
         if (next === rounds) {
           setError("Tidak dapat menambah match. Periksa jumlah pemain terkonfirmasi.");
-          return;
+          return null;
         }
         const added = flattenRounds(next).length;
         setRounds(next);
         setMatchCount(added);
         setError(null);
         setNotice(`${added - current} match ditambahkan. Match tersimpan tidak berubah.`);
-        return;
+        return added;
       }
       if (target < savedMatchFloor) {
         setError(
           `Minimal ${savedMatchFloor} match karena ada hasil yang sudah tersimpan.`
         );
-        return;
+        return null;
       }
       const keep = new Set(flatMatches.slice(0, target).map((match) => match.id));
       setRounds((currentRounds) =>
@@ -342,11 +442,38 @@ export function MatchRotationPanel({
       });
       setError(null);
       setNotice(`Jumlah match diubah menjadi ${target}.`);
-      return;
+      return target;
     }
 
     setMatchCount(target);
-    setRounds(generateSchedule({ players, mode, seedOrder: order, matchCount: target }));
+    setRounds(
+      generateSchedule({
+        players,
+        mode,
+        seedOrder: order,
+        matchCount: target,
+        partnerLocks: lockPairs,
+      })
+    );
+    return target;
+  };
+
+  /**
+   * Simpan isi kolom jumlah match setelah host selesai mengetik.
+   *
+   * Kolom boleh dikosongkan sementara supaya host bisa menghapus angka lama
+   * lebih dulu. Nilai kosong, nol, atau bukan angka mengembalikan kolom ke
+   * jumlah match yang sedang dipakai, bukan memaksa jadwal menjadi 1 match.
+   */
+  const commitMatchCount = () => {
+    const parsed = Math.floor(Number(matchCountText));
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setMatchCountText(String(matchCount));
+      return;
+    }
+    const applied = rebuild(parsed, seedOrder);
+    if (applied !== null) setMatchCountText(String(applied));
+    else setMatchCountText(String(matchCount));
   };
 
   /**
@@ -367,6 +494,7 @@ export function MatchRotationPanel({
       mode,
       seedOrder,
       count: 1,
+      partnerLocks: lockPairs,
     });
     if (next === rounds) {
       setError("Tidak dapat menambah match. Periksa jumlah pemain terkonfirmasi.");
@@ -416,6 +544,7 @@ export function MatchRotationPanel({
       roundIndex: match.roundIndex,
       fromId,
       toId,
+      partnerLocks: lockPairs,
     });
     setRounds(result.rounds as RotationRound[]);
     setSeedOrder(result.seedOrder as string[]);
@@ -428,7 +557,15 @@ export function MatchRotationPanel({
     }
     const nextOrder = [...seedOrder].reverse();
     setSeedOrder(nextOrder);
-    setRounds(generateSchedule({ players, mode, seedOrder: nextOrder, matchCount }));
+    setRounds(
+      generateSchedule({
+        players,
+        mode,
+        seedOrder: nextOrder,
+        matchCount,
+        partnerLocks: lockPairs,
+      })
+    );
   };
 
   const updateScore = (
@@ -616,6 +753,84 @@ export function MatchRotationPanel({
     setError(null);
   };
 
+  const removeMatchLocally = (matchId: string) => {
+    setRounds((current) =>
+      current
+        .map((round) => ({
+          ...round,
+          matches: round.matches.filter((item) => item.id !== matchId),
+        }))
+        .filter((round) => round.matches.length > 0)
+    );
+    setScores((current) => {
+      const next = { ...current };
+      delete next[matchId];
+      return next;
+    });
+    setMatchCount((current) => Math.max(0, current - 1));
+  };
+
+  /**
+   * Menghapus satu match dari susunan rotasi.
+   *
+   * Match yang belum disimpan cukup dibuang dari state lokal. Match yang sudah
+   * tersimpan dikirim ke server lebih dulu: hasil `pending` boleh dihapus,
+   * sedangkan hasil yang sudah `confirmed`/ditinjau ditolak server dan pesannya
+   * ditampilkan. Tombol Hapus tetap terlihat agar host tahu alasannya.
+   */
+  const removeMatch = async (match: RotationMatch, index: number) => {
+    if (!canManage || deletingId) return;
+    const draft = draftFor(match);
+    const savedId = draft.savedMatchId;
+    const label = `Match ${index + 1}`;
+
+    if (!savedId) {
+      if (
+        !window.confirm(
+          `${label} belum disimpan. Hapus match ini dari susunan?`
+        )
+      ) {
+        return;
+      }
+      removeMatchLocally(match.id);
+      setNotice(`${label} dihapus dari susunan.`);
+      setError(null);
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `${label} sudah disimpan. Hapus match ini beserta hasil yang belum dikonfirmasi?`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingId(match.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/host/matches/${savedId}`, {
+        method: "DELETE",
+      });
+      const json = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+      };
+      if (!response.ok || json.success === false) {
+        setError(json.message || "Gagal menghapus match.");
+        return;
+      }
+      removeMatchLocally(match.id);
+      setNotice(`${label} dihapus.`);
+    } catch (err) {
+      logError("rotation.match.delete", err, { matchId: match.id });
+      setError(isOffline() ? ERROR_NETWORK : ERROR_GENERIC);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   if (players.length < 2) {
     return (
       <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
@@ -637,11 +852,38 @@ export function MatchRotationPanel({
             <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
               Jumlah match
               <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="off"
+                value={matchCountText}
+                onChange={(event) => setMatchCountText(event.target.value.replace(/\D/g, ""))}
+                onBlur={commitMatchCount}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitMatchCount();
+                    event.currentTarget.blur();
+                  }
+                }}
+                aria-label="Jumlah match"
+                className="h-8 w-16 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700 disabled:bg-slate-100 disabled:text-slate-400"
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+              Jumlah pemain
+              <input
                 type="number"
-                min={scheduleLocked ? savedMatchFloor : 1}
-                max={maxMatches}
-                value={matchCount}
-                onChange={(event) => rebuild(Number(event.target.value), seedOrder)}
+                min={Math.max(players.length, mode === "singles" ? 2 : 4)}
+                value={capacityInput}
+                disabled={capacitySaving}
+                onChange={(event) => setCapacityInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && capacityDirty && !capacitySaving) {
+                    event.preventDefault();
+                    void saveCapacity();
+                  }
+                }}
                 className="h-8 w-16 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-700 disabled:bg-slate-100 disabled:text-slate-400"
               />
             </label>
@@ -650,10 +892,25 @@ export function MatchRotationPanel({
               size="sm"
               variant="outline"
               className="h-8 gap-1 text-[11px]"
+              disabled={capacitySaving || !capacityDirty}
+              onClick={() => void saveCapacity()}
+            >
+              {capacitySaving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              Simpan
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1 text-[11px]"
               disabled={matchCount >= maxMatches}
               onClick={appendMatch}
             >
-              <Plus className="h-3.5 w-3.5" /> +1 Match
+              <Plus className="h-3.5 w-3.5" /> 1 Match
             </Button>
             <Button
               type="button"
@@ -772,6 +1029,21 @@ export function MatchRotationPanel({
                       )}
                       {scoreButtonLabel(draft.status)}
                     </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1 text-xs text-red-600"
+                      disabled={isSaving || deletingId === match.id}
+                      onClick={() => void removeMatch(match, index)}
+                    >
+                      {deletingId === match.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      Hapus
+                    </Button>
                   </div>
                 )}
               </div>
@@ -812,7 +1084,7 @@ export function MatchRotationPanel({
 
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
                 <span>
-                  MPR Tim A {Math.round(teamARating)} · Tim B {Math.round(teamBRating)}
+                  MPR Tim A {formatRatingValue(teamARating) ?? "0"} · Tim B {formatRatingValue(teamBRating) ?? "0"}
                 </span>
                 <Badge
                   variant="outline"

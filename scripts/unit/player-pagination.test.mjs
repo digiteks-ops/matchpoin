@@ -13,9 +13,9 @@ const leaderboardClient = await read("src/app/leaderboard/leaderboard-client.tsx
 const playersRoute = await read("src/app/api/players/route.ts");
 const leaderboardRoute = await read("src/app/api/leaderboard/route.ts");
 
-test("satu konstanta ukuran halaman: 21 pemain, 20 leaderboard", () => {
+test("satu konstanta ukuran halaman: 21 pemain, 15 leaderboard", () => {
   assert.match(pagination, /export const PLAYERS_PAGE_SIZE = 21;/);
-  assert.match(pagination, /export const LEADERBOARD_PAGE_SIZE = 20;/);
+  assert.match(pagination, /export const LEADERBOARD_PAGE_SIZE = 15;/);
   assert.match(playersClient, /PLAYERS_PAGE_SIZE/);
   assert.match(leaderboardClient, /LEADERBOARD_PAGE_SIZE/);
   assert.match(playersRoute, /PLAYERS_PAGE_SIZE/);

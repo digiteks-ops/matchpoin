@@ -67,8 +67,13 @@ test("rentang MPR dinormalisasi dan dievaluasi di server", () => {
   assert.equal(isWithinRatingRange(999, 1000, 1400), false);
   assert.equal(isWithinRatingRange(1401, 1000, 1400), false);
   assert.equal(isWithinRatingRange(1200, null, null), true);
-  assert.equal(ratingRangeLabel(1000, 1400), "MPR 1000–1400");
-  assert.equal(ratingRangeLabel(null, null), "Semua level MPR");
+  // Phase 2 audit: rentang host adalah rekomendasi, bukan gerbang — label
+  // menyebut "Disarankan" dan rentang default (0–4999) berarti semua level.
+  assert.equal(ratingRangeLabel(1000, 1400), "Disarankan MPR 1.000–1.400");
+  assert.equal(ratingRangeLabel(null, null), "Semua level");
+  assert.equal(ratingRangeLabel(0, 4999), "Semua level");
+  assert.equal(ratingRangeLabel(1200, 4999), "Disarankan MPR ≥ 1.200");
+  assert.equal(ratingRangeLabel(0, 1800), "Disarankan MPR ≤ 1.800");
 });
 
 test("dua pertandingan dengan lawan sama dalam 7 hari masih diperbolehkan", () => {
@@ -120,11 +125,15 @@ test("form buat pertandingan mengirim mode tantangan, rentang MPR, dan komunitas
 
 test("daftar open match punya filter tanggal dan rentang MPR", async () => {
   const page = await read("src/app/matches/page.tsx");
-  assert.match(page, /getOpenMatches\(50, \{/);
-  assert.match(page, /date: filterDate/);
+  assert.match(page, /getOpenMatches\(\d+, \{/);
   assert.match(page, /minRating/);
   assert.match(page, /maxRating/);
   assert.match(page, /\/matches\/mine/);
+
+  // Pemilih hari (mulai hari ini) ada di komponen daftar pertandingan.
+  const browser = await read("src/components/matches/match-browser.tsx");
+  assert.match(browser, /buildDateStrip\(today, \{ days: MAX_STRIP_DAYS \}\)/);
+  assert.match(browser, /selectedDate/);
 });
 
 test("halaman Pertandingan Saya mengelompokkan status dan menyertakan tantangan", async () => {

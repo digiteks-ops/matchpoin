@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PlayerName } from "@/components/players/player-name";
 import { CalibrationBadge } from "@/components/players/calibration-badge";
+import { LevelBadge } from "@/components/players/level-badge";
 import { MapPin, Loader2, Clock } from "lucide-react";
 import type { FullPlayerProfile } from "@/types/database.types";
 import {
@@ -44,15 +45,15 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
       <div>
         {/* Top Header with Avatar & Rating */}
         <CardHeader className="p-4 pb-3 flex flex-row items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="relative">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="relative shrink-0">
               {player.avatarUrl ? (
                 <Image
                   src={player.avatarUrl}
                   alt={player.displayName}
                   width={48}
                   height={48}
-                  className="rounded-full object-cover border-2 border-white shadow-sm"
+                  className="h-12 w-12 shrink-0 rounded-full object-cover border-2 border-white shadow-sm"
                 />
               ) : (
                 <div className="w-12 h-12 rounded-full bg-matchpoin-navy text-white flex items-center justify-center font-bold font-heading text-lg shadow-sm">
@@ -61,7 +62,7 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
               )}
             </div>
 
-            <div className="space-y-0.5">
+            <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-1.5">
                 <Link
                   href={`/players/${player.userId}`}
@@ -69,6 +70,7 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
                 >
                   <PlayerName name={player.displayName} />
                 </Link>
+                <LevelBadge totalExp={player.totalExp ?? 0} />
                 <CalibrationBadge validMatchCount={player.validMatchCount} />
               </div>
               <div className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -87,7 +89,7 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
             </div>
           </div>
 
-          <div className="flex flex-col items-end">
+          <div className="flex shrink-0 flex-col items-end">
             <div
               className={`px-2.5 py-1 rounded-lg border text-xs font-black font-heading tracking-tight ${getRatingBadgeColor(
                 player.currentRating
@@ -153,7 +155,7 @@ export function PlayerCard({ player, onChallenge, isChallenging = false }: Playe
           onClick={() => onChallenge?.(player)}
           disabled={isChallenging}
         >
-          {isChallenging ? <Loader2 className="w-4 h-4 animate-spin" /> : "Tantang"}
+          {isChallenging ? <Loader2 className="w-4 h-4 animate-spin" /> : "Ajak Sparring"}
         </Button>
       </div>
     </Card>

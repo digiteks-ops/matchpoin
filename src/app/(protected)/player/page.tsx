@@ -7,6 +7,8 @@ import { InviteActions } from "@/components/dashboard/invite-actions";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { PlayerName } from "@/components/players/player-name";
 import { CalibrationBadge, CalibrationNote } from "@/components/players/calibration-badge";
+import { LevelBadge } from "@/components/players/level-badge";
+import { ExpProgress } from "@/components/players/exp-progress";
 import { createClient } from "@/lib/supabase/server";
 import {
   countPendingJoinRequests,
@@ -104,10 +106,11 @@ export default async function PlayerDashboardPage() {
   const isHostAccount = roles.includes("host");
   if (isAdminAccount) redirect("/admin");
 
-  const [userResult, profileResult, ratingResult] = await Promise.all([
+  const [userResult, profileResult, ratingResult, expResult] = await Promise.all([
     supabase.from("users").select("full_name, email, avatar_url").eq("id", authUser.id).maybeSingle(),
     supabase.from("player_profiles").select("display_name, completion_score").eq("user_id", authUser.id).maybeSingle(),
     supabase.from("player_ratings").select("current_rating, peak_rating, matches_played, wins, losses, valid_match_count").eq("user_id", authUser.id).maybeSingle(),
+    supabase.from("player_exp").select("total_exp").eq("user_id", authUser.id).maybeSingle(),
   ]);
 
   const [stats, myMatches, invites, myCommunities] = await Promise.all([
@@ -139,6 +142,7 @@ export default async function PlayerDashboardPage() {
 
   const currentRating = Number(rating?.current_rating ?? MPR_STARTING_RATING);
   const validMatches = Number(rating?.valid_match_count ?? 0);
+  const totalExp = Number((expResult.data as { total_exp?: number | string | null } | null)?.total_exp ?? 0);
   const matchesPlayed = rating?.matches_played ?? stats?.totalMatches ?? 0;
   const matchesWon = rating?.wins ?? stats?.wins ?? 0;
   const winRate = matchesPlayed > 0 ? Math.round((matchesWon / matchesPlayed) * 100) : 0;
@@ -146,12 +150,13 @@ export default async function PlayerDashboardPage() {
   const recent = stats?.recentMatches ?? [];
 
   return (
-    <div className="flex-1 bg-court py-8">
-      <div className="page-shell space-y-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between bg-paper p-5 rounded-xl border border-line">
+    <div className="flex-1 bg-court py-3 md:py-8">
+      <div className="page-shell space-y-3 md:space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-paper p-4 rounded-xl border border-line sm:p-5">
           <div>
-            <h1 className="flex items-center gap-2 text-xl sm:text-2xl font-extrabold font-heading text-ink">
+            <h1 className="flex items-center gap-2 text-lg sm:text-2xl font-extrabold font-heading text-ink">
               Halo, <PlayerName name={displayName} rating={currentRating} ratingClassName="font-medium text-slate-500" />
+              <LevelBadge totalExp={totalExp} className="text-[10px] px-1.5" />
               <CalibrationBadge validMatchCount={validMatches} className="text-[10px] px-1.5" />
             </h1>
             <p className="text-slate-500 text-xs sm:text-sm mt-0.5">
@@ -173,7 +178,7 @@ export default async function PlayerDashboardPage() {
               </Link>
             )}
             {isHostAccount ? (
-              <Link href="/host/matches/new">
+              <Link href="/matches/new">
                 <Button variant="outline" size="sm" className="gap-1.5 text-xs">
                   <PlusCircle className="h-4 w-4" />
                   Buat Pertandingan
@@ -183,7 +188,7 @@ export default async function PlayerDashboardPage() {
               <Link href="/players">
                 <Button variant="outline" size="sm" className="gap-1.5 text-xs">
                   <Users className="h-4 w-4" />
-                  Cari Lawan
+                  Cari Sparring
                 </Button>
               </Link>
             )}
@@ -198,9 +203,9 @@ export default async function PlayerDashboardPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
           <Card className="border-slate-200">
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
                   MPR – MatchPoin Rating
@@ -212,7 +217,7 @@ export default async function PlayerDashboardPage() {
                   {mprCategoryLabel(currentRating)}
                 </Badge>
               </div>
-              <p className="mt-1 text-2xl font-extrabold font-heading text-matchpoin-navy">
+              <p className="mt-1 text-xl font-extrabold font-heading sm:text-2xl text-matchpoin-navy">
                 {currentRating.toLocaleString("id-ID")}
               </p>
               <p className="text-[11px] text-slate-500">
@@ -223,9 +228,18 @@ export default async function PlayerDashboardPage() {
           </Card>
 
           <Card className="border-slate-200">
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                Level Pemain (EXP)
+              </span>
+              <ExpProgress totalExp={totalExp} className="mt-1" />
+            </CardContent>
+          </Card>
+
+          <Card className="border-slate-200">
+            <CardContent className="p-3 sm:p-4">
               <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Pertandingan</span>
-              <p className="mt-1 text-2xl font-extrabold font-heading text-slate-800">{matchesPlayed}</p>
+              <p className="mt-1 text-xl font-extrabold font-heading sm:text-2xl text-slate-800">{matchesPlayed}</p>
               <p className="text-[11px] text-slate-500">
                 {matchesWon} menang · {Math.max(0, matchesPlayed - matchesWon)} kalah
               </p>
@@ -233,16 +247,16 @@ export default async function PlayerDashboardPage() {
           </Card>
 
           <Card className="border-slate-200">
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Win Rate</span>
-              <p className="mt-1 text-2xl font-extrabold font-heading text-emerald-600">{winRate}%</p>
+              <p className="mt-1 text-xl font-extrabold font-heading sm:text-2xl text-emerald-600">{winRate}%</p>
               <p className="text-[11px] text-slate-500">Peak {Number(rating?.peak_rating ?? currentRating).toLocaleString("id-ID")}</p>
             </CardContent>
           </Card>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 space-y-5">
+        <div className="grid grid-cols-1 gap-3 md:gap-5 lg:grid-cols-3">
+          <div className="space-y-3 md:space-y-5 lg:col-span-2">
             <Card className="border-slate-200">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <div>
@@ -258,7 +272,7 @@ export default async function PlayerDashboardPage() {
                   <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center">
                     <Calendar className="mx-auto h-6 w-6 text-slate-400" />
                     <p className="mt-2 text-xs text-slate-500">
-                      Belum ada jadwal. Cari lawan untuk mulai bertanding.
+                      Belum ada jadwal. Cari sparring untuk mulai bertanding.
                     </p>
                     <Link href="/matches" className="mt-3 inline-block">
                       <Button size="sm" variant="outline" className="text-xs">
@@ -280,10 +294,13 @@ export default async function PlayerDashboardPage() {
                               <span>{formatIndonesianDate(match.matchDate, { day: "numeric", month: "short" })}</span>
                               <span>·</span>
                               <Clock className="h-3 w-3" />
-                              <span>{formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} WITA</span>
+                              <span>{formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)}</span>
                               <span>·</span>
                               <MapPin className="h-3 w-3" />
                               <span className="truncate">{match.courtName}</span>
+                            </p>
+                            <p className="mt-0.5 truncate text-[10px] text-slate-500">
+                              Host: {match.organizerName}
                             </p>
                           </div>
                           <Badge variant="secondary" className="shrink-0 text-[10px]">
@@ -358,7 +375,7 @@ export default async function PlayerDashboardPage() {
             </Card>
           </div>
 
-          <div className="space-y-5">
+          <div className="space-y-3 md:space-y-5">
             <Card className="border-slate-200">
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center gap-2 text-base">

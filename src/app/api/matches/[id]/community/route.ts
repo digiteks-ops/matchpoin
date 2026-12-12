@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { attachCommunityToMatch } from "@/lib/services/match-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +51,7 @@ export async function POST(
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Gagal memasang komunitas.",
+        message: safeApiErrorMessage(error, "Gagal memasang komunitas."),
       },
       { status: 400 }
     );

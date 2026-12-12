@@ -233,16 +233,16 @@ export async function notifyMatchChallenge(
 ): Promise<void> {
   await createNotification(opponentId, {
     type: "match_challenge",
-    title: "Tantangan Pertandingan Baru",
-    message: `Anda mendapat tantangan baru untuk "${matchTitle}".`,
+    title: "Ajakan Sparring Baru",
+    message: `Anda mendapat ajakan sparring baru untuk "${matchTitle}".`,
     data: { challengerId, matchId, matchTitle },
     referenceId: matchId,
   });
 }
 
 /**
- * Tantangan kedaluwarsa karena jadwalnya lewat tanpa jawaban lawan.
- * Dikirim ke pembuat tantangan saat job pembersihan berjalan.
+ * Ajakan sparring kedaluwarsa karena jadwalnya lewat tanpa jawaban sparring.
+ * Dikirim ke pembuat ajakan sparring saat job pembersihan berjalan.
  */
 export async function notifyChallengeExpired(
   organizerId: string,
@@ -251,8 +251,8 @@ export async function notifyChallengeExpired(
 ): Promise<void> {
   await createNotification(organizerId, {
     type: "challenge_expired",
-    title: "Tantangan Kedaluwarsa",
-    message: `Tantangan "${matchTitle}" kedaluwarsa karena jadwalnya lewat tanpa jawaban lawan.`,
+    title: "Ajakan Sparring Kedaluwarsa",
+    message: `Ajakan sparring "${matchTitle}" kedaluwarsa karena jadwalnya lewat tanpa jawaban sparring.`,
     data: { matchId, matchTitle },
     referenceId: matchId,
   });
@@ -265,10 +265,10 @@ export async function notifyChallengeResponse(
 ): Promise<void> {
   await createNotification(opponentId, {
     type: accepted ? "challenge_accepted" : "challenge_rejected",
-    title: accepted ? "Tantangan Diterima" : "Tantangan Ditolak",
+    title: accepted ? "Ajakan Sparring Diterima" : "Ajakan Sparring Ditolak",
     message: accepted
-      ? "Tantangan pertandingan Anda telah diterima."
-      : "Tantangan pertandingan Anda ditolak.",
+      ? "Ajakan sparring pertandingan Anda telah diterima."
+      : "Ajakan sparring pertandingan Anda ditolak.",
     data: { matchId, accepted },
     referenceId: matchId,
   });
@@ -330,6 +330,63 @@ export async function notifyResultSubmitted(
     message: `Hasil "${matchTitle}" dikirim. Konfirmasi atau sanggah dalam 24 jam.`,
     data: { matchId, matchTitle },
     referenceId: matchId,
+  });
+}
+
+/**
+ * Notifikasi audit khusus untuk akun super admin MATCHPOIN
+ * (matchpoin.id@gmail.com). Skor yang dikirim host dipisahkan dari skor yang
+ * dikirim pemain (non-host) supaya tim bisa sewaktu-waktu melakukan random
+ * check terhadap foto bukti yang diunggah.
+ */
+const RESULT_AUDIT_EMAIL = "matchpoin.id@gmail.com";
+
+export async function notifyResultAuditAdmins(input: {
+  matchId: string;
+  matchTitle: string;
+  score: string;
+  submitterName: string;
+  submittedByHost: boolean;
+}): Promise<void> {
+  const client = admin();
+
+  let ids: string[] = [];
+  const { data: byEmail } = await client
+    .from("users")
+    .select("id")
+    .eq("email", RESULT_AUDIT_EMAIL)
+    .limit(5);
+  ids = ((byEmail ?? []) as { id: string }[]).map((row) => row.id).filter(Boolean);
+
+  if (ids.length === 0) {
+    const { data: roles } = await client
+      .from("user_roles")
+      .select("user_id, roles!inner(code)")
+      .is("revoked_at", null)
+      .eq("roles.code", "super_admin");
+    ids = Array.from(
+      new Set(((roles ?? []) as { user_id: string }[]).map((row) => row.user_id).filter(Boolean))
+    );
+  }
+
+  if (ids.length === 0) return;
+
+  await createNotificationsForUsers(ids, {
+    type: "result_submitted",
+    title: input.submittedByHost
+      ? "Skor Dikirim oleh Host"
+      : "Skor Dikirim oleh Pemain",
+    message: `Skor "${input.matchTitle}" ${input.score} dikirim oleh ${input.submitterName} (${
+      input.submittedByHost ? "Host" : "Pemain"
+    }). Cek foto bukti saat random check.`,
+    data: {
+      matchId: input.matchId,
+      score: input.score,
+      submitterName: input.submitterName,
+      submittedByHost: input.submittedByHost,
+      audit: true,
+    },
+    referenceId: input.matchId,
   });
 }
 

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { submitMatchResult } from "@/lib/services/rating-service";
-import { logError } from "@/lib/errors";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
+import { hasRole } from "@/lib/auth/roles";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -57,16 +59,23 @@ export async function POST(
     ? payload.photoUrls.filter((u): u is string => typeof u === "string").slice(0, 6)
     : [];
 
-  // Host tidak wajib mengunggah foto. Pemain lain tetap wajib agar hasil
-  // pertandingan mudah diverifikasi.
-  const { data: matchRow } = await supabase
-    .from("matches")
-    .select("organizer_id")
-    .eq("id", params.id)
-    .maybeSingle();
+  // Hanya verified host (role host) atau admin yang tidak wajib mengunggah foto.
+  // Pemain biasa yang membuat pertandingan dan peserta lain tetap wajib foto
+  // agar hasil pertandingan mudah diverifikasi.
+  const [{ data: matchRow }, roles] = await Promise.all([
+    supabase
+      .from("matches")
+      .select("organizer_id")
+      .eq("id", params.id)
+      .maybeSingle(),
+    getUserRoles(user.id).catch(() => []),
+  ]);
   const isOrganizer = matchRow?.organizer_id === user.id;
+  const isVerifiedHost = hasRole(roles, "host");
+  const isAdmin = hasRole(roles, "admin");
+  const photoRequired = !isAdmin && !(isOrganizer && isVerifiedHost);
 
-  if (!isOrganizer && photoProofPaths.length === 0 && photoUrls.length === 0) {
+  if (photoRequired && photoProofPaths.length === 0 && photoUrls.length === 0) {
     return NextResponse.json(
       { success: false, message: "Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil." },
       { status: 400 }
@@ -75,7 +84,7 @@ export async function POST(
 
   // Checkbox "Saya konfirmasi foto sesuai ketentuan" ditegakkan di server juga,
   // bukan hanya dinonaktifkan di UI.
-  if (!isOrganizer && payload.photoConfirmed !== true) {
+  if (photoRequired && payload.photoConfirmed !== true) {
     return NextResponse.json(
       {
         success: false,
@@ -97,7 +106,7 @@ export async function POST(
     });
     return NextResponse.json({ success: true, result });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Hasil gagal dikirim.";
+    const message = safeApiErrorMessage(err, "Hasil gagal dikirim.");
     logError("result.submit", err, { matchId: params.id, userId: user.id });
     return NextResponse.json({ success: false, message }, { status: 400 });
   }

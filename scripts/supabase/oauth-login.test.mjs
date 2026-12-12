@@ -36,15 +36,19 @@ test("provider accounts without email are handled without failing signup", () =>
 
 test("callback handles denied consent, missing code and exchange failure in Indonesian", () => {
   assert.match(callback, /access_denied: "oauth_denied"/);
-  assert.match(callback, /error=missing_code/);
+  // Missing `code` is intentional: email verification and recovery links arrive
+  // here without a code and are routed to the verification/recovery pages.
+  assert.match(callback, /EMAIL_VERIFICATION_PATH/);
+  assert.match(callback, /PASSWORD_RECOVERY_PATH/);
   assert.match(callback, /error=oauth_failed/);
   assert.match(loginPage, /Anda membatalkan proses masuk dengan penyedia/);
   assert.match(loginPage, /Penyedia login tidak memberikan alamat email/);
 });
 
 test("OAuth buttons are always rendered and only offer Google", () => {
-  assert.match(buttons, /const label = mode === "signup" \? "Daftar" : "Masuk"/);
-  assert.match(buttons, /\{label\} dengan Google/);
+  // Official Google brand labels (English) per Google sign-in guidelines.
+  assert.match(buttons, /const label = mode === "signup" \? "Sign up with Google" : "Sign in with Google"/);
+  assert.match(buttons, /\{label\}/);
   // Facebook dihapus: banyak akun Facebook tanpa email.
   assert.doesNotMatch(buttons, /Facebook/);
   assert.doesNotMatch(buttons, /handleOAuth\("facebook"\)/);

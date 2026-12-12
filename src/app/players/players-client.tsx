@@ -81,6 +81,7 @@ function mapPublicPlayer(player: SupabasePublicPlayer): FullPlayerProfile {
     allowInvites: player.allowInvites,
     showRating: true,
     lastSeenAt: player.lastSeenAt ?? null,
+    totalExp: player.totalExp ?? 0,
   };
 }
 
@@ -338,19 +339,19 @@ export default function PlayersDirectoryClient() {
   const rangeEnd = total === 0 ? 0 : rangeStart + players.length - 1;
 
   return (
-    <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="page-shell space-y-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div className="flex-1 bg-slate-50 py-4 md:py-12">
+      <div className="page-shell space-y-4 md:space-y-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 md:gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-matchpoin-navy bg-white border border-slate-200 px-3 py-1 rounded-full">
               <MapPin className="w-3.5 h-3.5 text-matchpoin-tennis" />
               <span>Direktori Pemain</span>
             </div>
-            <h1 className="text-3xl font-extrabold font-heading text-slate-900 tracking-tight">
-              Cari Lawan Bermain
+            <h1 className="text-2xl font-extrabold font-heading text-slate-900 tracking-tight sm:text-3xl">
+              Cari Sparring
             </h1>
             <p className="text-slate-600 text-xs sm:text-sm max-w-xl leading-relaxed">
-              Temukan pemain dengan level sepadan. Undang tanding atau buat pertandingan terbuka.
+              Temukan pemain dengan level sepadan. Ajak sparring atau buat pertandingan terbuka.
             </p>
           </div>
 
@@ -369,7 +370,7 @@ export default function PlayersDirectoryClient() {
                 </Button>
               </Link>
             ) : (
-              <Link href="/matches">
+              <Link href="/matches/new">
                 <Button variant="tennis" className="text-matchpoin-navy font-bold">
                   Buat Pertandingan
                 </Button>
@@ -557,9 +558,9 @@ export default function PlayersDirectoryClient() {
         {!currentUser && (
           <div className="bg-matchpoin-navy rounded-2xl p-6 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md">
             <div className="space-y-1 text-center sm:text-left">
-              <h3 className="text-base font-bold font-heading">Ingin mengundang pemain bertanding?</h3>
+              <h3 className="text-base font-bold font-heading">Ingin mengajak pemain sparring?</h3>
               <p className="text-xs text-slate-300 max-w-lg leading-relaxed">
-                Buat akun gratis untuk mengirim undangan, membuat pertandingan terbuka, dan meningkatkan MPR (MatchPoin Rating).
+                Buat akun gratis untuk mengirim ajakan sparring, membuat pertandingan terbuka, dan meningkatkan MPR (MatchPoin Rating).
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -584,14 +585,14 @@ export default function PlayersDirectoryClient() {
           setIsGuestModalOpen(false);
           setSelectedPlayerForInvite(null);
         }}
-        title="Masuk untuk Menantang Pemain"
+        title="Masuk untuk Mengajak Sparring"
         description={
           selectedPlayerForInvite
-            ? `Untuk menantang ${formatPlayerName(
+            ? `Untuk mengajak ${formatPlayerName(
                 selectedPlayerForInvite.displayName,
                 selectedPlayerForInvite.currentRating
-              )} bertanding, silakan masuk atau daftarkan akun MATCHPOIN.`
-            : "Aktivitas mengirim tantangan pertandingan memerlukan akun MATCHPOIN."
+              )} sparring, silakan masuk atau daftarkan akun MATCHPOIN.`
+            : "Aktivitas mengirim ajakan sparring memerlukan akun MATCHPOIN."
         }
         actionText="Masuk"
         redirectTo={`/players/${selectedPlayerForInvite?.userId || ""}`}

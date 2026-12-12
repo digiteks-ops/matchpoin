@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/errors";
 import {
@@ -15,18 +16,40 @@ export const runtime = "nodejs";
  *
  * Bentuk payload GOWA dapat berbeda antar versi, jadi teks dan pengirim dibaca
  * dari beberapa kemungkinan lokasi. `GOWA_WEBHOOK_SECRET` wajib di produksi:
- * permintaan harus membawa secret yang sama (query `?secret=`, header
- * `x-webhook-secret`, atau `Authorization: Bearer`). Bila secret belum diatur
- * saat produksi, semua permintaan ditolak.
+ * permintaan harus membawa secret yang sama.
+ *
+ * Urutan sumber secret (audit 2026-12 S-7): header `x-webhook-secret` atau
+ * `Authorization: Bearer` diprioritaskan karena query string `?secret=` ikut
+ * terekam di access log/proxy; query string tetap diterima demi kompatibilitas
+ * konfigurasi GOWA yang ada. Semua perbandingan memakai `timingSafeEqual`
+ * (bukan `===`) supaya tidak bocor lewat timing attack. Bila secret belum
+ * diatur saat produksi, semua permintaan ditolak.
  */
+
+function safeEquals(a: string, b: string): boolean {
+  const left = Buffer.from(a, "utf8");
+  const right = Buffer.from(b, "utf8");
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
 
 function verifySecret(request: Request): boolean {
   const secret = process.env.GOWA_WEBHOOK_SECRET?.trim();
   if (!secret) return process.env.NODE_ENV !== "production";
+
+  const headerSecret = request.headers.get("x-webhook-secret");
+  if (headerSecret && safeEquals(headerSecret.trim(), secret)) return true;
+
+  const authHeader = request.headers.get("authorization") ?? "";
+  const bearer = authHeader.toLowerCase().startsWith("bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+  if (bearer && safeEquals(bearer, secret)) return true;
+
   const url = new URL(request.url);
-  if (url.searchParams.get("secret") === secret) return true;
-  if (request.headers.get("x-webhook-secret") === secret) return true;
-  if (request.headers.get("authorization") === `Bearer ${secret}`) return true;
+  const querySecret = url.searchParams.get("secret");
+  if (querySecret && safeEquals(querySecret, secret)) return true;
+
   return false;
 }
 

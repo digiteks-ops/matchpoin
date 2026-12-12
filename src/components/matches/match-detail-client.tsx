@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,6 +14,11 @@ import { PhotoUpload } from "@/components/matches/photo-upload";
 import { GroupPhotoPanel } from "@/components/matches/group-photo-panel";
 import { MatchInvitePanel } from "@/components/matches/match-invite-panel";
 import { MatchCommunityAddPanel } from "@/components/matches/match-community-add-panel";
+import { MatchFixedPairPanel } from "@/components/matches/match-fixed-pair-panel";
+import {
+  MatchSettingsPanel,
+  type SettingsCityOption,
+} from "@/components/matches/match-settings-panel";
 import { MatchRotationPanel } from "@/components/matches/match-rotation-panel";
 import {
   MatchCommunityAttachPanel,
@@ -24,8 +29,9 @@ import { CommunityLogo } from "@/components/community/community-logo";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import { PlayerName } from "@/components/players/player-name";
 import { openChatWidget } from "@/components/chat/floating-chat-events";
-import { formatPlayerName } from "@/lib/players/player-name-core.mjs";
+import { formatPlayerName, formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import {
+  matchSharePath,
   matchShareUrl,
   normalizeReferralCode,
   resolveReferralOrigin,
@@ -33,6 +39,7 @@ import {
 import { SITE_URL } from "@/lib/site-config";
 import type { OpenMatchDetail } from "@/lib/services/match-service";
 import { DEFAULT_COURT_SWITCH_AT, DEFAULT_RACE_TO_SCORE, HOST_ROLE_LABELS, MATCH_GENDER_LABELS } from "@/lib/matches/constants";
+import { isWithinRatingRange, ratingRangeLabel } from "@/lib/matches/challenge-core.mjs";
 import type { MatchRatingChangeRow, MatchResultView } from "@/lib/services/rating-service";
 import { addMinutesToTime, formatIndonesianDate, formatIndonesianTime } from "@/lib/utils";
 import { normalizeImageUrl } from "@/lib/utils/image";
@@ -59,6 +66,7 @@ import {
   Link2,
   MessageCircle,
   UserMinus,
+  Wallet,
 } from "lucide-react";
 
 export interface ViewerInfo {
@@ -86,8 +94,16 @@ interface MatchDetailClientProps {
   justCreated?: boolean;
   /** Komunitas yang dikelola penyelenggara, untuk memasang komunitas setelah dibuat. */
   hostCommunities?: CommunityOption[];
+  /** Provinsi/kota aktif untuk form edit pengaturan (hanya diisi untuk penyelenggara). */
+  cities?: SettingsCityOption[];
   /** Kode referral host/komunitas yang ikut di tautan berbagi pertandingan. */
   shareReferralCode?: string | null;
+  /**
+   * Datang dari tautan share: penerima otomatis mengajukan permohonan bergabung
+   * dan (bila tautan membawa kode referral) otomatis bergabung ke komunitas
+   * penyelenggara.
+   */
+  autoRequest?: boolean;
 }
 
 const RESULT_STATUS_LABEL: Record<MatchResultView["status"], string> = {
@@ -115,10 +131,13 @@ export function MatchDetailClient({
   ratingChanges = [],
   justCreated = false,
   hostCommunities = [],
+  cities = [],
   shareReferralCode = null,
+  autoRequest = false,
 }: MatchDetailClientProps) {
   const router = useRouter();
   const busyRef = useRef(false);
+  const autoRequestHandled = useRef(false);
   const [result, setResult] = useState<MatchResultView | null>(initialResult);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,11 +158,13 @@ export function MatchDetailClient({
   const shareOrigin = resolveReferralOrigin(SITE_URL, "");
   const shareRef = normalizeReferralCode(shareReferralCode);
   const shareUrl = matchShareUrl(shareOrigin, match.id, shareRef);
-  const loginHref = `/login?redirectTo=${encodeURIComponent(`/matches/${match.id}`)}${
+  const sharePath = matchSharePath(match.id, shareRef);
+  const nextPath = autoRequest ? sharePath : `/matches/${match.id}`;
+  const loginHref = `/login?redirectTo=${encodeURIComponent(nextPath)}${
     shareRef ? `&ref=${encodeURIComponent(shareRef)}` : ""
   }`;
-  const shareWhatsappText = `Ayo gabung pertandingan "${match.title}" (${formatIndonesianDate(match.matchDate)}, ${formatIndonesianTime(match.startTime)}) di ${match.courtName}. Daftar lewat tautan ini${
-    shareRef ? " (otomatis terhubung ke komunitas host)" : ""
+  const shareWhatsappText = `Ayo gabung pertandingan "${match.title}" (${formatIndonesianDate(match.matchDate)}, ${formatIndonesianTime(match.startTime)}) di ${match.courtName}. Buka tautan ini untuk otomatis mengajukan bergabung${
+    shareRef ? " dan terhubung ke komunitas host" : ""
   }: ${shareUrl}`;
 
   const copyShareLink = async () => {
@@ -222,6 +243,43 @@ export function MatchDetailClient({
   // Host dapat menghapus pemain yang sudah terdaftar (bukan hanya permohonan
   // pending) selama pertandingan belum berjalan.
   const canRemovePlayers = canManageRotation;
+  // Pasangan tetap (mode Fix Partner) dapat diatur host setelah pertandingan
+  // dibuat — berguna ketika pendaftar baru dari luar komunitas diterima lebih
+  // dulu, lalu host menguncinya berpasangan. Hanya ganda di luar ajakan sparring.
+  const confirmedParticipants = match.participants.filter(
+    (participant) => participant.status === "confirmed"
+  );
+  const canManageFixedPairs =
+    viewer.isOrganizer &&
+    !isSinglesMatch &&
+    !match.isChallenge &&
+    confirmedParticipants.length >= 2 &&
+    (match.status === "open" || match.status === "full");
+  // Pasangan tetap (mode Fix Partner) hanya diteruskan ke generator rotasi
+  // bila kedua pemainnya masih terkonfirmasi di pertandingan ini.
+  const fixedPartnerLocks = useMemo(() => {
+    const pairs = match.fixedPartnerPairs;
+    if (!Array.isArray(pairs) || pairs.length === 0) return undefined;
+    const confirmed = new Set(
+      match.participants
+        .filter((player) => player.status === "confirmed")
+        .map((player) => player.userId)
+    );
+    const seen = new Set<string>();
+    const locks: Array<[string, string]> = [];
+    for (const pair of pairs) {
+      if (!Array.isArray(pair) || pair.length < 2) continue;
+      const a = pair[0];
+      const b = pair[1];
+      if (typeof a !== "string" || typeof b !== "string" || !a || !b || a === b) continue;
+      if (!confirmed.has(a) || !confirmed.has(b)) continue;
+      if (seen.has(a) || seen.has(b)) continue;
+      seen.add(a);
+      seen.add(b);
+      locks.push([a, b]);
+    }
+    return locks.length > 0 ? locks : undefined;
+  }, [match.fixedPartnerPairs, match.participants]);
   const hostId = match.organizerId;
   const hostStoredTeam: 1 | 2 = 1;
   const side2Team: 1 | 2 = 2;
@@ -323,9 +381,10 @@ export function MatchDetailClient({
     result?.status === "pending" &&
     (viewer.isParticipant || viewer.isOrganizer) &&
     result?.submittedBy !== viewer.id;
-  // Host tidak wajib mengunggah foto bukti saat mengirim skor. Pemain lain
+  // Hanya verified host (role host) atau admin yang tidak wajib mengunggah foto
+  // bukti saat mengirim skor. Pembuat pertandingan non-host dan pemain lain
   // tetap wajib menyertakan foto agar hasil mudah diverifikasi.
-  const photoRequired = !viewer.isOrganizer;
+  const photoRequired = !viewer.isAdmin && !(viewer.isOrganizer && viewer.isHost);
   const canResolveDispute =
     Boolean(result) &&
     result?.status === "under_review" &&
@@ -336,7 +395,7 @@ export function MatchDetailClient({
   const resultPhotos = result?.signedPhotoUrls ?? result?.photoUrls ?? [];
   const activeRatingChanges = ratingChanges.filter((change) => !change.reversed);
 
-  const callApi = async (
+  const callApi = useCallback(async (
     url: string,
     body?: unknown
   ): Promise<Record<string, unknown> | null> => {
@@ -367,7 +426,7 @@ export function MatchDetailClient({
       busyRef.current = false;
       setIsBusy(false);
     }
-  };
+  }, []);
 
   const handleMovePlayer = async (participantUserId: string, team: 1 | 2) => {
     if (lineupBusyUserId) return;
@@ -444,6 +503,67 @@ export function MatchDetailClient({
       router.refresh();
     }
   };
+
+  /**
+   * Tautan share pertandingan membawa `join=1` dan kode referral komunitas
+   * penyelenggara.
+   *
+   * Penerima yang sudah masuk otomatis mengajukan permohonan bergabung (status
+   * pending, bukan menjadi peserta otomatis) dan otomatis menjadi anggota
+   * komunitas penyelenggara. Tamu diarahkan masuk/daftar dulu lalu kembali ke
+   * halaman ini sehingga kedua aksi tetap berjalan setelah sesi aktif.
+   */
+  const handleShareLinkActions = useCallback(async () => {
+    const messages: string[] = [];
+
+    if (shareRef) {
+      // Auto-join komunitas bersifat best effort: kegagalannya tidak boleh
+      // memblokir permohonan bergabung ke pertandingan.
+      try {
+        const res = await fetch("/api/communities/referral-join", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: shareRef }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { joined?: boolean };
+        if (res.ok && json.joined) {
+          messages.push("Anda otomatis bergabung ke komunitas penyelenggara.");
+        }
+      } catch (err) {
+        logError("match.share.community", err, { matchId: match.id, code: shareRef });
+      }
+    }
+
+    const canRequest =
+      !viewer.isOrganizer &&
+      !viewer.isParticipant &&
+      !viewer.isPending &&
+      !viewer.isInvited &&
+      match.status === "open" &&
+      !isFull;
+    if (canRequest) {
+      const json = await callApi(`/api/matches/${match.id}/join`);
+      if (json) {
+        messages.push("Permohonan bergabung otomatis terkirim dari tautan share.");
+      }
+    }
+
+    if (messages.length > 0) {
+      setNotice(messages.join(" "));
+      router.refresh();
+    }
+  }, [callApi, isFull, match.id, match.status, router, shareRef, viewer]);
+
+  useEffect(() => {
+    if (!autoRequest || autoRequestHandled.current) return;
+    autoRequestHandled.current = true;
+
+    if (!viewer.id) {
+      router.replace(loginHref);
+      return;
+    }
+    void handleShareLinkActions();
+  }, [autoRequest, handleShareLinkActions, loginHref, router, viewer.id]);
 
   const handleCancelRequest = async () => {
     if (!window.confirm("Batalkan permohonan slot Anda? Host tidak akan melihat permohonan ini lagi.")) return;
@@ -621,6 +741,327 @@ export function MatchDetailClient({
     }
   };
 
+  /**
+   * Card permohonan bergabung dirender dua kali karena posisinya berbeda per
+   * breakpoint: di sidebar (setelah "Bagikan Tautan Pertandingan", sebelum
+   * "Aksi") pada desktop, dan di atas "Susunan pemain" pada mobile. Grid 1
+   * kolom di mobile menaruh sidebar di bawah kolom utama, jadi urutan itu
+   * tidak bisa dicapai dengan CSS order saja. Pola render ganda ini sama
+   * dengan card "Aksi" di file ini.
+   */
+  // Daftar permohonan bergabung terlihat oleh semua pengunjung (host maupun
+  // pemain) supaya peserta lain tahu siapa yang sedang menunggu slot.
+  // Tombol Terima/Tolak tetap hanya dirender untuk penyelenggara.
+  const showPendingRequests = match.pendingRequests.length > 0;
+
+  const pendingRequestsCard = (
+    <Card className="border-slate-200">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Permohonan Bergabung</CardTitle>
+        <CardDescription className="text-xs">
+          {viewer.isOrganizer
+            ? "Terima atau tolak pemain yang mengajukan slot."
+            : "Pemain yang mengajukan slot pada pertandingan ini."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {match.pendingRequests.map((p) => (
+          <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-slate-800 truncate">
+                <PlayerName name={p.fullName} rating={p.rating} totalExp={p.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
+              </p>
+              <p className="text-[10px] text-slate-400">
+                {p.team === 2 ? "Tim Lawan" : "Tim Host"}
+              </p>
+              {/* Phase 2 audit: MPR host adalah rekomendasi, bukan gerbang.
+                  Pemain di luar rentang hanya ditandai — host tetap boleh
+                  menerima atau menolak. */}
+              {Number.isFinite(Number(p.rating)) &&
+                !isWithinRatingRange(p.rating, match.minRating, match.maxRating) && (
+                  <Badge
+                    variant="outline"
+                    className="mt-1 w-fit border-amber-300 bg-amber-50 text-[9px] text-amber-700"
+                  >
+                    Di luar rekomendasi
+                  </Badge>
+                )}
+            </div>
+            {viewer.isOrganizer && (
+              <>
+                <Button
+                  size="sm"
+                  variant="tennis"
+                  className="text-matchpoin-navy text-[11px]"
+                  disabled={isBusy}
+                  onClick={() => handleAccept(p.userId)}
+                >
+                  {isBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5 mr-1" />
+                  )}
+                  Terima
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-[11px]"
+                  disabled={isBusy}
+                  onClick={() => handleReject(p.userId)}
+                >
+                  {isBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5 mr-1" />
+                  )}
+                  Tolak
+                </Button>
+              </>
+            )}
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+
+  // Satu isi kartu "Aksi" dipakai di dua tempat: di bawah kolom utama pada
+  // mobile dan di sidebar pada desktop. Sebelumnya keduanya ditulis terpisah,
+  // sehingga tombol "Batalkan Pertandingan" tidak pernah muncul di mobile.
+  const actionCardContent = (
+    <>
+      {!viewer.id && (
+        <>
+          <p className="text-slate-500">Masuk untuk mengajukan slot atau mengirim hasil.</p>
+          <Link href={loginHref}>
+            <Button variant="tennis" className="w-full text-matchpoin-navy font-bold">
+              Masuk
+            </Button>
+          </Link>
+        </>
+      )}
+
+      {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && (match.status === "open" || match.status === "full") && (
+        isFull ? (
+          <div className="space-y-2">
+            <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled>
+              <Users className="w-4 h-4 mr-2" />
+              Slot penuh
+            </Button>
+            <p className="text-[10px] leading-relaxed text-slate-500">
+              Pertandingan sudah penuh. Host dapat membuka slot tambahan, dan laga
+              kembali terbuka saat ada pemain yang keluar.
+            </p>
+          </div>
+        ) : isSinglesMatch || isMexicano ? (
+          <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled={isBusy} onClick={() => handleJoin()}>
+            {isBusy ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                Memproses...
+              </>
+            ) : (
+              <>
+                <Users className="w-4 h-4 mr-2" />
+                Ajukan Slot
+              </>
+            )}
+          </Button>
+        ) : (
+          <div className="space-y-2">
+            <Button
+              variant="tennis"
+              className="w-full text-matchpoin-navy font-bold"
+              disabled={isBusy || !hostTeamAvailable}
+              onClick={() => handleJoin(1)}
+            >
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+              ) : (
+                <Users className="w-4 h-4 mr-2" />
+              )}
+              Gabung Tim Host
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full font-bold"
+              disabled={isBusy || !opponentTeamAvailable}
+              onClick={() => handleJoin(2)}
+            >
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+              ) : (
+                <Swords className="w-4 h-4 mr-2" />
+              )}
+              Ajukan sebagai Lawan
+            </Button>
+            <p className="text-[10px] leading-relaxed text-slate-500">
+              {hostTeamAvailable
+                ? "Pilih menjadi partner host atau pemain lawan. Host tetap harus menyetujui."
+                : "Tim host sudah penuh. Anda dapat mengajukan diri sebagai lawan."}
+            </p>
+          </div>
+        )
+      )}
+
+      {viewer.id && viewer.isPending && (
+        <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
+          <p>Permohonan Anda sedang menunggu persetujuan Host.</p>
+          {viewer.hostWhatsappUrl && (
+            <>
+              <p className="text-[11px] leading-relaxed text-amber-700">
+                Konfirmasi langsung ke host lewat WhatsApp agar slot Anda cepat diproses.
+              </p>
+              <Button
+                asChild
+                variant="tennis"
+                className="w-full font-bold text-matchpoin-navy"
+              >
+                <a
+                  href={viewer.hostWhatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <MessageSquare className="mr-2 h-4 w-4" />
+                  Chat WhatsApp Host
+                </a>
+              </Button>
+            </>
+          )}
+          <Button
+            variant="outline"
+            className="w-full border-amber-300 bg-white text-red-600"
+            disabled={isBusy}
+            onClick={handleCancelRequest}
+          >
+            {isBusy ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                Membatalkan...
+              </>
+            ) : (
+              <>
+                <XCircle className="w-3.5 h-3.5 mr-2" />
+                Batalkan Pengajuan Slot
+              </>
+            )}
+          </Button>
+        </div>
+      )}
+
+      {viewer.id && viewer.isInvited && (
+        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
+          <p className="text-amber-800 font-semibold">Anda diundang ke pertandingan ini.</p>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="tennis"
+              className="flex-1 text-matchpoin-navy text-[11px]"
+              disabled={isBusy}
+              onClick={() => handleInviteResponse("accept")}
+            >
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+              ) : (
+                <Check className="w-3.5 h-3.5 mr-1" />
+              )}
+              Terima
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="flex-1 text-[11px]"
+              disabled={isBusy}
+              onClick={() => handleInviteResponse("decline")}
+            >
+              {isBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+              ) : (
+                <XCircle className="w-3.5 h-3.5 mr-1" />
+              )}
+              Tolak
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Chat: satu grup untuk semua peserta pertandingan ini. */}
+      {viewer.id && viewer.isParticipant && (
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={isBusy}
+          onClick={() => handleOpenChat({ matchId: match.id })}
+        >
+          {isBusy ? (
+            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+          ) : (
+            <MessageSquare className="w-4 h-4 mr-2" />
+          )}
+          Chat Semua Peserta
+        </Button>
+      )}
+
+      {/* Chat pribadi dengan host, untuk peserta maupun penantang. */}
+      {viewer.id && !viewer.isOrganizer && (
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={isBusy}
+          onClick={() => handleOpenChat({ userId: hostId })}
+        >
+          {isBusy ? (
+            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+          ) : (
+            <MessageSquare className="w-4 h-4 mr-2" />
+          )}
+          Chat Host
+        </Button>
+      )}
+
+      {viewer.id && viewer.hostWhatsappUrl && !viewer.isPending && !viewer.isOrganizer && (
+        <Button
+          asChild
+          variant="outline"
+          className="w-full border-emerald-300 text-emerald-700"
+        >
+          <a
+            href={viewer.hostWhatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <MessageSquare className="mr-2 h-4 w-4" />
+            Chat WhatsApp Host
+          </a>
+        </Button>
+      )}
+
+      {viewer.id &&
+        (viewer.isOrganizer || viewer.isParticipant) &&
+        ["open", "full"].includes(match.status) && (
+          <Button
+            variant="outline"
+            className="w-full text-red-600"
+            disabled={isBusy}
+            onClick={handleCancel}
+          >
+            {isBusy ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                Membatalkan...
+              </>
+            ) : (
+              "Batalkan Pertandingan"
+            )}
+          </Button>
+        )}
+
+      {viewer.id && !viewer.isOrganizer && !viewer.isParticipant && match.status !== "open" && (
+        <p className="text-slate-500">Pendaftaran sudah ditutup.</p>
+      )}
+    </>
+  );
+
   return (
     <div className="flex-1 bg-slate-50 py-8 md:py-12">
       <div className="page-shell space-y-6">
@@ -653,77 +1094,12 @@ export function MatchDetailClient({
           </div>
         )}
 
-        {(!viewer.id || (viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && match.status === "open" && !isFull)) && (
-          <Card className="lg:hidden border-slate-200">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Aksi</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {!viewer.id && (
-                <>
-                  <p className="text-slate-500">Masuk untuk mengajukan slot atau mengirim hasil.</p>
-                  <Link href={loginHref}>
-                    <Button variant="tennis" className="w-full text-matchpoin-navy font-bold">
-                      Masuk
-                    </Button>
-                  </Link>
-                </>
-              )}
-
-              {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && match.status === "open" && !isFull && (
-                isSinglesMatch || isMexicano ? (
-                  <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled={isBusy} onClick={() => handleJoin()}>
-                    {isBusy ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                        Memproses...
-                      </>
-                    ) : (
-                      <>
-                        <Users className="w-4 h-4 mr-2" />
-                        Ajukan Slot
-                      </>
-                    )}
-                  </Button>
-                ) : (
-                  <div className="space-y-2">
-                    <Button
-                      variant="tennis"
-                      className="w-full text-matchpoin-navy font-bold"
-                      disabled={isBusy || !hostTeamAvailable}
-                      onClick={() => handleJoin(1)}
-                    >
-                      {isBusy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                      ) : (
-                        <Users className="w-4 h-4 mr-2" />
-                      )}
-                      Gabung Tim Host
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full font-bold"
-                      disabled={isBusy || !opponentTeamAvailable}
-                      onClick={() => handleJoin(2)}
-                    >
-                      {isBusy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                      ) : (
-                        <Swords className="w-4 h-4 mr-2" />
-                      )}
-                      Ajukan sebagai Lawan
-                    </Button>
-                    <p className="text-[10px] leading-relaxed text-slate-500">
-                      {hostTeamAvailable
-                        ? "Pilih menjadi partner host atau pemain lawan. Host tetap harus menyetujui."
-                        : "Tim host sudah penuh. Anda dapat mengajukan diri sebagai lawan."}
-                    </p>
-                  </div>
-                )
-              )}
-            </CardContent>
-          </Card>
-        )}
+        <Card className="lg:hidden border-slate-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Aksi</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">{actionCardContent}</CardContent>
+        </Card>
 
         <Card className="border-slate-200">
           <CardHeader className="space-y-3">
@@ -748,6 +1124,15 @@ export function MatchDetailClient({
                         {HOST_ROLE_LABELS.host_only}
                       </Badge>
                     )}
+                    {(match.fixedPartnerPairs?.length ?? 0) > 0 || match.fixedPartnerUserId ? (
+                      <Badge variant="outline" className="text-[10px]">
+                        {`Pasangan Tetap${
+                          (match.fixedPartnerPairs?.length ?? 0) > 1
+                            ? ` · ${match.fixedPartnerPairs?.length} pasangan`
+                            : ""
+                        }`}
+                      </Badge>
+                    ) : null}
                   </div>
                   {viewer.isAdmin && (
                     <a
@@ -798,7 +1183,7 @@ export function MatchDetailClient({
                 <Clock className="w-4 h-4 text-slate-400" />
                 <span>
                   {formatIndonesianTime(`1970-01-01T${match.startTime}+08:00`)} –{" "}
-                  {formatIndonesianTime(`1970-01-01T${endTime}+08:00`)} WITA
+                  {formatIndonesianTime(`1970-01-01T${endTime}+08:00`)}
                 </span>
               </div>
               <div className="flex items-start gap-2 sm:col-span-2">
@@ -808,6 +1193,17 @@ export function MatchDetailClient({
                   {match.courtAddress ? ` — ${match.courtAddress}` : ""}
                 </span>
               </div>
+              {typeof match.meetFeePerPlayer === "number" && match.meetFeePerPlayer > 0 ? (
+                <div className="flex items-center gap-2">
+                  <Wallet className="w-4 h-4 text-slate-400" />
+                  <span>
+                    Meet Fee:{" "}
+                    <strong className="text-slate-800">
+                      Rp {match.meetFeePerPlayer.toLocaleString("id-ID")} / pemain
+                    </strong>
+                  </span>
+                </div>
+              ) : null}
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-slate-400" />
                 <span>
@@ -817,7 +1213,7 @@ export function MatchDetailClient({
               <div className="flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-slate-400" />
                 <span>
-                  Penyelenggara (Host): <strong className="text-slate-800"><PlayerName name={match.organizerName} rating={match.organizerRating} /></strong>
+                  Penyelenggara (Host): <strong className="text-slate-800"><PlayerName name={match.organizerName} rating={match.organizerRating} totalExp={match.organizerTotalExp} /></strong>
                   {match.communityName ? (
                     <span className="text-slate-500"> · {match.communityName}</span>
                   ) : null}
@@ -826,7 +1222,7 @@ export function MatchDetailClient({
             </div>
 
             {match.description && (
-              <p className="text-sm text-slate-600 bg-slate-50 border border-slate-100 rounded-xl p-3">
+              <p className="whitespace-pre-line break-words text-sm text-slate-600 bg-slate-50 border border-slate-100 rounded-xl p-3">
                 {match.description}
               </p>
             )}
@@ -840,7 +1236,7 @@ export function MatchDetailClient({
             <div className="flex flex-wrap gap-2 text-[11px] text-slate-500">
               <Badge variant="secondary">{match.umpireOption === "dengan_wasit" ? "Dengan Wasit" : "Tanpa Wasit"}</Badge>
               {match.umpireName && <Badge variant="secondary">Wasit: {match.umpireName}</Badge>}
-              <Badge variant="secondary">Rating MPR {Math.round(match.minRating)}+</Badge>
+              <Badge variant="secondary">{ratingRangeLabel(match.minRating, match.maxRating)}</Badge>
               <Badge variant="secondary">Saran: Race to {raceTo}</Badge>
               <Badge variant="secondary">Saran: ganti sisi di {switchAt} poin</Badge>
               {match.status !== "cancelled" && (
@@ -854,6 +1250,10 @@ export function MatchDetailClient({
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
+            {/* Mobile: permohonan tampil di atas "Susunan pemain" agar host
+                langsung melihatnya tanpa menggulir. Versi desktop ada di sidebar. */}
+            {showPendingRequests && <div className="lg:hidden">{pendingRequestsCard}</div>}
+
             <Card className="border-slate-200">
               <CardHeader className="gap-1 p-5 pb-3 sm:p-6 sm:pb-3">
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -895,8 +1295,10 @@ export function MatchDetailClient({
                       hostId={match.organizerId}
                       category={match.category}
                       participants={match.participants}
+                      maxPlayers={match.maxPlayers}
                       mode={isSinglesMatch ? "singles" : "doubles"}
                       canManage={canManageRotation}
+                      partnerLocks={fixedPartnerLocks}
                     />
                     {canRemovePlayers && (
                       <div className="rounded-xl border border-slate-200 bg-white p-3">
@@ -916,6 +1318,7 @@ export function MatchDetailClient({
                                   <PlayerName
                                     name={participant.fullName}
                                     rating={participant.rating}
+                                    totalExp={participant.totalExp}
                                     ratingClassName="font-medium text-[10px] text-slate-500"
                                   />
                                   {isHostRow && (
@@ -950,6 +1353,27 @@ export function MatchDetailClient({
                         </p>
                       </div>
                     )}
+
+                    {/* Setelah jumlah pemain diubah dan masih ada slot kosong,
+                        host dapat langsung mengisi dari komunitas yang dikelola. */}
+                    {viewer.isOrganizer &&
+                      match.status === "open" &&
+                      match.availableSlots > 0 &&
+                      (match.communityId ? (
+                        <MatchCommunityAddPanel
+                          matchId={match.id}
+                          availableSlots={match.availableSlots}
+                          playersPerTeam={isSinglesMatch ? 1 : playersPerTeam}
+                          team1Count={team1Players}
+                          team2Count={team2Players}
+                          autoTeam={isSinglesMatch ? "opponent" : "balanced"}
+                        />
+                      ) : hostCommunities.length > 0 ? (
+                        <MatchCommunityAttachPanel
+                          matchId={match.id}
+                          communities={hostCommunities}
+                        />
+                      ) : null)}
                   </>
                 ) : (
                   [1, 2].map((teamNumber) => {
@@ -983,7 +1407,7 @@ export function MatchDetailClient({
                               </div>
                               <div className="min-w-0 flex-1">
                                 <p className="break-words text-xs font-semibold text-slate-800">
-                                  <PlayerName name={participant.fullName} rating={participant.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                                  <PlayerName name={participant.fullName} rating={participant.rating} totalExp={participant.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
                                 </p>
                                 <p className="mt-0.5 text-[10px] text-slate-400">
                                   {participant.userId === hostId || participant.isOrganizer ? "Host / Organizer" : team === 1 ? "Host's Partner" : isSinglesMatch ? "Lawan" : "Opponent Side"}
@@ -1049,8 +1473,33 @@ export function MatchDetailClient({
                   );
                 })
                 )}
+
+                {/* Kartu Pasangan Tetap tetap tersedia setelah pertandingan
+                    dibuat (mis. untuk pendaftar baru dari luar komunitas),
+                    di bawah bagian jumlah pemain/susunan tim. */}
+                {canManageFixedPairs && (
+                  <MatchFixedPairPanel
+                    matchId={match.id}
+                    participants={confirmedParticipants}
+                    initialPairs={
+                      match.fixedPartnerPairs && match.fixedPartnerPairs.length > 0
+                        ? match.fixedPartnerPairs
+                        : match.fixedPartnerUserId
+                        ? [[match.organizerId, match.fixedPartnerUserId]]
+                        : []
+                    }
+                  />
+                )}
               </CardContent>
             </Card>
+
+            {/* Host dapat mengubah pengaturan pertandingan selama pendaftaran
+                masih dibuka, memakai kolom yang sama dengan wizard pembuatan. */}
+            {viewer.isOrganizer &&
+              !match.isChallenge &&
+              (match.status === "open" || match.status === "full") && (
+                <MatchSettingsPanel match={match} cities={cities} />
+              )}
 
             {/* Foto bersama: opsional, satu foto, dapat diisi host atau peserta. */}
             <GroupPhotoPanel
@@ -1058,57 +1507,6 @@ export function MatchDetailClient({
               photoUrl={match.groupPhotoUrl ?? null}
               canManage={Boolean(viewer.id && (viewer.isOrganizer || viewer.isParticipant))}
             />
-
-            {viewer.isOrganizer && match.pendingRequests.length > 0 && match.status === "open" && (
-              <Card className="border-slate-200">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Permohonan Bergabung</CardTitle>
-                  <CardDescription className="text-xs">Terima atau tolak pemain yang mengajukan slot.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {match.pendingRequests.map((p) => (
-                    <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-slate-800 truncate">
-                          <PlayerName name={p.fullName} rating={p.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
-                        </p>
-                        <p className="text-[10px] text-slate-400">
-                          {p.team === 2 ? "Tim Lawan" : "Tim Host"}
-                        </p>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="tennis"
-                        className="text-matchpoin-navy text-[11px]"
-                        disabled={isBusy}
-                        onClick={() => handleAccept(p.userId)}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                        ) : (
-                          <Check className="w-3.5 h-3.5 mr-1" />
-                        )}
-                        Terima
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="text-[11px]"
-                        disabled={isBusy}
-                        onClick={() => handleReject(p.userId)}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                        ) : (
-                          <XCircle className="w-3.5 h-3.5 mr-1" />
-                        )}
-                        Tolak
-                      </Button>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
 
             {viewer.isOrganizer && match.invitedPlayers.length > 0 && match.status === "open" && (
               <Card className="border-slate-200">
@@ -1121,7 +1519,7 @@ export function MatchDetailClient({
                     <div key={p.id} className="flex items-center gap-3 p-3 rounded-xl border border-slate-100">
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-slate-800 truncate">
-                          <PlayerName name={p.fullName} rating={p.rating} ratingClassName="font-medium text-[10px] text-slate-500" />
+                          <PlayerName name={p.fullName} rating={p.rating} totalExp={p.totalExp} ratingClassName="font-medium text-[10px] text-slate-500" />
                         </p>
                       </div>
                       <Button
@@ -1144,7 +1542,8 @@ export function MatchDetailClient({
               </Card>
             )}
 
-            {viewer.isOrganizer &&
+            {!isRotation &&
+              viewer.isOrganizer &&
               match.status === "open" &&
               !match.communityId &&
               !match.isChallenge &&
@@ -1156,7 +1555,8 @@ export function MatchDetailClient({
                 />
               )}
 
-            {viewer.isOrganizer &&
+            {!isRotation &&
+              viewer.isOrganizer &&
               match.status === "open" &&
               match.communityId &&
               match.availableSlots > 0 && (
@@ -1237,21 +1637,73 @@ export function MatchDetailClient({
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 sm:gap-3">
-                      <div className={`flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center sm:p-4 ${hostSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-100 bg-slate-50"}`}>
-                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Host</span>
-                        <p className="min-h-[2rem] break-words text-xs font-semibold leading-snug text-slate-800" title={team1Label}>{team1Label}</p>
-                        <p className={`font-heading text-4xl font-extrabold leading-none tabular-nums ${hostSideWon ? "text-emerald-700" : "text-matchpoin-navy"}`}>{hostSideScore}</p>
-                        <span className={`text-[10px] font-bold uppercase tracking-wide ${hostSideWon ? "text-emerald-700" : "invisible"}`}>Pemenang</span>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2.5 sm:gap-4">
+                      <div
+                        className={`flex h-full min-w-0 flex-col items-center justify-between gap-2.5 rounded-xl border p-4 text-center sm:p-5 ${
+                          hostSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-200/80 bg-slate-50"
+                        }`}
+                      >
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Host
+                        </span>
+                        <p
+                          className="flex min-h-[2.5rem] w-full items-center justify-center break-words text-xs font-semibold leading-snug text-slate-800 sm:text-sm"
+                          title={team1Label}
+                        >
+                          {team1Label}
+                        </p>
+                        <div className="flex flex-col items-center gap-1.5">
+                          <p
+                            className={`font-heading text-4xl font-extrabold leading-none tabular-nums sm:text-5xl ${
+                              hostSideWon ? "text-emerald-700" : "text-matchpoin-navy"
+                            }`}
+                          >
+                            {hostSideScore}
+                          </p>
+                          <span
+                            className={`inline-flex h-5 items-center rounded-full px-2 text-[10px] font-bold uppercase tracking-wide ${
+                              hostSideWon ? "bg-emerald-100 text-emerald-700" : "invisible"
+                            }`}
+                          >
+                            Pemenang
+                          </span>
+                        </div>
                       </div>
                       <div className="flex items-center justify-center">
-                        <span className="text-[11px] font-bold text-slate-400">VS</span>
+                        <span className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px] font-extrabold tracking-wider text-slate-400">
+                          VS
+                        </span>
                       </div>
-                      <div className={`flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center sm:p-4 ${oppSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-100 bg-slate-50"}`}>
-                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Lawan</span>
-                        <p className="min-h-[2rem] break-words text-xs font-semibold leading-snug text-slate-800" title={team2Label}>{team2Label}</p>
-                        <p className={`font-heading text-4xl font-extrabold leading-none tabular-nums ${oppSideWon ? "text-emerald-700" : "text-matchpoin-navy"}`}>{oppSideScore}</p>
-                        <span className={`text-[10px] font-bold uppercase tracking-wide ${oppSideWon ? "text-emerald-700" : "invisible"}`}>Pemenang</span>
+                      <div
+                        className={`flex h-full min-w-0 flex-col items-center justify-between gap-2.5 rounded-xl border p-4 text-center sm:p-5 ${
+                          oppSideWon ? "border-emerald-200 bg-emerald-50" : "border-slate-200/80 bg-slate-50"
+                        }`}
+                      >
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Lawan
+                        </span>
+                        <p
+                          className="flex min-h-[2.5rem] w-full items-center justify-center break-words text-xs font-semibold leading-snug text-slate-800 sm:text-sm"
+                          title={team2Label}
+                        >
+                          {team2Label}
+                        </p>
+                        <div className="flex flex-col items-center gap-1.5">
+                          <p
+                            className={`font-heading text-4xl font-extrabold leading-none tabular-nums sm:text-5xl ${
+                              oppSideWon ? "text-emerald-700" : "text-matchpoin-navy"
+                            }`}
+                          >
+                            {oppSideScore}
+                          </p>
+                          <span
+                            className={`inline-flex h-5 items-center rounded-full px-2 text-[10px] font-bold uppercase tracking-wide ${
+                              oppSideWon ? "bg-emerald-100 text-emerald-700" : "invisible"
+                            }`}
+                          >
+                            Pemenang
+                          </span>
+                        </div>
                       </div>
                     </div>
 
@@ -1491,53 +1943,61 @@ export function MatchDetailClient({
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-2 p-3 rounded-lg border border-slate-200 bg-white">
-                        <p className="text-[10px] uppercase font-bold text-slate-500">Host</p>
-                        <p className="text-xs font-semibold text-slate-800">{team1Label}</p>
-                        {!isSinglesMatch && finalTeam1.length > 0 && (
-                          <ul className="text-[11px] text-slate-600 list-disc list-inside">
-                            {finalTeam1.map((m) => (
-                              <li key={m.userId}>
-                                <PlayerName name={m.fullName} rating={m.rating} ratingClassName="font-medium text-slate-500" />
-                                {m.userId === hostId || m.isOrganizer ? " (Host)" : ""}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        <Label htmlFor="team1Score">Skor Host</Label>
-                        <Input
-                          id="team1Score"
-                          type="number"
-                          min={0}
-                          value={team1Score}
-                          onChange={(e) => setTeam1Score(e.target.value)}
-                          required
-                          disabled={isBusy}
-                        />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
+                      <div className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+                        <div className="space-y-1.5">
+                          <p className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Host</p>
+                          <p className="text-xs font-semibold text-slate-800 break-words">{team1Label}</p>
+                          {!isSinglesMatch && finalTeam1.length > 0 && (
+                            <ul className="text-[11px] text-slate-600 list-disc list-inside space-y-0.5">
+                              {finalTeam1.map((m) => (
+                                <li key={m.userId}>
+                                  <PlayerName name={m.fullName} rating={m.rating} totalExp={m.totalExp} ratingClassName="font-medium text-slate-500" />
+                                  {m.userId === hostId || m.isOrganizer ? " (Host)" : ""}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="team1Score">Skor Host</Label>
+                          <Input
+                            id="team1Score"
+                            type="number"
+                            min={0}
+                            value={team1Score}
+                            onChange={(e) => setTeam1Score(e.target.value)}
+                            required
+                            disabled={isBusy}
+                          />
+                        </div>
                       </div>
-                      <div className="space-y-2 p-3 rounded-lg border border-slate-200 bg-white">
-                        <p className="text-[10px] uppercase font-bold text-slate-500">Lawan</p>
-                        <p className="text-xs font-semibold text-slate-800">{team2Label}</p>
-                        {!isSinglesMatch && finalTeam2.length > 0 && (
-                          <ul className="text-[11px] text-slate-600 list-disc list-inside">
-                            {finalTeam2.map((m) => (
-                              <li key={m.userId}>
-                                <PlayerName name={m.fullName} rating={m.rating} ratingClassName="font-medium text-slate-500" />
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        <Label htmlFor="team2Score">Skor Lawan</Label>
-                        <Input
-                          id="team2Score"
-                          type="number"
-                          min={0}
-                          value={team2Score}
-                          onChange={(e) => setTeam2Score(e.target.value)}
-                          required
-                          disabled={isBusy}
-                        />
+                      <div className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+                        <div className="space-y-1.5">
+                          <p className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Lawan</p>
+                          <p className="text-xs font-semibold text-slate-800 break-words">{team2Label}</p>
+                          {!isSinglesMatch && finalTeam2.length > 0 && (
+                            <ul className="text-[11px] text-slate-600 list-disc list-inside space-y-0.5">
+                              {finalTeam2.map((m) => (
+                                <li key={m.userId}>
+                                  <PlayerName name={m.fullName} rating={m.rating} totalExp={m.totalExp} ratingClassName="font-medium text-slate-500" />
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="team2Score">Skor Lawan</Label>
+                          <Input
+                            id="team2Score"
+                            type="number"
+                            min={0}
+                            value={team2Score}
+                            onChange={(e) => setTeam2Score(e.target.value)}
+                            required
+                            disabled={isBusy}
+                          />
+                        </div>
                       </div>
                     </div>
 
@@ -1605,10 +2065,10 @@ export function MatchDetailClient({
           </div>
 
           <div className="space-y-4">
-            {viewer.isOrganizer && (
+            {viewer.id && (
               <Card
                 className={
-                  justCreated
+                  viewer.isOrganizer && justCreated
                     ? "border-emerald-300 bg-emerald-50/40"
                     : "border-slate-200"
                 }
@@ -1619,9 +2079,9 @@ export function MatchDetailClient({
                     Bagikan Tautan Pertandingan
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    {justCreated
+                    {viewer.isOrganizer && justCreated
                       ? "Pertandingan berhasil dibuat. Bagikan tautan ini agar pemain bisa mendaftar."
-                      : "Semua pengguna yang memiliki tautan ini dan sudah masuk dapat mendaftar, termasuk di luar komunitas."}
+                      : "Penerima tautan akan otomatis mengajukan bergabung ke pertandingan dan tercatat sebagai referral Anda."}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2.5 text-xs">
@@ -1657,230 +2117,15 @@ export function MatchDetailClient({
               </Card>
             )}
 
+            {/* Desktop: permohonan menempel di sidebar, tepat setelah tautan
+                bagikan dan sebelum "Aksi". */}
+            {showPendingRequests && <div className="hidden lg:block">{pendingRequestsCard}</div>}
+
             <Card className="hidden lg:block border-slate-200">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Aksi</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2 text-xs">
-                {!viewer.id && (
-                  <>
-                    <p className="text-slate-500">Masuk untuk mengajukan slot atau mengirim hasil.</p>
-                    <Link href={loginHref}>
-                      <Button variant="tennis" className="w-full text-matchpoin-navy font-bold">
-                        Masuk
-                      </Button>
-                    </Link>
-                  </>
-                )}
-
-                {viewer.id && !viewer.isParticipant && !viewer.isPending && !viewer.isInvited && match.status === "open" && !isFull && (
-                  isSinglesMatch || isMexicano ? (
-                    <Button variant="tennis" className="w-full text-matchpoin-navy font-bold" disabled={isBusy} onClick={() => handleJoin()}>
-                      {isBusy ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                          Memproses...
-                        </>
-                      ) : (
-                        <>
-                          <Users className="w-4 h-4 mr-2" />
-                          Ajukan Slot
-                        </>
-                      )}
-                    </Button>
-                  ) : (
-                    <div className="space-y-2">
-                      <Button
-                        variant="tennis"
-                        className="w-full text-matchpoin-navy font-bold"
-                        disabled={isBusy || !hostTeamAvailable}
-                        onClick={() => handleJoin(1)}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                        ) : (
-                          <Users className="w-4 h-4 mr-2" />
-                        )}
-                        Gabung Tim Host
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="w-full font-bold"
-                        disabled={isBusy || !opponentTeamAvailable}
-                        onClick={() => handleJoin(2)}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                        ) : (
-                          <Swords className="w-4 h-4 mr-2" />
-                        )}
-                        Ajukan sebagai Lawan
-                      </Button>
-                      <p className="text-[10px] leading-relaxed text-slate-500">
-                        {hostTeamAvailable
-                          ? "Pilih menjadi partner host atau pemain lawan. Host tetap harus menyetujui."
-                          : "Tim host sudah penuh. Anda dapat mengajukan diri sebagai lawan."}
-                      </p>
-                    </div>
-                  )
-                )}
-
-                {viewer.id && viewer.isPending && (
-                  <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
-                    <p>Permohonan Anda sedang menunggu persetujuan Host.</p>
-                    {viewer.hostWhatsappUrl && (
-                      <>
-                        <p className="text-[11px] leading-relaxed text-amber-700">
-                          Konfirmasi langsung ke host lewat WhatsApp agar slot Anda cepat diproses.
-                        </p>
-                        <Button
-                          asChild
-                          variant="tennis"
-                          className="w-full font-bold text-matchpoin-navy"
-                        >
-                          <a
-                            href={viewer.hostWhatsappUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <MessageSquare className="mr-2 h-4 w-4" />
-                            Chat WhatsApp Host
-                          </a>
-                        </Button>
-                      </>
-                    )}
-                    <Button
-                      variant="outline"
-                      className="w-full border-amber-300 bg-white text-red-600"
-                      disabled={isBusy}
-                      onClick={handleCancelRequest}
-                    >
-                      {isBusy ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                          Membatalkan...
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="w-3.5 h-3.5 mr-2" />
-                          Batalkan
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                )}
-
-                {viewer.id && viewer.isInvited && (
-                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
-                    <p className="text-amber-800 font-semibold">Anda diundang ke pertandingan ini.</p>
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="tennis"
-                        className="flex-1 text-matchpoin-navy text-[11px]"
-                        disabled={isBusy}
-                        onClick={() => handleInviteResponse("accept")}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                        ) : (
-                          <Check className="w-3.5 h-3.5 mr-1" />
-                        )}
-                        Terima
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1 text-[11px]"
-                        disabled={isBusy}
-                        onClick={() => handleInviteResponse("decline")}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                        ) : (
-                          <XCircle className="w-3.5 h-3.5 mr-1" />
-                        )}
-                        Tolak
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Chat: satu grup untuk semua peserta pertandingan ini. */}
-                {viewer.id && viewer.isParticipant && (
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    disabled={isBusy}
-                    onClick={() => handleOpenChat({ matchId: match.id })}
-                  >
-                    {isBusy ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                    ) : (
-                      <MessageSquare className="w-4 h-4 mr-2" />
-                    )}
-                    Chat Semua Peserta
-                  </Button>
-                )}
-
-                {/* Chat pribadi dengan host, untuk peserta maupun penantang. */}
-                {viewer.id && !viewer.isOrganizer && (
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    disabled={isBusy}
-                    onClick={() => handleOpenChat({ userId: hostId })}
-                  >
-                    {isBusy ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                    ) : (
-                      <MessageSquare className="w-4 h-4 mr-2" />
-                    )}
-                    Chat Host
-                  </Button>
-                )}
-
-                {viewer.id && viewer.hostWhatsappUrl && !viewer.isPending && !viewer.isOrganizer && (
-                  <Button
-                    asChild
-                    variant="outline"
-                    className="w-full border-emerald-300 text-emerald-700"
-                  >
-                    <a
-                      href={viewer.hostWhatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <MessageSquare className="mr-2 h-4 w-4" />
-                      Chat WhatsApp Host
-                    </a>
-                  </Button>
-                )}
-
-                {viewer.id &&
-                  (viewer.isOrganizer || viewer.isParticipant) &&
-                  ["open", "full"].includes(match.status) && (
-                    <Button
-                      variant="outline"
-                      className="w-full text-red-600"
-                      disabled={isBusy}
-                      onClick={handleCancel}
-                    >
-                      {isBusy ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                          Membatalkan...
-                        </>
-                      ) : (
-                        "Batalkan Pertandingan"
-                      )}
-                    </Button>
-                  )}
-
-                {viewer.id && !viewer.isOrganizer && !viewer.isParticipant && match.status !== "open" && (
-                  <p className="text-slate-500">Pendaftaran sudah ditutup.</p>
-                )}
-              </CardContent>
+              <CardContent className="space-y-2 text-xs">{actionCardContent}</CardContent>
             </Card>
 
             <MatchRulesCard raceToScore={raceTo} courtSwitchAt={switchAt} />
@@ -1891,14 +2136,12 @@ export function MatchDetailClient({
                 Alur Verifikasi
               </p>
               <ol className="list-decimal list-inside space-y-1">
-                <li>Semua peserta terkonfirmasi (singles 2, doubles 4).</li>
-                <li>Host atau lawan terkonfirmasi input skor resmi (format bebas).</li>
+                <li>Semua peserta terkonfirmasi</li>
+                <li>Host atau lawan terkonfirmasi input skor resmi.</li>
                 <li>Upload foto bukti wajib.</li>
                 <li>Pastikan skor sesuai, lalu submit untuk verifikasi.</li>
                 <li>Lawan punya 24 jam untuk konfirmasi/sanggah.</li>
-                <li>
-                  Hasil tercatat & rating diperbarui setelah terverifikasi/otomatis.
-                </li>
+                <li>Hasil tercatat &amp; rating diperbarui otomatis.</li>
               </ol>
             </div>
           </div>

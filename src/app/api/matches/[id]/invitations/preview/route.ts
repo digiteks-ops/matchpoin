@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import { previewInvitations } from "@/lib/services/match-invite-service";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,12 @@ export async function POST(
     );
   }
 
-  let body: { targetRating?: unknown; communityOnly?: unknown };
+  let body: {
+    targetRating?: unknown;
+    minRating?: unknown;
+    maxRating?: unknown;
+    communityOnly?: unknown;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -37,13 +42,17 @@ export async function POST(
       matchId: params.id,
       creatorId: user.id,
       targetRating: body.targetRating,
+      minRating:
+        body.minRating === undefined || body.minRating === null ? null : Number(body.minRating),
+      maxRating:
+        body.maxRating === undefined || body.maxRating === null ? null : Number(body.maxRating),
       communityOnly: body.communityOnly === true,
     });
     return NextResponse.json({ success: true, ...preview });
   } catch (error) {
     logError("invite.preview", error, { matchId: params.id, userId: user.id });
     return NextResponse.json(
-      { success: false, message: error instanceof Error ? error.message : "Gagal memuat kandidat." },
+      { success: false, message: safeApiErrorMessage(error, "Gagal memuat kandidat.") },
       { status: 400 }
     );
   }

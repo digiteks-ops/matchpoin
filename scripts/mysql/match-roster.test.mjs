@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildExplicitTeamRoster,
+  buildFixedPairRoster,
   buildMatchRoster,
   logicalRosterSize,
   MatchRosterError,
@@ -11,6 +12,7 @@ const HOST = "11111111-1111-4111-8111-111111111111";
 const PARTNER = "22222222-2222-4222-8222-222222222222";
 const OPPONENT = "33333333-3333-4333-8333-333333333333";
 const OPPONENT_PARTNER = "44444444-4444-4444-8444-444444444444";
+const EXTRA = "55555555-5555-4555-8555-555555555555";
 
 function privateDoubles(overrides = {}) {
   return buildMatchRoster({
@@ -119,7 +121,7 @@ test("open singles rejects a manually chosen opponent", () => {
         organizerId: HOST,
         opponentUserId: OPPONENT,
       }),
-    /terbuka tidak dapat menentukan lawan manual/
+    /terbuka tidak dapat menentukan sparring manual/
   );
 });
 
@@ -147,15 +149,15 @@ test("private doubles creates exactly four unique players", () => {
 test("private doubles requires the full roster", () => {
   assert.throws(
     () => privateDoubles({ partnerUserId: null }),
-    /wajib memilih partner dan 2 pemain lawan/
+    /wajib memilih partner dan 2 pemain sparring/
   );
   assert.throws(
     () => privateDoubles({ opponentUserId: null }),
-    /wajib memilih partner dan 2 pemain lawan/
+    /wajib memilih partner dan 2 pemain sparring/
   );
   assert.throws(
     () => privateDoubles({ opponentPartnerUserId: null }),
-    /wajib memilih partner dan 2 pemain lawan/
+    /wajib memilih partner dan 2 pemain sparring/
   );
 });
 
@@ -207,7 +209,49 @@ test("open doubles rejects manual players instead of silently dropping them", ()
         organizerId: HOST,
         opponentUserId: OPPONENT,
       }),
-    /tidak dapat menentukan pemain manual/
+    /tidak dapat menentukan pemain lawan secara manual/
+  );
+});
+
+test("open doubles with allowOpenPartner locks host partner while keeping opponent slots open", () => {
+  const roster = buildMatchRoster({
+    category: "mens_doubles",
+    matchType: "open",
+    organizerId: HOST,
+    partnerUserId: PARTNER,
+    allowOpenPartner: true,
+  });
+  assert.equal(roster.currentPlayers, 2);
+  assert.equal(roster.maxPlayers, 4);
+  assert.equal(roster.status, "open");
+  assert.deepEqual(roster.participants, [
+    { userId: HOST, team: 1, isOrganizer: true, role: "organizer" },
+    { userId: PARTNER, team: 1, isOrganizer: false, role: "host_partner" },
+  ]);
+
+  assert.throws(
+    () =>
+      buildMatchRoster({
+        category: "mens_doubles",
+        matchType: "open",
+        organizerId: HOST,
+        partnerUserId: HOST,
+        allowOpenPartner: true,
+      }),
+    /Partner host harus berbeda dari penyelenggara/
+  );
+
+  assert.throws(
+    () =>
+      buildMatchRoster({
+        category: "mens_doubles",
+        matchType: "open",
+        organizerId: HOST,
+        partnerUserId: PARTNER,
+        opponentUserId: OPPONENT,
+        allowOpenPartner: true,
+      }),
+    /tidak dapat menentukan pemain lawan secara manual/
   );
 });
 
@@ -282,5 +326,136 @@ test("explicit team roster rejects wrong sizes and duplicate players", () => {
         team2UserIds: [HOST],
       }),
     /satu posisi/
+  );
+});
+
+test("fixed pair roster locks the host pair and keeps remaining slots open", () => {
+  const roster = buildFixedPairRoster({
+    category: "mens_doubles",
+    organizerId: HOST,
+    hostRole: "host_and_play",
+    pairs: [[HOST, PARTNER]],
+  });
+
+  assert.equal(roster.matchType, "open");
+  assert.equal(roster.isPrivate, false);
+  assert.equal(roster.maxPlayers, 4);
+  assert.equal(roster.currentPlayers, 2);
+  assert.equal(roster.status, "open");
+  assert.deepEqual(
+    roster.participants.map((participant) => [
+      participant.userId,
+      participant.team,
+      participant.isOrganizer,
+      participant.role,
+    ]),
+    [
+      [HOST, 1, true, "organizer"],
+      [PARTNER, 1, false, "host_partner"],
+    ]
+  );
+  assert.deepEqual(roster.playerIdsToVerify, [PARTNER]);
+});
+
+test("fixed pair roster supports several pairs beyond four players", () => {
+  const roster = buildFixedPairRoster({
+    category: "mens_doubles",
+    organizerId: HOST,
+    hostRole: "host_and_play",
+    pairs: [
+      [HOST, PARTNER],
+      [OPPONENT, OPPONENT_PARTNER],
+    ],
+  });
+
+  assert.equal(roster.currentPlayers, 4);
+  assert.equal(roster.maxPlayers, 4);
+  assert.deepEqual(
+    roster.participants.map((participant) => participant.team),
+    [1, 1, 2, 2]
+  );
+});
+
+test("fixed pair roster lets a non-playing host lock pairs without joining", () => {
+  const roster = buildFixedPairRoster({
+    category: "womens_doubles",
+    organizerId: HOST,
+    hostRole: "host_only",
+    pairs: [
+      [PARTNER, OPPONENT],
+      [OPPONENT_PARTNER, EXTRA],
+    ],
+  });
+
+  assert.equal(roster.currentPlayers, 4);
+  assert.equal(roster.participants.some((participant) => participant.userId === HOST), false);
+  assert.deepEqual(
+    roster.participants.map((participant) => participant.team),
+    [1, 1, 2, 2]
+  );
+});
+
+test("fixed pair roster rejects invalid pair configurations", () => {
+  assert.throws(
+    () =>
+      buildFixedPairRoster({
+        category: "mens_doubles",
+        organizerId: HOST,
+        hostRole: "host_and_play",
+        pairs: [],
+      }),
+    /minimal satu pasangan/
+  );
+  assert.throws(
+    () =>
+      buildFixedPairRoster({
+        category: "mens_singles",
+        organizerId: HOST,
+        pairs: [[HOST, PARTNER]],
+      }),
+    /hanya berlaku untuk pertandingan ganda/
+  );
+  assert.throws(
+    () =>
+      buildFixedPairRoster({
+        category: "mens_doubles",
+        organizerId: HOST,
+        hostRole: "host_and_play",
+        pairs: [[PARTNER, PARTNER]],
+      }),
+    /dua pemain berbeda/
+  );
+  assert.throws(
+    () =>
+      buildFixedPairRoster({
+        category: "mens_doubles",
+        organizerId: HOST,
+        hostRole: "host_and_play",
+        pairs: [
+          [HOST, PARTNER],
+          [PARTNER, OPPONENT],
+        ],
+      }),
+    /satu posisi/
+  );
+  assert.throws(
+    () =>
+      buildFixedPairRoster({
+        category: "mens_doubles",
+        organizerId: HOST,
+        hostRole: "host_and_play",
+        pairs: [[PARTNER, OPPONENT]],
+      }),
+    /Host harus berada di salah satu pasangan/
+  );
+  assert.throws(
+    () =>
+      buildFixedPairRoster({
+        category: "mens_doubles",
+        organizerId: HOST,
+        hostRole: "host_only",
+        pairs: [[HOST, PARTNER]],
+      }),
+    /Host hanya mengelola/
   );
 });

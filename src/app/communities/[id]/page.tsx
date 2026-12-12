@@ -11,32 +11,57 @@ import {
 } from "@/components/ui/card";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { CommunityMembershipActions } from "@/components/community/community-membership-actions";
+import { CommunityHostList } from "@/components/community/community-host-list";
+import { CommunityJoinRequests } from "@/components/community/community-join-requests";
+import { CommunityLogoUploader } from "@/components/community/community-logo-uploader";
+import { CommunityMemberManager } from "@/components/community/community-member-manager";
+import { CommunitySettingsForm } from "@/components/community/community-settings-form";
+import { HostRequestInbox } from "@/components/community/host-request-inbox";
+import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/errors";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import {
   getCommunity,
   getCommunityLeague,
   getCommunityMembershipDetail,
   listCommunityMembers,
+  listHostCommunities,
+  listPendingInvites,
+  listPendingJoinRequests,
   whatsappChatUrl,
+  type CommunityJoinRequest,
   type CommunityMembershipStatus,
   type CommunityMember,
   type CommunityWithMeta,
 } from "@/lib/supabase/community-service";
+import {
+  listCommunityHosts,
+  listPendingHostJoinRequests,
+  type CommunityHostEntry,
+  type HostRequestRow,
+} from "@/lib/supabase/community-host-service";
+import { getPublicPlayers } from "@/lib/supabase/public-player-service";
 import type { CommunityLeague } from "@/lib/community/community-league-core.mjs";
-import { formatIndonesianDate } from "@/lib/utils";
-import { MapPin, MessageCircle, Trophy, Users } from "lucide-react";
+import {
+  clampPage,
+  pageOffset,
+  parsePageParam,
+  totalPagesFor,
+} from "@/lib/players/pagination";
+import { MapPin, MessageCircle, Settings, Trophy, Users } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-function initialOf(value: string): string {
-  return value.trim().charAt(0).toUpperCase() || "P";
-}
+/** Liga Komunitas menampilkan maksimal 15 pemain per halaman. */
+const LEAGUE_PAGE_SIZE = 15;
 
 export default async function CommunityPage({
   params,
+  searchParams,
 }: {
   params: { id: string };
+  searchParams?: { page?: string };
 }) {
   let community: CommunityWithMeta | null = null;
   try {
@@ -63,6 +88,11 @@ export default async function CommunityPage({
 
   const chatUrl = whatsappChatUrl(community.admin_phone);
 
+  const leagueTotalPages = totalPagesFor(league.rows.length, LEAGUE_PAGE_SIZE);
+  const leaguePage = clampPage(parsePageParam(searchParams?.page), leagueTotalPages);
+  const leagueStart = pageOffset(leaguePage, LEAGUE_PAGE_SIZE);
+  const leagueRows = league.rows.slice(leagueStart, leagueStart + LEAGUE_PAGE_SIZE);
+
   const supabase = createClient();
   const {
     data: { user },
@@ -85,6 +115,75 @@ export default async function CommunityPage({
         });
       }
     }
+  }
+
+  // Pengaturan komunitas hanya dimuat dan dirender untuk host komunitas ini.
+  // Pemain biasa cukup melihat profil komunitas dan klasemen.
+  const isMainHost = Boolean(user && community.admin_id === user.id);
+  let isHostViewer = isMainHost;
+  let pendingRequests: CommunityJoinRequest[] = [];
+  let pendingInvites: CommunityJoinRequest[] = [];
+  let hosts: CommunityHostEntry[] = [];
+  let hostRequests: HostRequestRow[] = [];
+  let candidates: {
+    userId: string;
+    displayName: string;
+    cityName: string;
+    currentRating: number | null;
+  }[] = [];
+
+  if (user && !isHostViewer) {
+    try {
+      const hosted = await listHostCommunities(user.id);
+      isHostViewer = hosted.some((entry) => entry.id === community.id);
+    } catch (error) {
+      logError("community.page.host_status", error, {
+        communityId: community.id,
+        userId: user.id,
+      });
+    }
+  }
+
+  if (isHostViewer) {
+    membership = "host";
+  }
+
+  if (user && isHostViewer) {
+    const [pendingResult, inviteResult, hostResult, hostRequestResult, playerResult] =
+      await Promise.all([
+        listPendingJoinRequests(user.id, community.id).catch((error) => {
+          logError("community.page.join_requests", error, { communityId: community.id });
+          return [] as CommunityJoinRequest[];
+        }),
+        listPendingInvites(user.id, community.id).catch((error) => {
+          logError("community.page.invites", error, { communityId: community.id });
+          return [] as CommunityJoinRequest[];
+        }),
+        listCommunityHosts(community.id).catch((error) => {
+          logError("community.page.hosts", error, { communityId: community.id });
+          return [] as CommunityHostEntry[];
+        }),
+        isMainHost
+          ? listPendingHostJoinRequests(user.id).catch((error) => {
+              logError("community.page.host_requests", error, { userId: user.id });
+              return [] as HostRequestRow[];
+            })
+          : Promise.resolve([] as HostRequestRow[]),
+        getPublicPlayers(200, "name").catch((error) => {
+          logError("community.page.players", error, { communityId: community.id });
+          return [];
+        }),
+      ]);
+    pendingRequests = pendingResult;
+    pendingInvites = inviteResult;
+    hosts = hostResult;
+    hostRequests = hostRequestResult;
+    candidates = playerResult.map((player) => ({
+      userId: player.userId,
+      displayName: player.displayName,
+      cityName: player.cityName,
+      currentRating: player.currentRating,
+    }));
   }
 
   return (
@@ -172,15 +271,15 @@ export default async function CommunityPage({
             </CardTitle>
             <CardDescription className="text-xs">
               Peringkat pemain komunitas ini berdasarkan MPR. Hanya hasil
-              pertandingan yang sudah dikonfirmasi yang dihitung. Peringkat
-              teratas Liga Komunitas menjadi jalur kualifikasi ke{" "}
+              pertandingan yang sudah dikonfirmasi yang dihitung. Klasemen ini
+              bersifat informasi komunitas; kualifikasi{" "}
               <Link
                 href="/tournament"
                 className="font-semibold text-matchpoin-navy underline"
               >
                 Main Event
-              </Link>
-              .
+              </Link>{" "}
+              diambil dari klasemen global per kategori.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -212,7 +311,7 @@ export default async function CommunityPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {league.rows.map((row) => (
+                    {leagueRows.map((row) => (
                       <tr
                         key={row.userId}
                         className="border-b border-slate-50 last:border-0"
@@ -229,7 +328,7 @@ export default async function CommunityPage({
                           </span>
                         </td>
                         <td className="py-2 pr-1 text-right font-semibold text-matchpoin-navy">
-                          {row.rating ?? "-"}
+                          {formatRatingValue(row.rating) ?? "-"}
                         </td>
                         <td className="hidden py-2 pr-2 text-right text-slate-600 sm:table-cell">
                           {row.played}
@@ -243,66 +342,137 @@ export default async function CommunityPage({
                 </table>
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-slate-200">
-          <CardHeader>
-            <CardTitle className="text-base">Anggota Komunitas</CardTitle>
-            <CardDescription className="text-xs">
-              {community.member_count} pemain disetujui. Admin komunitas tampil
-              terpisah dan tidak dihitung sebagai anggota.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              <li className="flex items-center gap-3 rounded-xl border border-matchpoin-navy/20 bg-matchpoin-navy/5 p-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-matchpoin-navy text-xs font-bold text-matchpoin-tennis">
-                  {initialOf(community.admin_name || "Admin")}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold text-slate-800">
-                    {community.admin_name || "Admin komunitas"}
-                  </span>
-                  <span className="block text-[10px] text-slate-500">
-                    Admin komunitas
-                  </span>
-                </span>
-              </li>
-              {members.map((member) => {
-                const name = member.display_name || member.full_name || "Pemain";
-                return (
-                  <li
-                    key={member.id}
-                    className="flex items-center gap-3 rounded-xl border border-slate-100 p-3"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-matchpoin-navy text-xs font-bold text-matchpoin-tennis">
-                      {initialOf(name)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-semibold text-slate-800">
-                        {name}
-                      </span>
-                      <span className="block text-[10px] text-slate-400">
-                        {member.role === "host" ? "Host" : "Pemain"} · Bergabung{" "}
-                        {formatIndonesianDate(member.joined_at, {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            {members.length === 0 && (
-              <p className="mt-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
-                Belum ada pemain yang bergabung.
-              </p>
+            {league.rows.length > 0 && (
+              <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                <p className="text-center text-[11px] text-slate-500">
+                  Menampilkan {leagueStart + 1}–{leagueStart + leagueRows.length} dari{" "}
+                  {league.rows.length} pemain
+                </p>
+                <Pagination
+                  page={leaguePage}
+                  totalPages={leagueTotalPages}
+                  hrefForPage={(page) =>
+                    page <= 1
+                      ? `/communities/${community.id}`
+                      : `/communities/${community.id}?page=${page}`
+                  }
+                />
+              </div>
             )}
           </CardContent>
         </Card>
+
+        {isHostViewer && (
+          <Card className="border-slate-200">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Settings className="h-4 w-4 text-matchpoin-navy" />
+                Kelola Komunitas
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Pengaturan ini hanya muncul untuk host komunitas.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div>
+                <h3 className="mb-3 font-heading text-sm font-bold text-slate-900">
+                  Logo Komunitas
+                </h3>
+                <CommunityLogoUploader
+                  communityId={community.id}
+                  communityName={community.name}
+                  logoUrl={community.logo_url}
+                />
+              </div>
+
+              <div className="border-t border-slate-100 pt-5">
+                <h3 className="mb-3 font-heading text-sm font-bold text-slate-900">
+                  Pengaturan Komunitas
+                </h3>
+                <CommunitySettingsForm
+                  community={{
+                    id: community.id,
+                    name: community.name,
+                    description: community.description,
+                    city: community.city,
+                    admin_phone: community.admin_phone,
+                  }}
+                />
+              </div>
+
+              <div className="border-t border-slate-100 pt-5">
+                <h3 className="mb-1 font-heading text-sm font-bold text-slate-900">
+                  Host Komunitas
+                </h3>
+                <p className="mb-3 text-[11px] leading-relaxed text-slate-500">
+                  Satu komunitas dapat dikelola beberapa host. Hanya host utama yang dapat
+                  menerima host baru.
+                </p>
+                <CommunityHostList hosts={hosts} />
+              </div>
+
+              {isMainHost && (
+                <div className="border-t border-slate-100 pt-5">
+                  <div className="mb-3 flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-heading text-sm font-bold text-slate-900">
+                        Pengajuan Menjadi Host
+                      </h3>
+                      <p className="text-[11px] leading-relaxed text-slate-500">
+                        Pemain yang ingin ikut mengelola komunitas Anda.
+                      </p>
+                    </div>
+                    <Badge
+                      variant={hostRequests.length > 0 ? "destructive" : "secondary"}
+                      className="shrink-0 text-[10px]"
+                    >
+                      {hostRequests.length} menunggu
+                    </Badge>
+                  </div>
+                  <HostRequestInbox requests={hostRequests} />
+                </div>
+              )}
+
+              <div className="border-t border-slate-100 pt-5">
+                <div className="mb-3 flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-heading text-sm font-bold text-slate-900">
+                      Permintaan Bergabung
+                    </h3>
+                    <p className="text-[11px] leading-relaxed text-slate-500">
+                      Setujui permintaan pemain yang ingin bergabung ke komunitas ini.
+                    </p>
+                  </div>
+                  <Badge
+                    variant={pendingRequests.length > 0 ? "destructive" : "secondary"}
+                    className="shrink-0 text-[10px]"
+                  >
+                    {pendingRequests.length} menunggu
+                  </Badge>
+                </div>
+                <CommunityJoinRequests
+                  communityId={community.id}
+                  requests={pendingRequests}
+                />
+              </div>
+
+              <div className="border-t border-slate-100 pt-5">
+                <h3 className="mb-1 font-heading text-sm font-bold text-slate-900">
+                  Anggota & Undangan
+                </h3>
+                <p className="mb-3 text-[11px] leading-relaxed text-slate-500">
+                  Kirim undangan dan kelola anggota komunitas.
+                </p>
+                <CommunityMemberManager
+                  communityId={community.id}
+                  members={members}
+                  pendingInvites={pendingInvites}
+                  candidates={candidates}
+                />
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

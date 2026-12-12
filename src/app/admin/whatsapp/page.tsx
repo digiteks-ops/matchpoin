@@ -1,10 +1,14 @@
 import { requirePageRole } from "@/lib/auth/guards";
+import { hasRole } from "@/lib/auth/roles";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { WhatsappStatusClient } from "./WhatsappStatusClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminWhatsappPage() {
-  await requirePageRole("admin", "/admin/whatsapp");
+  const session = await requirePageRole("admin", "/admin/whatsapp");
+  const roles = await getUserRoles(session.user.id).catch(() => []);
+  const isSuperAdmin = hasRole(roles, "super_admin");
 
   return (
     <div className="flex-1 bg-slate-50 py-8">
@@ -21,7 +25,7 @@ export default async function AdminWhatsappPage() {
             hanya ada di server dan tidak pernah ditampilkan di sini.
           </p>
         </div>
-        <WhatsappStatusClient />
+        <WhatsappStatusClient canBroadcast={isSuperAdmin} />
       </div>
     </div>
   );

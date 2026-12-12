@@ -5,6 +5,7 @@ export interface HomeScheduleCard {
   tone: "open" | "closed";
   title: string;
   category: string;
+  host: string | null;
   date: string;
   time: string;
   court: string;

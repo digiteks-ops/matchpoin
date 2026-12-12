@@ -11,22 +11,28 @@ import { Badge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { CommunityLogo } from "@/components/community/community-logo";
 import { PlayerName } from "@/components/players/player-name";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import { CalibrationBadge } from "@/components/players/calibration-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Trophy, Search, MapPin, Medal, Crown, TrendingUp, Users, Building2 } from "lucide-react";
-import {
-  RATING_TIER_OPTIONS,
-  ratingTierLabel,
-} from "@/lib/rating/rating-tier-core.mjs";
+import { RATING_TIERS } from "@/lib/rating/rating-tier-core.mjs";
 import { MPR_STARTING_RATING } from "@/lib/rating/mpr-core.mjs";
 import { DEFAULT_PROVINCE, findDefaultCity } from "@/lib/constants/location";
-import { LeagueQualificationLeaderboard } from "@/components/tournaments/league-qualification-leaderboard";
 import {
   fetchPublicPlayerPage,
   type SupabasePublicPlayer,
   type SupabasePlayerCity,
 } from "@/lib/players/public-player-client";
 import { LEADERBOARD_PAGE_SIZE, parsePageParam } from "@/lib/players/pagination";
+
+/**
+ * Filter kelas MPR di atas daftar peringkat. Mengikuti gaya filter kartu
+ * Kualifikasi Turnamen: lima kelas MPR termasuk Advanced.
+ */
+const LEVEL_FILTERS = RATING_TIERS.map((tier) => ({
+  value: tier.level,
+  label: tier.label,
+}));
 
 interface LeaderboardRow {
   userId: string;
@@ -212,9 +218,9 @@ export default function LeaderboardClient() {
           cache: "no-store",
           signal: controller.signal,
         });
-        const result = (await response.json()) as LeaderboardResponse;
-        if (!response.ok || !result.success) {
-          throw new Error(result.message || "Respons leaderboard tidak valid.");
+        const result = (await response.json().catch(() => null)) as LeaderboardResponse | null;
+        if (!response.ok || !result || !result.success) {
+          throw new Error(result?.message || "Respons leaderboard tidak valid.");
         }
         if (!active) return;
 
@@ -291,7 +297,6 @@ export default function LeaderboardClient() {
     return rows.map((row, index) => ({
       ...row,
       rank: offset + index + 1,
-      level: ratingTierLabel(row.rating),
     }));
   }, [rows, dataPage, pageSize]);
 
@@ -311,10 +316,41 @@ export default function LeaderboardClient() {
     [pathname, searchParams]
   );
 
+  // Filter kelas MPR selalu tampil — termasuk saat filter yang dipilih belum
+  // punya pemain — supaya pengguna bisa melihat kelas aktif dan berpindah kelas.
+  const levelFilterBar = (
+    <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 px-3 py-3 sm:px-5">
+      {LEVEL_FILTERS.map((option) => {
+        const active = selectedLevel === option.value;
+        return (
+          <Button
+            key={option.value}
+            type="button"
+            size="sm"
+            variant={active ? "tennis" : "outline"}
+            className={
+              active
+                ? "text-[11px] font-bold text-matchpoin-navy"
+                : "text-[11px] font-semibold"
+            }
+            onClick={() =>
+              updateParams(
+                { level: active ? null : option.value },
+                { resetPage: true, push: true }
+              )
+            }
+          >
+            {option.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+
   return (
-    <div className="flex-1 bg-court py-8 md:py-12">
-      <div className="page-shell space-y-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div className="flex-1 bg-court py-4 md:py-12">
+      <div className="page-shell space-y-4 md:space-y-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 md:gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-3 py-1 font-display text-xs font-semibold uppercase tracking-[0.14em] text-ink">
               <Trophy className="w-3.5 h-3.5 text-matchpoin-tennis" />
@@ -326,21 +362,19 @@ export default function LeaderboardClient() {
                 Season 1 Turnamen
               </Badge>
             </div>
-            <p className="text-slate-600 text-xs sm:text-sm max-w-xl leading-relaxed">
-              Peringkat berdasarkan MPR (MatchPoin Rating) dari pertandingan yang telah dikonfirmasi.
-            </p>
-            <p className="text-[11px] text-slate-500 max-w-xl leading-relaxed">
-              MPR setiap pemain berasal dari penilaian diri sendiri saat mendaftar. Pemain
-              dengan status <strong className="font-bold text-slate-600">Kalibrasi (K)</strong>{" "}
-              ditandai di samping nama sampai menyelesaikan 3 pertandingan valid; setelah itu
-              status K hilang dan MPR sepenuhnya mengikuti hasil pertandingan.
-            </p>
+            <ul className="text-slate-600 text-xs sm:text-sm max-w-xl leading-relaxed list-disc pl-4 space-y-0.5">
+              <li>MPR awal berdasarkan penilaian diri sendiri.</li>
+              <li>
+                Status <strong className="font-bold text-slate-600">K (Kalibrasi)</strong> hilang
+                setelah 3 pertandingan valid, rating selanjutnya mengikuti hasil pertandingan.
+              </li>
+            </ul>
           </div>
           <div className="flex gap-2">
             <Link href="/players">
-              <Button variant="outline">Cari Lawan</Button>
+              <Button variant="outline">Cari Sparring</Button>
             </Link>
-            <Link href="/matches">
+            <Link href="/matches/new">
               <Button variant="tennis" className="text-matchpoin-navy font-bold">
                 Buat Pertandingan
               </Button>
@@ -359,7 +393,7 @@ export default function LeaderboardClient() {
             </span>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="leaderboard-search" className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Cari Pemain</Label>
               <div className="relative">
@@ -412,28 +446,6 @@ export default function LeaderboardClient() {
                 ))}
               </select>
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="leaderboard-level" className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Level</Label>
-              <select
-                id="leaderboard-level"
-                value={selectedLevel}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  updateParams(
-                    { level: value === "all" ? null : value },
-                    { resetPage: true, push: true }
-                  );
-                }}
-                className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 focus:border-matchpoin-tennis"
-              >
-                {RATING_TIER_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
@@ -463,18 +475,24 @@ export default function LeaderboardClient() {
             {loadError}
           </div>
         ) : rows.length === 0 ? (
-          <EmptyState
-            icon={Trophy}
-            title="Belum Ada Peringkat"
-            description="Tidak ada pemain yang cocok dengan pencarian atau filter ini."
-            action={
-              <Link href="/register">
-                <Button variant="tennis" className="text-matchpoin-navy font-bold">
-                  Daftar Pemain
-                </Button>
-              </Link>
-            }
-          />
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+            {levelFilterBar}
+            <div className="p-4 sm:p-6">
+              <EmptyState
+                icon={Trophy}
+                title="Belum Ada Peringkat"
+                description="Tidak ada pemain yang cocok dengan pencarian atau filter ini."
+                className="border-0 bg-transparent"
+                action={
+                  <Link href="/register">
+                    <Button variant="tennis" className="text-matchpoin-navy font-bold">
+                      Daftar Pemain
+                    </Button>
+                  </Link>
+                }
+              />
+            </div>
+          </div>
         ) : (
           <>
             {podium.length > 0 && (
@@ -517,7 +535,7 @@ export default function LeaderboardClient() {
                             Rating
                           </p>
                           <p className={`text-2xl font-extrabold font-heading ${index === 0 ? "text-matchpoin-tennis" : "text-matchpoin-navy"}`}>
-                            {Math.round(p.rating)}
+                            {formatRatingValue(p.rating) ?? "0"}
                           </p>
                         </div>
                         <div className="text-right text-xs">
@@ -534,22 +552,22 @@ export default function LeaderboardClient() {
             )}
 
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full table-fixed text-sm sm:min-w-[640px]">
+              {levelFilterBar}
+              <table className="w-full table-fixed text-sm">
                   <colgroup>
-                    <col className="w-[52%] sm:w-[34%]" />
+                    <col className="w-[54%] sm:w-[34%]" />
                     <col className="hidden w-[18%] sm:table-column" />
                     <col className="hidden w-[18%] sm:table-column" />
-                    <col className="w-[26%] sm:w-[16%]" />
-                    <col className="w-[22%] sm:w-[14%]" />
+                    <col className="w-[20%] sm:w-[16%]" />
+                    <col className="w-[26%] sm:w-[14%]" />
                   </colgroup>
                   <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
                     <tr>
                       <th scope="col" className="px-3 py-3 text-left sm:px-5">Pemain</th>
                       <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Provinsi</th>
                       <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota/Kab</th>
-                      <th scope="col" className="px-3 py-3 text-left sm:px-5">Level</th>
-                      <th scope="col" className="px-3 py-3 text-left sm:px-5">Aksi</th>
+                      <th scope="col" className="px-3 py-3 text-left sm:px-5">MPR</th>
+                      <th scope="col" className="px-3 py-3 text-center sm:px-5">Tantang</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -565,12 +583,12 @@ export default function LeaderboardClient() {
                                 </Link>
                                 <CalibrationBadge validMatchCount={p.validMatchCount} />
                               </div>
-                              <div className="mt-0.5 flex items-center gap-1.5 text-[10px] leading-tight">
-                                <span className="font-bold text-matchpoin-navy tabular-nums">
-                                  MPR {Math.round(p.rating)}
+                              <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] leading-tight">
+                                <span className="truncate text-slate-500">
+                                  {p.cityName || "-"}
                                 </span>
                                 <span className="text-slate-300">•</span>
-                                <span className="truncate text-slate-400">
+                                <span className="whitespace-nowrap text-slate-400">
                                   {p.wins}W {p.losses}L
                                 </span>
                               </div>
@@ -583,32 +601,29 @@ export default function LeaderboardClient() {
                         <td className="hidden px-3 py-2 align-middle sm:table-cell sm:px-5 text-xs text-slate-600 sm:table-cell">
                           <span className="block truncate">{p.cityName || "-"}</span>
                         </td>
-                        <td className="px-3 py-2 align-middle sm:px-5">
-                          <Badge variant="outline" className="px-1.5 text-[9px] font-semibold leading-tight text-slate-600 sm:px-2.5 sm:text-[10px]">
-                            {p.level}
-                          </Badge>
+                        <td className="px-1.5 py-2 align-middle sm:px-5">
+                          <span className="stat-num block text-sm font-bold text-matchpoin-navy tabular-nums sm:text-base">
+                            {formatRatingValue(p.rating) ?? "0"}
+                          </span>
                         </td>
-                        <td className="px-3 py-2 align-middle sm:px-5">
+                        <td className="px-1.5 py-2 align-middle sm:px-5">
                           <Link
                             href={`/matches/new?invite=${p.userId}`}
-                            className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-matchpoin-navy/20 bg-matchpoin-navy/[0.06] px-1.5 py-1 text-[10px] font-bold text-matchpoin-navy hover:bg-matchpoin-navy/[0.12] sm:px-2.5 sm:text-[11px]"
+                            className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-lg border border-matchpoin-navy/20 bg-matchpoin-navy/[0.06] px-1 py-1.5 text-[9px] font-bold text-matchpoin-navy hover:bg-matchpoin-navy/[0.12] sm:px-2.5 sm:text-[11px]"
                           >
-                            Tantang
+                            Ajak Sparring
                           </Link>
                         </td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </table>
               <div className="border-t border-slate-100 px-5 py-4">
                 <Pagination page={dataPage} totalPages={totalPages} hrefForPage={hrefForPage} />
               </div>
             </div>
           </>
         )}
-
-        <LeagueQualificationLeaderboard />
 
         {!isLoading && !loadError && communityRankings.length > 0 && (
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
@@ -619,29 +634,28 @@ export default function LeaderboardClient() {
                 Semua Komunitas
               </Link>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full table-fixed text-sm sm:min-w-[640px]">
-                <colgroup>
-                  <col className="w-[12%] sm:w-[10%]" />
-                  <col className="w-[52%] sm:w-[44%]" />
-                  <col className="hidden w-[16%] sm:table-column" />
-                  <col className="w-[18%] sm:w-[15%]" />
-                  <col className="w-[18%] sm:w-[15%]" />
-                </colgroup>
-                <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200">
-                  <tr>
-                    <th scope="col" className="px-3 py-3 text-left sm:px-5">#</th>
-                    <th scope="col" className="px-3 py-3 text-left sm:px-5">Komunitas</th>
-                    <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota</th>
-                    <th scope="col" className="px-3 py-3 text-left sm:px-5">Anggota</th>
-                    <th scope="col" className="px-3 py-3 text-left sm:px-5">Match Valid</th>
+            <table className="w-full table-fixed text-sm">
+              <colgroup>
+                <col className="w-[10%] sm:w-[10%]" />
+                <col className="w-[42%] sm:w-[44%]" />
+                <col className="hidden w-[16%] sm:table-column" />
+                <col className="w-[15%] sm:w-[15%]" />
+                <col className="w-[15%] sm:w-[15%]" />
+              </colgroup>
+              <thead className="bg-slate-50 text-[8px] font-bold uppercase tracking-tight text-slate-400 border-b border-slate-200 sm:text-[10px] sm:tracking-wider">
+                <tr>
+                  <th scope="col" className="px-1 py-3 text-left sm:px-5">#</th>
+                  <th scope="col" className="px-1 py-3 text-center sm:px-5">Komunitas</th>
+                  <th scope="col" className="hidden px-3 py-3 text-left sm:px-5 sm:table-cell">Kota</th>
+                  <th scope="col" className="whitespace-nowrap px-1 py-3 text-center sm:px-5">Anggota</th>
+                  <th scope="col" className="whitespace-nowrap px-1 py-3 text-center sm:px-5">Match</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {communityRankings.map((c, index) => (
                     <tr key={c.id} className="h-14">
-                      <td className="px-3 py-2 align-middle sm:px-5 text-xs font-bold text-slate-500">{index + 1}</td>
-                      <td className="px-3 py-2 align-middle sm:px-5">
+                      <td className="px-1.5 py-2 align-middle sm:px-5 text-xs font-bold text-slate-500">{index + 1}</td>
+                      <td className="px-1.5 py-2 align-middle sm:px-5">
                         <div className="flex items-center gap-2">
                           <CommunityLogo src={c.logoUrl} name={c.name} size="xs" />
                           <Link href={`/communities/${c.id}`} className="block truncate font-semibold text-slate-900 hover:text-matchpoin-navy">
@@ -652,13 +666,12 @@ export default function LeaderboardClient() {
                       <td className="hidden px-3 py-2 align-middle sm:table-cell sm:px-5 text-xs text-slate-600 sm:table-cell">
                         <span className="block truncate">{c.city || "-"}</span>
                       </td>
-                      <td className="px-3 py-2 align-middle sm:px-5 text-xs text-slate-600">{c.memberCount}</td>
-                      <td className="px-3 py-2 align-middle sm:px-5 text-xs font-semibold text-slate-700">{c.totalValidMatches}</td>
+                      <td className="px-1.5 py-2 align-middle sm:px-5 text-center text-xs text-slate-600">{c.memberCount}</td>
+                      <td className="px-1.5 py-2 align-middle sm:px-5 text-center text-xs font-semibold text-slate-700">{c.totalValidMatches}</td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+            </table>
           </div>
         )}
 

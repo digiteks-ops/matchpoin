@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth/guards";
 import { logError } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { sendWhatsappMessage } from "@/lib/notifications/whatsapp-service";
 import { normalizeWhatsappNumber } from "@/lib/notifications/whatsapp-core.mjs";
 
@@ -14,6 +15,10 @@ const DEFAULT_TEST_MESSAGE =
 export async function POST(request: Request) {
   const auth = await requireApiRole("admin");
   if (auth instanceof NextResponse) return auth;
+
+  // Rate limit (audit Phase 1): pesan tes consuming gateway GOWA per panggilan.
+  const limited = await enforceRateLimit(`admin-wa-test:${auth.session.user.id}`, 10, 60);
+  if (limited) return limited;
 
   let body: { phone?: unknown; message?: unknown };
   try {

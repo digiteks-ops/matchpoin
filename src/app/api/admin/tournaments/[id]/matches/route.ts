@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth/guards";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import { createOpenMatch } from "@/lib/services/match-service";
 import { VALID_CATEGORIES, type MatchCategory } from "@/lib/matches/constants";
 import { getManagedLeague, getManagedTournamentCategory } from "@/lib/supabase/tournament-admin-service";
@@ -123,7 +123,7 @@ export async function POST(
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Gagal membuat pertandingan turnamen.",
+        message: safeApiErrorMessage(error, "Gagal membuat pertandingan turnamen."),
       },
       { status: 400 }
     );

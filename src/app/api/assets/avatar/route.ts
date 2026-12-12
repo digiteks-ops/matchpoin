@@ -3,7 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/supabase-session";
 import { logError } from "@/lib/errors";
-import { inspectImageObject, isAllowedImageType, signAssetReadUrl } from "@/lib/storage/supabase";
+import { inspectImageObject, isAllowedImageType } from "@/lib/storage/supabase";
+import { avatarPublicUrl } from "@/lib/profile/avatar-core.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -37,11 +38,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: "Foto profil tidak valid." }, { status: 400 });
     }
 
-    const avatarUrl = await signAssetReadUrl(objectKey);
+    // Simpan URL publik, bukan storage key: seluruh pembaca avatar (profil,
+    // navbar, daftar pemain) hanya memahami URL http(s). Menyimpan key membuat
+    // `normalizeAvatarUrl` mengembalikan null sehingga foto hilang tanpa jejak.
+    const avatarUrl = avatarPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, objectKey);
+    if (!avatarUrl) {
+      throw new Error("Gagal menyusun URL foto profil.");
+    }
     const supabase = createClient();
     const { data: updated, error: updateError } = await supabase
       .from("users")
-      .update({ avatar_url: objectKey })
+      .update({ avatar_url: avatarUrl })
       .eq("id", userId)
       .select("id")
       .maybeSingle();

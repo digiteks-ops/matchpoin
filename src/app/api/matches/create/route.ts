@@ -4,9 +4,12 @@ import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createOpenMatch } from '@/lib/services/match-service';
 import type { CreateOpenMatchInput } from '@/lib/services/match-service';
 import { ERROR_CREATE_MATCH, logError } from '@/lib/errors';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { trackEvent, ANALYTICS_EVENTS } from '@/lib/analytics';
 import { getUserRoles } from '@/lib/supabase/rbac-service';
 import { hasRole } from '@/lib/auth/roles';
 import { VALID_CATEGORIES } from '@/lib/matches/constants';
+import { safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +29,10 @@ export async function POST(request: Request) {
     );
   }
 
+  // Rate limit (audit Phase 1): cegah spam pembuatan pertandingan.
+  const limited = await enforceRateLimit(`match-create:${user.id}`, 5, 600);
+  if (limited) return limited;
+
   let roles: Awaited<ReturnType<typeof getUserRoles>> = [];
   try {
     roles = await getUserRoles(user.id);
@@ -41,9 +48,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: 'Permintaan tidak valid.' }, { status: 400 });
   }
 
-  // Pemain biasa tetap boleh membuat pertandingan terbuka maupun tantangan
+  // Pemain biasa tetap boleh membuat pertandingan terbuka maupun ajakan sparring
   // pribadi. Pembuatan dengan pilihan host lengkap (jenis, gender, jadwal
-  // berulang, "Carikan Lawan") memakai route host tersendiri.
+  // berulang, "Carikan Sparring") memakai route host tersendiri.
   if (payload.matchKind === 'coaching') {
     return NextResponse.json(
       { success: false, message: 'Sesi coaching segera hadir.' },
@@ -99,7 +106,7 @@ export async function POST(request: Request) {
     }
 
     if (!isDoubles && matchType === 'open' && payload.opponentUserId) {
-      return NextResponse.json({ success: false, message: 'Pertandingan tunggal terbuka tidak dapat menentukan lawan manual.' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Pertandingan tunggal terbuka tidak dapat menentukan sparring manual.' }, { status: 400 });
     }
 
     if (payload.partnerUserId && payload.partnerUserId === user.id) {
@@ -107,19 +114,19 @@ export async function POST(request: Request) {
     }
 
     if (payload.opponentUserId && payload.opponentUserId === user.id) {
-      return NextResponse.json({ success: false, message: 'Lawan tidak boleh sama dengan Host.' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Sparring tidak boleh sama dengan Host.' }, { status: 400 });
     }
 
     if (!isDoubles && matchType === 'private' && !payload.opponentUserId && !payload.team1UserIds?.length) {
-      return NextResponse.json({ success: false, message: 'Pilih lawan untuk pertandingan tunggal (1 vs 1).' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Pilih sparring untuk pertandingan tunggal (1 vs 1).' }, { status: 400 });
     }
 
     if (isDoubles && matchType === 'private') {
       if (!payload.partnerUserId) {
-        return NextResponse.json({ success: false, message: 'Pilih partner untuk pertandingan ganda dengan lawan pilihan.' }, { status: 400 });
+        return NextResponse.json({ success: false, message: 'Pilih partner untuk pertandingan ganda dengan sparring pilihan.' }, { status: 400 });
       }
       if (!payload.opponentUserId || !payload.opponentPartnerUserId) {
-        return NextResponse.json({ success: false, message: 'Pertandingan ganda dengan lawan pilihan wajib melengkapi 2 pemain lawan.' }, { status: 400 });
+        return NextResponse.json({ success: false, message: 'Pertandingan ganda dengan sparring pilihan wajib melengkapi 2 pemain sparring.' }, { status: 400 });
       }
     }
 
@@ -141,11 +148,15 @@ export async function POST(request: Request) {
       opponentPartnerUserId: usesExplicitTeams ? undefined : payload.opponentPartnerUserId,
       matchType: usesExplicitTeams ? 'private' : matchType,
     });
+    void trackEvent(ANALYTICS_EVENTS.MATCH_CREATED, {
+      userId: user.id,
+      properties: { matchId, matchType: usesExplicitTeams ? 'private' : matchType, source: 'matches.create' },
+    });
     return NextResponse.json({ success: true, matchId, message: 'Pertandingan dibuat.' });
   } catch (err) {
     logError('match.create.route', err, { userId: user.id, courtId: payload.courtId ?? null, courtName: payload.courtName ?? null });
     return NextResponse.json(
-      { success: false, message: err instanceof Error ? err.message : ERROR_CREATE_MATCH },
+      { success: false, message: safeApiErrorMessage(err, ERROR_CREATE_MATCH) },
       { status: 400 }
     );
   }

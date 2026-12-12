@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth/guards";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import { adminResolveMatch, type AdminMatchAction } from "@/lib/services/rating-service";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +59,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Keputusan admin gagal diproses.",
+        message: safeApiErrorMessage(error, "Keputusan admin gagal diproses."),
       },
       { status: 400 }
     );

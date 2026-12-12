@@ -104,14 +104,14 @@ test("4. lima kategori dengan batas tepat", () => {
   assert.equal(mprCategoryLabel(3250), "Intermediate");
 });
 
-test("5. rating awal empat pilihan registrasi dan default 1500", () => {
+test("5. rating awal lima pilihan registrasi dan default 1500", () => {
   assert.equal(MPR_DEFAULT_INITIAL_RATING, 1500);
   assert.equal(MPR_STARTING_RATING, 1500);
   assert.deepEqual(MPR_INITIAL_RATINGS, {
     novice: 1500,
     beginner: 2500,
-    intermediate: 3500,
-    "upper-intermediate": 3750,
+    intermediate: 3000,
+    "upper-intermediate": 3500,
     advanced: 4000,
   });
   assert.deepEqual(
@@ -119,13 +119,16 @@ test("5. rating awal empat pilihan registrasi dan default 1500", () => {
     [
       ["novice", 1500],
       ["beginner", 2500],
-      ["intermediate", 3500],
+      ["intermediate", 3000],
+      ["upper-intermediate", 3500],
       ["advanced", 4000],
     ]
   );
   assert.equal(mprInitialRating("novice"), 1500);
   assert.equal(mprInitialRating("advanced"), 4000);
+  // Nilai lama tetap terbaca, tetapi tidak pernah ditawarkan.
   assert.equal(mprInitialRating("newbie"), 1500);
+  assert.equal(mprInitialRating("low-intermediate"), 3000);
   assert.equal(mprInitialRating("competitive"), 4000);
   assert.equal(mprInitialRating(null), 1500);
   assert.equal(mprInitialRating("tidak-dikenal"), 1500);

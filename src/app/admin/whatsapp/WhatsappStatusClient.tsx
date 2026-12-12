@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ERROR_GENERIC, logError } from "@/lib/errors";
+import { WhatsappBroadcast } from "@/components/admin/whatsapp-broadcast";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -52,7 +53,7 @@ const GOWA_ERROR_LABEL: Record<string, string> = {
   "http-403": "Akses gateway ditolak (403). Periksa izin instance GOWA.",
 };
 
-export function WhatsappStatusClient() {
+export function WhatsappStatusClient({ canBroadcast = false }: { canBroadcast?: boolean }) {
   const [data, setData] = useState<StatusResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -238,6 +239,8 @@ export function WhatsappStatusClient() {
           </CardContent>
         </Card>
       </div>
+
+      <WhatsappBroadcast canBroadcast={canBroadcast} />
 
       <Card className="border-slate-200">
         <CardHeader className="pb-3">

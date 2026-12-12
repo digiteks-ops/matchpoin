@@ -18,7 +18,9 @@ function admin() {
 }
 
 function messageOf(error: { message?: string } | null, fallback: string): string {
-  const message = error?.message?.replace(/^.*?:\s*/, "") ?? "";
+  // RPC assign_role/revoke_role melempar pesan Indonesia untuk admin (migrasi
+  // 00047). Prefix "NNNNN: " dibuang agar pesan tampil utuh; bukan pesan DB.
+  const message = error?.message?.replace(/^[0-9A-Z]{4,10}:\s*/i, "") ?? "";
   return message || fallback;
 }
 

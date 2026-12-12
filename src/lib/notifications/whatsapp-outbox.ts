@@ -193,6 +193,57 @@ export async function enqueueWhatsappMessage(input: EnqueueInput): Promise<Enque
   return { queued: true, id: (data as { id: string }).id };
 }
 
+/**
+ * Antrekan satu pesan broadcast (khusus Super Admin).
+ *
+ * Berbeda dari `enqueueWhatsappMessage`, broadcast TIDAK terkena batas
+ * 30/pembuat/24 jam karena kampanye memang menyasar banyak penerima sekaligus.
+ * Yang tetap dihormati: opt-out, nomor kosong, nomor bermasalah, dan batas
+ * global 60/jam (dicek di lapisan pemanggil agar bisa mencicil). Pengiriman
+ * tetap dicicil `processOutbox` dengan jeda 3–8 detik, sehingga aman bagi nomor.
+ */
+export async function enqueueBroadcastMessage(input: {
+  userId: string;
+  body: string;
+  createdBy: string;
+}): Promise<EnqueueResult> {
+  const client = admin();
+  if (!client) return { queued: false, reason: "service-role-tidak-aktif" };
+  if (!isUuid(input.userId)) return { queued: false, reason: "penerima-tidak-valid" };
+  if (!input.body.trim()) return { queued: false, reason: "pesan-kosong" };
+
+  if (getWhatsappProviderKind() === "wame") {
+    return { queued: false, reason: "gateway-nonaktif" };
+  }
+
+  const recipient = await getWhatsappRecipient(input.userId);
+  if (!recipient.phone) return { queued: false, reason: "nomor-tidak-ada" };
+  if (recipient.optOut) return { queued: false, reason: "opt-out" };
+  if ((await countRecentFailures(input.userId)) >= WA_MAX_FAILURES_PER_NUMBER) {
+    return { queued: false, reason: "nomor-bermasalah" };
+  }
+
+  const { data, error } = await client
+    .from("whatsapp_outbox")
+    .insert({
+      user_id: input.userId,
+      created_by: isUuid(input.createdBy) ? input.createdBy : null,
+      type: "broadcast",
+      body: input.body,
+      status: "queued",
+      related_type: "broadcast",
+      related_id: null,
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    logError("whatsapp.outbox.broadcast_enqueue", error, { userId: input.userId });
+    return { queued: false, reason: "gagal-antre" };
+  }
+  return { queued: true, id: (data as { id: string }).id };
+}
+
 async function recoverStaleSending(): Promise<void> {
   const client = admin();
   if (!client) return;
@@ -214,6 +265,16 @@ async function countQueued(): Promise<number> {
     .eq("status", "queued");
   if (error) return 0;
   return count ?? 0;
+}
+
+/**
+ * Sisa kuota global per jam (60/jam). Dipakai broadcast untuk mencicil kampanye
+ * besar agar tidak melewati batas pengiriman WhatsApp.
+ */
+export async function getRemainingGlobalQuota(): Promise<number> {
+  const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+  const used = await countRows(hourAgo);
+  return Math.max(0, WA_MAX_GLOBAL_PER_HOUR - used);
 }
 
 interface OutboxRow {

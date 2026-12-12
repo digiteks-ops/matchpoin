@@ -65,6 +65,10 @@ export interface CreateOpenMatchInput {
   description?: string;
   courtId?: string | null;
   courtName?: string;
+  /** Lapangan belum ditentukan (To Be Determined). */
+  courtTbd?: boolean;
+  /** Biaya pertemuan per pemain dalam rupiah; null/undefined bila tidak diisi. */
+  meetFeePerPlayer?: number | null;
   province?: string;
   cityName?: string;
   matchDate: string; // YYYY-MM-DD
@@ -84,15 +88,19 @@ export interface CreateOpenMatchInput {
   partnerUserId?: string;
   opponentUserId?: string;
   opponentPartnerUserId?: string;
+  /** Open Match ganda: partner host dikunci sejak pembuatan match. */
+  fixedPartner?: boolean;
+  /** Open Match ganda: beberapa pasangan dikunci sejak pembuatan match. */
+  fixedPartnerPairs?: string[][];
   tournamentId?: string | null;
   team1UserIds?: string[];
   team2UserIds?: string[];
   /** Number of open slots advertised for an open match. */
   openSlots?: number;
   /**
-   * Tantangan pribadi: lawan yang dipilih tidak otomatis terkonfirmasi, tetapi
+   * Ajakan sparring pribadi: sparring yang dipilih tidak otomatis terkonfirmasi, tetapi
    * menunggu terima/tolak lewat alur undangan yang sudah ada. Default false
-   * (lawan langsung terkonfirmasi) agar alur host lama tidak berubah.
+   * (sparring langsung terkonfirmasi) agar alur host lama tidak berubah.
    */
   inviteOpponent?: boolean;
   /** Komunitas tempat pertandingan dibuat; hanya komunitas yang diikuti pembuat. */
@@ -105,7 +113,7 @@ export interface CreateOpenMatchInput {
   hostRole?: HostRole;
   /** Phase 2: format pertandingan — standar atau mexicano (rotasi). */
   format?: "standard" | "mexicano";
-  /** Phase 2: aktifkan "Carikan Lawan" (undangan otomatis sesuai rentang MPR). */
+  /** Phase 2: aktifkan "Carikan Sparring" (undangan otomatis sesuai rentang MPR). */
   matchFinder?: boolean;
   /** Phase 2: pengulangan jadwal (hari tertentu atau mingguan). */
   repeat?: MatchRepeat;
@@ -127,6 +135,8 @@ export interface MatchParticipantInfo {
   gender: string | null;
   rating: number;
   showRating?: boolean;
+  /** Total EXP pemain (Player EXP & Level, terpisah dari MPR). */
+  totalExp?: number | null;
   isOrganizer: boolean;
   status: "confirmed" | "pending" | "rejected" | "invited" | "declined" | "cancelled";
   team?: 1 | 2;
@@ -139,12 +149,18 @@ export interface OpenMatchDetail {
   courtId: string | null;
   courtName: string;
   courtAddress: string;
+  /** True bila lapangan sengaja dibiarkan belum ditentukan (TBD). */
+  courtTbd?: boolean;
+  /** Biaya pertemuan per pemain (rupiah); null bila tidak diisi. */
+  meetFeePerPlayer?: number | null;
   province?: string | null;
   cityName?: string | null;
   organizerId: string;
   organizerName: string;
   /** Rating MPR penyelenggara; null bila tidak diketahui. */
   organizerRating?: number | null;
+  /** Total EXP penyelenggara (Player EXP & Level, terpisah dari MPR). */
+  organizerTotalExp?: number | null;
   organizerAvatarUrl?: string | null;
   communityId?: string | null;
   communityName?: string | null;
@@ -164,7 +180,11 @@ export interface OpenMatchDetail {
   hostRole?: HostRole;
   /** Format pertandingan: standar (2 tim) atau mexicano (rotasi). */
   format?: "standard" | "mexicano";
-  /** Peringatan non-blokir, mis. lawan yang sama sudah pernah dipertemukan. */
+  /** Open Match ganda dengan partner host yang dikunci sejak pembuatan. */
+  fixedPartnerUserId?: string | null;
+  /** Open Match ganda: daftar pasangan yang dikunci sejak pembuatan. */
+  fixedPartnerPairs?: string[][] | null;
+  /** Peringatan non-blokir, mis. sparring yang sama sudah pernah dipertemukan. */
   rematchWarning?: string | null;
   umpireOption: UmpirePreference;
   umpireName: string | null;
@@ -177,13 +197,25 @@ export interface OpenMatchDetail {
   isPrivate?: boolean;
   /** Flag lama untuk kompatibilitas data; tidak lagi dipakai untuk MPR/UI. */
   isRanked: boolean;
-  /** True bila pertandingan dibuat sebagai tantangan pribadi ke lawan tertentu. */
+  /** True bila pertandingan dibuat sebagai ajakan sparring pribadi ke sparring tertentu. */
   isChallenge?: boolean;
   participants: MatchParticipantInfo[];
   pendingRequests: MatchParticipantInfo[];
   invitedPlayers: MatchParticipantInfo[];
   /** Foto bersama pertandingan (opsional, satu foto, URL publik). */
   groupPhotoUrl?: string | null;
+  /**
+   * Status keikutsertaan pengguna yang sedang melihat daftar "Pertandingan Saya".
+   * Diisi hanya oleh getMyMatches; halaman detail tidak memakainya.
+   */
+  viewerParticipationStatus?:
+    | "confirmed"
+    | "pending"
+    | "rejected"
+    | "invited"
+    | "declined"
+    | "cancelled"
+    | null;
   createdAt: string;
   raceToScore: number;
   courtSwitchAt: number;

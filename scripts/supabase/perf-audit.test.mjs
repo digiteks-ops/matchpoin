@@ -30,6 +30,10 @@ const explain = await readFile(
   new URL("../../supabase/migrations/00020_query_explain_tool.sql", import.meta.url),
   "utf8"
 );
+const categoryIndex = await readFile(
+  new URL("../../supabase/migrations/00092_index_matches_category.sql", import.meta.url),
+  "utf8"
+);
 
 test("match lists embed participants instead of a second participants query", () => {
   assert.match(matchService, /match_participants\(id, match_id, user_id, is_organizer/);
@@ -70,6 +74,18 @@ test("migration 00021 adds the hot-path indexes", () => {
   ]) {
     assert.ok(indexes.includes(name), `missing index ${name}`);
   }
+});
+
+test("migration 00092 indexes the category filter used by global standings", () => {
+  // Klasemen global memfilter `metadata->>'category'`; index ekspresi ini yang
+  // membuat filter tersebut tidak memindai seluruh tabel matches.
+  assert.match(
+    categoryIndex,
+    /CREATE INDEX IF NOT EXISTS idx_matches_metadata_category\s+ON public\.matches \(\(metadata ->> 'category'\)\)/
+  );
+  // Index parsial tidak dipakai planner untuk predikat equality (EXPLAIN),
+  // jadi migrasi ini harus tetap tanpa klausa WHERE.
+  assert.doesNotMatch(categoryIndex, /ON public\.matches \(\(metadata ->> 'category'\)\)\s+WHERE/);
 });
 
 test("RLS policies wrap auth.uid() and use definer helpers", () => {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth/guards";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import {
   HostRecordError,
   recordHostMatch,
@@ -67,6 +67,7 @@ export async function POST(request: Request) {
 
   const input: HostRecordInput = {
     matchDate: String(form.get("matchDate") ?? ""),
+    matchTime: String(form.get("matchTime") ?? ""),
     category: category as MatchCategory,
     team1UserIds: parseTeam(form.get("team1")),
     team2UserIds: parseTeam(form.get("team2")),
@@ -74,6 +75,9 @@ export async function POST(request: Request) {
     team2Score: Number(form.get("team2Score")),
     winnerTeam,
     photos: form.getAll("photos").filter(isUploadedFile),
+    courtName: String(form.get("courtName") ?? ""),
+    courtProvince: String(form.get("courtProvince") ?? ""),
+    courtCity: String(form.get("courtCity") ?? ""),
     source: source === "mexicano" ? "mexicano" : "manual",
     sourceId: source === "mexicano" && sourceId ? sourceId.slice(0, 300) : null,
   };
@@ -94,7 +98,7 @@ export async function POST(request: Request) {
       {
         success: false,
         message:
-          error instanceof Error ? error.message : "Hasil pertandingan gagal dicatat.",
+          safeApiErrorMessage(error, "Hasil pertandingan gagal dicatat."),
       },
       { status }
     );

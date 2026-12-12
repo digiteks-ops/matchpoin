@@ -28,7 +28,8 @@ test("image validation limits (source contract)", async () => {
 
 test("double-submit is prevented on the critical forms", async () => {
   const league = await read("src/app/tournament/daftar/page.tsx");
-  assert.match(league, /disabled=\{\s*regLoading \|\|/);
+  // Halaman klasemen tanpa form pendaftaran, jadi tidak ada tombol submit.
+  assert.doesNotMatch(league, /disabled=\{\s*regLoading \|\|/);
   const createForm = await read("src/components/matches/create-match-form.tsx");
   assert.match(createForm, /disabled=\{[\s\S]*?isSubmitting/);
   const photo = await read("src/components/matches/photo-upload.tsx");
@@ -65,7 +66,7 @@ const adminResultPage = await read("src/app/admin/matches/[id]/result/page.tsx")
 
 test("admin result path skips photos and confirms immediately", () => {
   assert.match(ratingService, /options: \{ asAdmin\?: boolean \}/);
-  assert.match(ratingService, /const photoRequired = !asAdmin && match\.organizer_id !== userId/);
+  assert.match(ratingService, /const photoRequired = !asAdmin && !\(match\.organizer_id === userId && isVerifiedHost\)/);
   assert.match(ratingService, /status: asAdmin \? "confirmed" : "pending"/);
   assert.match(adminResultRoute, /requireApiRole\("admin"\)/);
   assert.match(adminResultPage, /requirePageRole\("admin"/);

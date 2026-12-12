@@ -87,14 +87,14 @@ export function Logo({
               className={cn(
                 "font-extrabold font-heading tracking-tight",
                 textSizeClasses[size],
-                isDark ? "text-white" : "text-[#0B1F44]"
+                isDark ? "text-white" : "text-ink"
               )}
             >
               MATCH
             </span>
             <span
               className={cn(
-                "font-extrabold font-heading text-[#84CC00] ml-0.5",
+                "font-extrabold font-heading text-matchpoin-tennis-dark ml-0.5",
                 textSizeClasses[size]
               )}
             >

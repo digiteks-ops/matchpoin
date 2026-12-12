@@ -35,7 +35,7 @@
     --radius: 0.75rem; /* 12px cards */
 
     /* Jarak aman konten dari chrome bawah. Dipakai FAB dan panel chat. */
-    --bottom-chrome: 68px; /* tab bar 56px + gap 12px */
+    --bottom-chrome: 64px; /* tab bar 52px + gap 12px */
     --install-offset: 0px;
   }
 
@@ -166,7 +166,7 @@
 
 /* Area konten tidak pernah tertutup tab bar mobile. */
 .app-main {
-  padding-bottom: calc(56px + env(safe-area-inset-bottom) + 16px);
+  padding-bottom: calc(52px + env(safe-area-inset-bottom) + 16px);
 }
 
 @media (min-width: 768px) {

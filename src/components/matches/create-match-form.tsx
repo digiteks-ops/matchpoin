@@ -19,6 +19,7 @@ import {
   todayInPlatformTimeZone,
 } from "@/lib/utils";
 import { RATING_TIER_OPTIONS } from "@/lib/rating/rating-tier-core.mjs";
+import { MPR_MIN, MPR_MAX } from "@/lib/rating/mpr-core.mjs";
 import { DEFAULT_CITY_NAME, DEFAULT_PROVINCE } from "@/lib/constants/location";
 import { createClient } from "@/lib/supabase/client";
 
@@ -68,8 +69,8 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
   const [cityName, setCityName] = useState<string>("");
   const [courtName, setCourtName] = useState<string>("");
   const [matchDate, setMatchDate] = useState("");
-  const [startTime, setStartTime] = useState("16:00");
-  const [endTime, setEndTime] = useState("17:00");
+  const [startTime, setStartTime] = useState("19:00");
+  const [endTime, setEndTime] = useState("22:00");
   const [openSlots, setOpenSlots] = useState(initialCategory?.includes("doubles") ? 3 : 1);
   const [level, setLevel] = useState("all");
   const [umpireOption, setUmpireOption] = useState<UmpirePreference>("tanpa_wasit");
@@ -187,7 +188,7 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
     const start = timeToMinutes(startTime);
     const end = timeToMinutes(endTime);
     if (start !== null && (end === null || end <= start)) {
-      setEndTime(addMinutesToTime(startTime, 60));
+      setEndTime(addMinutesToTime(startTime, 180));
     }
   }, [startTime, endTime]);
 
@@ -487,15 +488,15 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
     const parsedMax = maxRating.trim() === "" ? null : Number(maxRating);
     if (
       (parsedMin !== null &&
-        (!Number.isFinite(parsedMin) || parsedMin < 0 || parsedMin > 4999)) ||
+        (!Number.isFinite(parsedMin) || parsedMin < MPR_MIN || parsedMin > MPR_MAX)) ||
       (parsedMax !== null &&
-        (!Number.isFinite(parsedMax) || parsedMax < 0 || parsedMax > 4999))
+        (!Number.isFinite(parsedMax) || parsedMax < MPR_MIN || parsedMax > MPR_MAX))
     ) {
-      setError("Rentang MPR harus berupa angka 0–4.999.");
+      setError("Rekomendasi MPR harus berupa angka 0–4.999.");
       return;
     }
     if (parsedMin !== null && parsedMax !== null && parsedMin > parsedMax) {
-      setError("MPR minimal tidak boleh lebih besar dari MPR maksimal.");
+      setError("Rekomendasi MPR minimum tidak boleh lebih besar dari maksimum.");
       return;
     }
 
@@ -923,11 +924,12 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-2">
-                      <Label htmlFor="minRating">MPR Minimal (opsional)</Label>
+                      <Label htmlFor="minRating">Rekomendasi MPR minimum (opsional)</Label>
                       <Input
                         id="minRating"
                         type="number"
-                        min={0}
+                        min={MPR_MIN}
+                        max={MPR_MAX}
                         value={minRating}
                         onChange={(event) => setMinRating(event.target.value)}
                         placeholder="Contoh: 1000"
@@ -935,11 +937,12 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="maxRating">MPR Maksimal (opsional)</Label>
+                      <Label htmlFor="maxRating">Rekomendasi MPR maksimum (opsional)</Label>
                       <Input
                         id="maxRating"
                         type="number"
-                        min={0}
+                        min={MPR_MIN}
+                        max={MPR_MAX}
                         value={maxRating}
                         onChange={(event) => setMaxRating(event.target.value)}
                         placeholder="Contoh: 1400"
@@ -947,8 +950,9 @@ export function CreateMatchForm({ cities, inviteUserId, inviteName, initialCateg
                       />
                     </div>
                     <p className="text-[11px] leading-relaxed text-slate-500 sm:col-span-2">
-                      Kosongkan untuk menerima semua level MPR. Server menolak pemohon yang
-                      berada di luar rentang ini.
+                      Kosongkan untuk menerima semua level MPR. Rentang bersifat rekomendasi:
+                      pemain di luar rentang tetap dapat mengajukan slot dan host yang
+                      memutuskan.
                     </p>
                   </div>
                 </div>

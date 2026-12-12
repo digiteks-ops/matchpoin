@@ -17,14 +17,11 @@ export function matchRules({
 }: { raceToScore?: number; courtSwitchAt?: number } = {}): MatchRule[] {
   return [
     { label: "Game scoring", text: "15–30–40–Game." },
-    {
-      label: "No deuce",
-      text: "Tidak ada advantage/deuce. Jika skor 40–40, poin berikutnya menentukan pemenang game.",
-    },
+    { label: "No deuce", text: "Tidak ada advantage/deuce." },
     { label: "Saran format", text: `Race to ${raceToScore} poin (tidak wajib).` },
     {
       label: "Saran court change",
-      text: `Bertukar sisi lapangan saat salah satu pihak mencapai ${courtSwitchAt} poin (tidak wajib).`,
+      text: `Bertukar sisi lapangan saat mencapai ${courtSwitchAt} poin.`,
     },
   ];
 }

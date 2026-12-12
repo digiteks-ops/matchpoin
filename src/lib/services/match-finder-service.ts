@@ -3,10 +3,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logError } from "@/lib/errors";
 import { sendMatchInvitations, type SendInvitationsResult } from "@/lib/services/match-invite-service";
 import { pickMatchFinderCandidates } from "@/lib/matches/host-match-core.mjs";
+import { MPR_DEFAULT_INITIAL_RATING } from "@/lib/rating/mpr-core.mjs";
 import { MAX_INVITES_PER_SEND } from "@/lib/notifications/whatsapp-core.mjs";
 
 /**
- * "Carikan Lawan" (Phase 2).
+ * "Carikan Sparring" (Phase 2).
  *
  * Host memilih rentang MPR minimal–maksimal saat membuat pertandingan. Setelah
  * pertandingan tersimpan, sistem mencari pemain yang MPR-nya di dalam rentang
@@ -106,7 +107,7 @@ export async function sendMatchFinderInvitations(input: {
       targetRating:
         minRating !== null && maxRating !== null
           ? Math.round((minRating + maxRating) / 2)
-          : minRating ?? maxRating ?? 1000,
+          : minRating ?? maxRating ?? MPR_DEFAULT_INITIAL_RATING,
       selectedUserIds: candidates.map((candidate) => candidate.userId),
       minRating,
       maxRating,

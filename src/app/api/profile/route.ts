@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/supabase-session";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import { getProfile, updateProfile, type ProfileInput } from "@/lib/supabase/profile-service";
 import { signAvatarUrl } from "@/lib/storage/supabase";
 
@@ -11,7 +11,14 @@ const visibilities = new Set(["public", "friends_only", "private"]);
 const hands = new Set(["right", "left"]);
 const backhands = new Set(["one_handed", "two_handed"]);
 const frequencies = new Set(["daily", "weekly", "biweekly", "monthly", "occasional"]);
-const levels = new Set(["beginner", "intermediate", "advanced", "expert"]);
+// Lima kategori MPR yang sah (sama dengan MPR_INITIAL_RATINGS).
+const levels = new Set([
+  "novice",
+  "beginner",
+  "intermediate",
+  "upper-intermediate",
+  "advanced",
+]);
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -131,7 +138,7 @@ export async function PUT(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Gagal menyimpan profil.",
+        message: safeApiErrorMessage(error, "Gagal menyimpan profil."),
       },
       { status: 400 }
     );

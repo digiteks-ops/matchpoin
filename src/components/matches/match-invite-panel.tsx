@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ERROR_GENERIC, logError } from "@/lib/errors";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import {
   AlertCircle,
   CheckCircle2,
@@ -94,13 +95,15 @@ export function MatchInvitePanel({
   matchId: string;
   communityId: string | null;
 }) {
-  const [targetRating, setTargetRating] = useState("");
+  const [minRating, setMinRating] = useState("");
+  const [maxRating, setMaxRating] = useState("");
   const [communityOnly, setCommunityOnly] = useState(false);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [invitations, setInvitations] = useState<InvitationRow[]>([]);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isAutoSending, setIsAutoSending] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [gatewayActive, setGatewayActive] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -130,6 +133,16 @@ export function MatchInvitePanel({
   }, [loadInvitations]);
 
   const runPreview = async () => {
+    const min = Number(minRating);
+    const max = Number(maxRating);
+    if (!minRating.trim() || !maxRating.trim()) {
+      setError("Isi Minimal Rating dan Maksimal Rating.");
+      return;
+    }
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) {
+      setError("Rentang rating tidak valid: Minimal harus lebih kecil atau sama dengan Maksimal.");
+      return;
+    }
     setError(null);
     setNotice(null);
     setIsPreviewing(true);
@@ -137,7 +150,7 @@ export function MatchInvitePanel({
       const response = await fetch(`/api/matches/${matchId}/invitations/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetRating: Number(targetRating), communityOnly }),
+        body: JSON.stringify({ minRating: min, maxRating: max, communityOnly }),
       });
       const json = (await response.json().catch(() => ({}))) as PreviewResponse;
       if (!response.ok || !json.success) {
@@ -202,7 +215,8 @@ export function MatchInvitePanel({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          targetRating: preview.targetRating,
+          minRating: preview.minRating,
+          maxRating: preview.maxRating,
           selectedUserIds: selectedIds,
           communityOnly,
         }),
@@ -233,6 +247,47 @@ export function MatchInvitePanel({
       setError(ERROR_GENERIC);
     } finally {
       setIsSending(false);
+    }
+  };
+
+  // Undangan 1 klik: server memilih sendiri pemain yang MPR-nya sesuai
+  // rentang yang diisi saat pertandingan dibuat, lalu mengirim semuanya.
+  const sendAuto = async () => {
+    setError(null);
+    setNotice(null);
+    setIsAutoSending(true);
+    try {
+      const autoMin = Number(minRating);
+      const autoMax = Number(maxRating);
+      const hasRange =
+        minRating.trim() !== "" &&
+        maxRating.trim() !== "" &&
+        Number.isFinite(autoMin) &&
+        Number.isFinite(autoMax) &&
+        autoMin <= autoMax;
+      const response = await fetch(`/api/matches/${matchId}/invitations/auto`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(hasRange ? { minRating: autoMin, maxRating: autoMax } : {}),
+      });
+      const json = (await response.json().catch(() => ({}))) as {
+        message?: string;
+        queued?: number;
+      };
+      if (!response.ok) {
+        setError(json.message || ERROR_GENERIC);
+        return;
+      }
+      setNotice(json.message ?? "Undangan otomatis dibuat.");
+      await loadInvitations();
+      if ((json.queued ?? 0) > 0) {
+        await driveQueue(json.queued ?? 0);
+      }
+    } catch (err) {
+      logError("invite.panel.auto", err, { matchId });
+      setError(ERROR_GENERIC);
+    } finally {
+      setIsAutoSending(false);
     }
   };
 
@@ -269,25 +324,49 @@ export function MatchInvitePanel({
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <Users className="h-4 w-4 text-matchpoin-tennis" />
-          Undang Pemain Berdasarkan Rating
+          Undang Pemain
         </CardTitle>
-        <CardDescription className="text-xs">
-          Masukkan satu rating target. Kandidat otomatis dipilih dalam rentang
-          target +/- 100 (inklusif).
-        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <div className="space-y-2 rounded-lg border border-matchpoin-tennis/40 bg-matchpoin-tennis/5 p-3">
+          <Button
+            type="button"
+            onClick={sendAuto}
+            disabled={isAutoSending || isSending}
+            className="w-full gap-1.5 text-xs"
+          >
+            {isAutoSending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Send className="h-3.5 w-3.5" />
+            )}
+            {isAutoSending ? "Mengundang..." : "Undang Sekarang (1 Klik)"}
+          </Button>
+        </div>
+
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="space-y-1.5 sm:w-40">
-            <Label htmlFor="invite-target" className="text-xs">
-              Rating target (MPR)
+          <div className="space-y-1.5 sm:w-36">
+            <Label htmlFor="invite-min-rating" className="text-xs">
+              Minimal Rating (MPR)
             </Label>
             <Input
-              id="invite-target"
-              value={targetRating}
-              onChange={(event) => setTargetRating(event.target.value)}
+              id="invite-min-rating"
+              value={minRating}
+              onChange={(event) => setMinRating(event.target.value)}
               inputMode="numeric"
-              placeholder="1200"
+              placeholder="0"
+            />
+          </div>
+          <div className="space-y-1.5 sm:w-36">
+            <Label htmlFor="invite-max-rating" className="text-xs">
+              Maksimal Rating (MPR)
+            </Label>
+            <Input
+              id="invite-max-rating"
+              value={maxRating}
+              onChange={(event) => setMaxRating(event.target.value)}
+              inputMode="numeric"
+              placeholder="4999"
             />
           </div>
           {communityId && (
@@ -306,7 +385,7 @@ export function MatchInvitePanel({
             variant="outline"
             size="sm"
             onClick={runPreview}
-            disabled={isPreviewing || !targetRating.trim()}
+            disabled={isPreviewing || !minRating.trim() || !maxRating.trim()}
             className="gap-1.5 text-xs sm:ml-auto"
           >
             {isPreviewing ? (
@@ -338,7 +417,7 @@ export function MatchInvitePanel({
           <div className="space-y-3">
             <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
               <p className="font-semibold text-slate-800">
-                Rentang MPR {preview.minRating}–{preview.maxRating} · {preview.total} kandidat
+                Rentang MPR {formatRatingValue(preview.minRating) ?? preview.minRating}–{formatRatingValue(preview.maxRating) ?? preview.maxRating} · {preview.total} kandidat
               </p>
               <p className="mt-1">
                 Dilewati: {preview.skipped.noPhone} tanpa nomor, {preview.skipped.optOut} opt-out,{" "}
@@ -349,7 +428,7 @@ export function MatchInvitePanel({
 
             {preview.candidates.length === 0 ? (
               <p className="text-xs text-slate-500">
-                Tidak ada kandidat pada rentang ini. Coba rating target lain.
+                Tidak ada kandidat pada rentang ini. Coba rentang rating lain.
               </p>
             ) : (
               <>
@@ -369,7 +448,7 @@ export function MatchInvitePanel({
                         {candidate.displayName}
                       </span>
                       <span className="font-mono text-[11px] text-slate-500">
-                        MPR {candidate.rating}
+                        MPR {formatRatingValue(candidate.rating) ?? "—"}
                       </span>
                     </label>
                   ))}
@@ -426,7 +505,7 @@ export function MatchInvitePanel({
                       {invitation.displayName}
                       {invitation.rating !== null && (
                         <span className="ml-1.5 font-mono text-[10px] font-normal text-slate-500">
-                          MPR {invitation.rating}
+                          MPR {formatRatingValue(invitation.rating) ?? "—"}
                         </span>
                       )}
                     </p>

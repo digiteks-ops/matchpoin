@@ -27,9 +27,12 @@ export const WA_MAX_GLOBAL_PER_HOUR = 60;
 export const WA_MAX_FAILURES_PER_NUMBER = 3;
 /** Rentang rating undangan: target +/- 100 (inklusif). */
 export const INVITE_RATING_RANGE = 100;
-/** Rentang MPR yang dianggap masuk akal untuk input target undangan. */
-export const MPR_MIN = 0;
-export const MPR_MAX = 4999;
+/**
+ * Skala MPR bersama — satu sumber kebenaran ada di `mpr-core.mjs` (Phase 2
+ * audit). Diekspor ulang di sini agar import lama (`whatsapp-core`) tetap
+ * valid tanpa duplikasi angka.
+ */
+export { MPR_MIN, MPR_MAX } from "../rating/mpr-core.mjs";
 /** Jumlah undangan maksimum dalam satu klik kirim (menjaga batas waktu server). */
 export const MAX_INVITES_PER_SEND = 50;
 
@@ -144,7 +147,7 @@ export function adminWhatsappUrl(message) {
 }
 
 /**
- * Pesan undangan tanding yang dikirim ke lawan lewat WhatsApp.
+ * Pesan ajakan sparring yang dikirim ke sparring lewat WhatsApp.
  * Dijaga tetap pendek: satu paragraf pembuka, detail pertandingan, lalu tautan.
  */
 export function buildChallengeMessage({
@@ -159,9 +162,9 @@ export function buildChallengeMessage({
   groupUrl,
 }) {
   const lines = [];
-  lines.push(`*MATCHPOIN* — Undangan Tanding`);
+  lines.push(`*MATCHPOIN* — Undangan Sparring`);
   lines.push("");
-  lines.push(`${hostName || "Seorang pemain"} menantang Anda bertanding.`);
+  lines.push(`${hostName || "Seorang pemain"} mengajak Anda sparring.`);
   lines.push("");
   if (matchTitle) lines.push(`Pertandingan: ${matchTitle}`);
   if (categoryLabel) lines.push(`Kategori: ${categoryLabel}`);
@@ -172,7 +175,7 @@ export function buildChallengeMessage({
   if (courtName) lines.push(`Lapangan: ${courtName}`);
   lines.push("");
   if (appUrl && matchId) {
-    lines.push(`Terima atau tolak undangan di: ${appUrl.replace(/\/$/, "")}/matches/${matchId}`);
+    lines.push(`Terima atau tolak ajakan sparring di: ${appUrl.replace(/\/$/, "")}/matches/${matchId}`);
   } else if (appUrl) {
     lines.push(`Buka MATCHPOIN: ${appUrl.replace(/\/$/, "")}`);
   }

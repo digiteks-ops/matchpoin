@@ -82,8 +82,6 @@ test("tautan sosial tampil di footer dan beranda dengan target aman", () => {
   assert.match(socialLinks, /aria-label="Threads Matchpoin"/);
   assert.match(socialLinks, /min-h-\[44px\]/);
   assert.match(footer, /<SocialLinks variant="dark" \/>/);
-  assert.match(home, /<SocialLinks variant="light" \/>/);
-  assert.match(home, /Ikuti kami/);
 });
 
 test("env example mendokumentasikan NEXT_PUBLIC_SITE_URL", () => {

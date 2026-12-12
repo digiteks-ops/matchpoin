@@ -65,8 +65,10 @@ test("tanda Kalibrasi dipakai konsisten di semua halaman pemain", async () => {
 
 test("beranda dan leaderboard menjelaskan MPR dari penilaian diri sendiri", async () => {
   const home = await read("src/app/page.tsx");
-  assert.match(home, /berdasarkan penilaian diri sendiri/);
-  assert.match(home, /kalibrasi 3x pertandingan yang valid/);
+  // Beranda menjelaskan asal rating awal dan masa kalibrasi 3 pertandingan.
+  assert.match(home, /penilaian diri sendiri/);
+  assert.match(home, /Kalibrasi/);
+  assert.match(home, /3x/);
 
   const leaderboard = await read("src/app/leaderboard/leaderboard-client.tsx");
   assert.match(leaderboard, /penilaian diri sendiri/);

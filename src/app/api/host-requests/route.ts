@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth/guards";
 import { getCurrentUser } from "@/lib/auth/supabase-session";
 import { logError } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import {
   HostRequestError,
   cancelMyHostRequest,
@@ -46,6 +47,10 @@ function fail(message: string, status = 400) {
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail("Anda harus masuk terlebih dahulu.", 401);
+
+  // Rate limit (audit Phase 1): cegah spam pengajuan/pembatalan host.
+  const limited = await enforceRateLimit(`host-request:${user.id}`, 10, 600);
+  if (limited) return limited;
 
   let payload: Payload;
   try {

@@ -69,9 +69,53 @@ test("pilihan host divalidasi sebelum pertandingan dibuat", () => {
   // Slot tidak dibatasi maksimum; hanya minimum pemain inti yang dijaga.
   assert.equal(validateHostMatchOptions({ matchKind: "single", openSlots: 9 }).openSlots, 9);
   assert.equal(validateHostMatchOptions({ matchKind: "double", openSlots: 1 }).openSlots, 3);
+  assert.equal(
+    validateHostMatchOptions({ matchKind: "double", fixedPartner: true, openSlots: 1 }).openSlots,
+    2
+  );
+  assert.equal(
+    validateHostMatchOptions({ matchKind: "double", fixedPartner: true, openSlots: 2 }).format,
+    "standard"
+  );
+  assert.equal(
+    validateHostMatchOptions({ matchKind: "double", fixedPartner: true, openSlots: 4 }).format,
+    "mexicano"
+  );
+  assert.equal(
+    validateHostMatchOptions({ matchKind: "single", fixedPartner: true, openSlots: 1 }).openSlots,
+    1
+  );
   assert.equal(validateHostMatchOptions({ matchKind: "single", openSlots: 1 }).format, "standard");
   assert.equal(
     validateHostMatchOptions({ matchKind: "double", format: "mexicano" }).format,
+    "mexicano"
+  );
+
+  // Fix Partner multi-pasangan: jumlah pemain terkunci mengurangi slot minimum.
+  assert.equal(
+    validateHostMatchOptions({
+      matchKind: "double",
+      hostRole: "host_and_play",
+      lockedPlayerCount: 3,
+      openSlots: 0,
+    }).openSlots,
+    0
+  );
+  assert.equal(
+    validateHostMatchOptions({
+      matchKind: "double",
+      hostRole: "host_only",
+      lockedPlayerCount: 2,
+      openSlots: 0,
+    }).openSlots,
+    2
+  );
+  assert.equal(
+    validateHostMatchOptions({
+      matchKind: "double",
+      lockedPlayerCount: 1,
+      openSlots: 4,
+    }).format,
     "mexicano"
   );
 
@@ -90,15 +134,15 @@ test("pilihan host divalidasi sebelum pertandingan dibuat", () => {
   assert.throws(() => validateHostMatchOptions({ hostRole: "wasit" }), /Peran host/);
   assert.throws(
     () => validateHostMatchOptions({ minRating: 1400, maxRating: 1000 }),
-    /MPR minimal tidak boleh lebih besar/
+    /Rekomendasi MPR minimum tidak boleh lebih besar/
   );
   assert.throws(
     () => validateHostMatchOptions({ minRating: -1 }),
-    /MPR minimal harus antara/
+    /Rekomendasi MPR minimum harus antara/
   );
   assert.throws(
     () => validateHostMatchOptions({ maxRating: 5000 }),
-    /MPR maksimal harus antara/
+    /Rekomendasi MPR maksimum harus antara/
   );
 });
 
@@ -152,7 +196,7 @@ test("batas gender pertandingan disaring di aplikasi", () => {
   assert.equal(matchesGender("male", null), false);
 });
 
-test("Carikan Lawan memilih pemain di dalam rentang MPR dan gender", () => {
+test("Carikan Sparring memilih pemain di dalam rentang MPR dan gender", () => {
   const players = [
     { userId: "a", displayName: "Ani", rating: 1200, gender: "female" },
     { userId: "b", displayName: "Budi", rating: 1300, gender: "male" },
@@ -278,10 +322,10 @@ test("layanan pertandingan menyimpan pilihan host dan jadwal berulang", async ()
   assert.match(service, /from\("match_series"\)/);
   assert.match(service, /createSeriesOccurrences/);
   assert.match(service, /function logicalPlayerCap\(/);
-  assert.match(service, /Tantangan pribadi mengharuskan host ikut bermain\./);
+  assert.match(service, /Ajakan sparring pribadi mengharuskan host ikut bermain\./);
 });
 
-test("Carikan Lawan memakai alur undangan yang sudah ada", async () => {
+test("Carikan Sparring memakai alur undangan yang sudah ada", async () => {
   const finder = await read("src/lib/services/match-finder-service.ts");
   assert.match(finder, /export async function sendMatchFinderInvitations/);
   assert.match(finder, /pickMatchFinderCandidates/);
@@ -297,9 +341,6 @@ test("Carikan Lawan memakai alur undangan yang sudah ada", async () => {
 });
 
 test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia", async () => {
-  const hostWizardReexport = await read("src/app/host/matches/new/HostMatchWizard.tsx");
-  assert.match(hostWizardReexport, /MatchWizard as HostMatchWizard/);
-
   const wizard = await read("src/components/matches/match-wizard.tsx");
   const stepsBlock = wizard.match(/const STEPS = \[[\s\S]*?\] as const;/)?.[0];
   assert.ok(stepsBlock, "daftar STEPS tidak ditemukan");
@@ -310,7 +351,7 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
     "Mode & Pemain",
     "Jadwal & Lokasi",
     "Peserta",
-    "Pengulangan & Host",
+    "Pengulangan",
   ];
   let cursor = -1;
   for (const step of steps) {
@@ -320,14 +361,14 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
   }
   assert.equal((stepsBlock.match(/title: "/g) ?? []).length, 5);
   assert.doesNotMatch(stepsBlock, /Slot & Pemain/);
-  assert.match(stepsBlock, /hint: "Open Match \/ Tantang, slot & pemain"/);
+  assert.match(stepsBlock, /hint: "Open Match \/ Ajak Sparring, slot & pemain"/);
 
   // Jumlah slot diketik manual di langkah Mode & Pemain.
   assert.match(wizard, /id="openSlots"[\s\S]{0,400}inputMode="numeric"/);
   assert.match(wizard, /setOpenSlots\(event\.target\.value\.replace\(\/\\D\/g, ""\)\)/);
-  // Mode Tantang tidak meminta jumlah slot karena sudah otomatis 1v1 / 2v2.
+  // Mode Ajak Sparring tidak meminta jumlah slot karena sudah otomatis 1v1 / 2v2.
   assert.match(wizard, /Slot otomatis:/);
-  assert.match(wizard, /Mode\s+Tantang tidak perlu mengisi jumlah slot\./);
+  assert.match(wizard, /Mode\s+Ajak Sparring tidak perlu mengisi jumlah slot\./);
   // Pemain dipilih lewat pencarian ketik, bukan <select>.
   assert.match(wizard, /import \{ PlayerPicker, type PlayerOption \} from "@\/components\/matches\/player-picker"/);
 
@@ -336,12 +377,12 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
   assert.match(wizard, /HOST_ROLE_LABELS\[hostRole\]/);
   assert.match(wizard, /MATCH_GENDER_LABELS\[gender\]/);
   assert.match(wizard, /REPEAT_DAY_LABELS/);
-  assert.match(wizard, /Carikan Lawan/);
+  assert.match(wizard, /Carikan Sparring/);
   assert.match(wizard, /setHostRole\("host_only"\)/);
   assert.match(wizard, /Jam selesai harus setelah jam mulai\./);
-  assert.match(wizard, /MPR minimal tidak boleh lebih besar dari MPR maksimal\./);
+  assert.match(wizard, /Rekomendasi MPR minimum tidak boleh lebih besar dari maksimum\./);
   assert.match(wizard, /Open Match/);
-  assert.match(wizard, /Tantang/);
+  assert.match(wizard, /Ajak Sparring/);
   assert.match(wizard, /Susunan tim \(Admin\)/);
   assert.match(wizard, /Skor akhir \(opsional\)/);
 
@@ -358,11 +399,33 @@ test("wizard pertandingan mengikuti urutan lima langkah dalam Bahasa Indonesia",
   assert.match(wizard, /tetap ketik nama lapangan/);
   assert.match(wizard, /selectLocationSuggestion/);
 
-  // Lebih dari 4 pemain otomatis Mexicano.
-  assert.match(wizard, /const autoMexicano = !isChallengeMatch && !isAdmin && totalPlayersForFormat > 4/);
-  assert.match(wizard, /const effectiveFormat: MatchFormat = autoMexicano \? "mexicano" : matchFormat/);
-  assert.match(wizard, /Mexicano otomatis\./);
+  // Open Match selalu Mexicano; pilihan Standar dihapus karena Tantang sudah ada.
+  assert.match(
+    wizard,
+    /const effectiveFormat: MatchFormat =\s*isChallengeMatch \|\| isAdmin \? "standard" : "mexicano"/
+  );
+  assert.doesNotMatch(wizard, /label: "Standar"/);
+  assert.match(wizard, /Format Mexicano otomatis\./);
   assert.match(wizard, /format: effectiveFormat/);
+  // Peran host pindah ke langkah Format (langkah 1), bukan lagi di langkah
+  // Mode & Pemain.
+  assert.match(wizard, /Host Ikut Bermain\?/);
+  assert.doesNotMatch(wizard, /toggleFixedPartner/);
+  // Open Match ganda punya pilihan format: Mexicano Biasa atau Mexicano Fix
+  // Partner. Pasangan Fix Partner TIDAK dikunci saat pembuatan; host
+  // mengelolanya di halaman pertandingan setelah match dibuat.
+  assert.match(wizard, /label: "Mexicano Biasa"/);
+  assert.match(wizard, /label: "Mexicano Fix Partner"/);
+  assert.match(wizard, /changeOpenMatchFormat/);
+  assert.doesNotMatch(wizard, /updateFixedPair/);
+  assert.doesNotMatch(wizard, /removeFixedPair/);
+  assert.doesNotMatch(wizard, /fixedPairs/);
+  // Wizard tidak lagi mengirim pasangan saat pembuatan match.
+  assert.doesNotMatch(wizard, /fixedPartnerPairs/);
+  assert.doesNotMatch(wizard, /fixedPartner: isFixedPartnerActive/);
+  // Petunjuk mengarahkan host ke kartu Pasangan Tetap di halaman pertandingan.
+  assert.match(wizard, /halaman pertandingan/);
+  assert.match(wizard, /Mexicano Fix Partner\./);
 });
 
 test("pencarian lokasi memakai Google Maps bila tersedia dan tetap bisa manual", async () => {
@@ -374,14 +437,13 @@ test("pencarian lokasi memakai Google Maps bila tersedia dan tetap bisa manual",
   assert.match(route, /AbortSignal\.timeout/);
 });
 
-test("halaman Buat Pertandingan host memuat komunitas dan tetap menawarkan Mexicano", async () => {
-  const page = await read("src/app/host/matches/new/page.tsx");
-  assert.match(page, /requirePageHost\("\/host\/matches\/new"\)/);
-  assert.match(page, /listHostCommunities\(hostId\)/);
-  assert.match(page, /<HostMatchWizard/);
-  assert.match(page, /href="\/host\/matches\/mexicano"/);
-  assert.match(page, /href="\/host\/matches\/record"/);
-  assert.match(page, /Hanya host komunitas yang dapat membuat pertandingan/);
+test("Buat Pertandingan memakai satu pintu /matches/new untuk host dan pemain", async () => {
+  const page = await read("src/app/matches/new/page.tsx");
+  assert.match(page, /<MatchWizard/);
+
+  // Alamat lama host tetap hidup sebagai pengalihan, bukan halaman duplikat.
+  const hostRedirect = await read("src/app/host/matches/new/page.tsx");
+  assert.match(hostRedirect, /redirect\("\/matches\/new"\)/);
 });
 
 test("pemain biasa dapat membuat pertandingan terbuka selama coaching belum dirilis", async () => {

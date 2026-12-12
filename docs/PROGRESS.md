@@ -14,6 +14,31 @@ Base tag: `pre-refactor`
 | 6 — Vercel | PARTIAL | Production deploy requires merge/Production Branch switch + env vars (`SUPABASE_SERVICE_ROLE_KEY`, Supabase URL/anon key, `NEXT_PUBLIC_SITE_URL`) |
 | 7 — Final report | NOT STARTED | After production deploy verification |
 
+## Phase 5K — Reset data uji, klasemen global, tanpa pendaftaran (2026-12-09)
+
+- **Reset data uji**: seluruh pertandingan, peserta, hasil, rating history, pesan/notifikasi, dan peserta turnamen dihapus dari database live. Akun yang dipertahankan: `aabdiar@gmail.com`, `ahmadfaisalqayyum@gmail.com`, dan admin `matchpoin.id@gmail.com`. Lima turnamen tetap ada tanpa peserta. Restore point: `backups/harddelete-2026-12-09T13-17-19-548Z`.
+- **Klasemen global**: `buildGlobalStandings` menggantikan `buildQualificationStandings`. Entri dibentuk dari pemain yang benar-benar bermain pada pertandingan berstatus `confirmed`, bukan dari tabel `tournament_participants`; filter `matches.community_id` dihapus sehingga pertandingan buatan host maupun pemain biasa dihitung. Peringkat tetap MPR tertinggi → kemenangan → selisih game → game dimenangkan → jumlah main → nama.
+- **Tanpa pendaftaran khusus**: `/tournament/daftar` kini hanya menampilkan klasemen global per kategori (tanpa tombol daftar, modal 3 langkah, partner, WhatsApp, atau eligibility). Copy `/tournament` dan `docs/TOURNAMENT-LIGA-SEASON-1.md` diselaraskan; syarat Main Event akan diumumkan menyusul.
+- **Filter kelas leaderboard**: `/leaderboard` tetap menampilkan bar filter kelas MPR saat kelas terpilih belum punya pemain (empty state dirender di dalam kartu yang sama), sehingga pengguna bisa melihat kelas aktif dan berpindah kelas.
+- **Migrasi 00091** (anchor MPR 1500/2500/3000/3500/4000) sudah diterapkan di live dan dicatat di `schema_migrations`.
+
+### Audit rilis klasemen global (2026-12-09)
+
+- **Query klasemen**: `getLeagueOverview` memakai `match_results!inner(...)` + `.eq("match_results.status", "confirmed")`, sehingga hanya hasil terkonfirmasi yang diambil dari database. Unit test `scripts/unit/league-main-event.test.mjs` mengunci bentuk query ini.
+- **Verifikasi DB live**: satu laga uji + satu hasil `confirmed` disisipkan, `/api/leagues/mens_singles` mengembalikan 2 entri klasemen dengan menang/kalah dan selisih game yang benar, lalu laga uji dihapus. Setelah cleanup: `matches=0`, `match_results=0`, `match_participants=0`, dan API kembali `standings: []` — tidak ada data uji yang tertinggal.
+- **Gerbang kualitas**: `npm run test:unit` **609/609** lulus, `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` sukses.
+- **Rilis**: commit `8b21888` (`perf(league): only load confirmed results for global standings`) di-push ke `release/audit-2026-12`; deploy produksi Vercel `dpl_BjLuZAEpqg2hkycNW6FXGy24ERDj` aktif di `https://matchpoin.web.id`.
+- **Verifikasi produksi**: `/api/leagues/mens_singles`, `/api/leagues/mens_doubles`, `/api/leagues/womens_doubles` → 200 dengan `standings: []` (empty state, bukan error); `/tournament/daftar` → 200.
+- **Keputusan rilis**: endpoint lama `/api/tournaments`, `/api/tournaments/register`, dan `/api/tournaments/[id]/partners` dibiarkan dorman (tanpa UI) dan penghapusannya ditunda ke fase berikutnya; lima file `.pptx`/`.docx` tetap uncommitted (juga di-ignore `.vercelignore`); cache klasemen 60 detik **belum** ditambahkan pada rilis ini agar perubahan query terverifikasi lebih dulu — dicatat sebagai follow-up.
+- **Risiko tersisa**: 2 turnamen `cancelled` (`mixed_doubles`, `womens_doubles Beginner–Intermediate`) masih ada di DB; klasemen kosong sampai ada laga nyata; `/tournament/daftar` masih memicu query per kategori tanpa cache.
+
+## Phase 5L — Permohonan bergabung terbuka untuk semua & aksi batal di mobile (2026-12-10)
+
+- **Daftar permohonan terlihat semua**: `showPendingRequests` di `match-detail-client.tsx` tidak lagi digerbangi `viewer.isOrganizer`; kartu `Permohonan Bergabung` tampil untuk host, peserta, dan pengunjung selama pertandingan `open` dan ada permohonan. Tombol **Terima**/**Tolak** tetap dirender hanya di dalam `viewer.isOrganizer && (...)`, dan deskripsi kartu menyesuaikan peran. Tidak perlu perubahan RLS: policy `participants are publicly readable` (00004) dan `MATCH_SELECT` yang menyertakan `match_participants` sudah membawa baris `pending` ke semua pembaca.
+- **Aksi batal di mobile**: kartu Aksi mobile dirender juga untuk pemohon (`viewer.isPending`), sehingga `Batalkan Pengajuan Slot` (dan tautan WhatsApp host) tersedia di layar kecil. Desktop tetap memakai kartu Aksi sidebar.
+- **Nama admin tidak lagi "Pemain"**: `getProfilesForUsers` memakai `createAdminClient() ?? supabase` untuk batched lookup `users`/`player_ratings`/`player_exp`. Admin dan profil privat tidak ada di view `public_players`, sehingga penyelenggara (mis. `matchpoin.id@gmail.com` → "MatchPoin") sebelumnya jatuh ke label fallback "Pemain".
+- **Verifikasi**: `npm run test:unit` **627/627** lulus (tes baru `match-detail-layout` untuk visibilitas permohonan dan `match-profile-name.test.mjs`), `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` sukses.
+
 ## Phase 5J — Form buat pertandingan: slot di langkah Mode, hapus pemain, aturan pasangan (2026-12-02)
 
 - **Slot masuk ke langkah Mode**: langkah ``Slot & Pemain`` dihapus dari `STEPS` (kini 9 langkah); jumlah slot pemain diketik manual lewat input `openSlots` di langkah ``Mode`` dengan teks bantuan minimal slot dan total pemain. Ringkasan wizard memakai `effectiveFormat` sehingga badge format ikut format yang benar-benar dikirim.
@@ -67,6 +92,14 @@ Base tag: `pre-refactor`
 - **Rotasi otomatis**: Open Match ganda dengan **lebih dari 4 pemain** (atau format Mexicano) menampilkan `MatchRotationPanel` memakai generator Mexicano: saran tim seimbang berdasarkan MPR, host bisa menukar pemain per slot (jadwal ronde berikutnya dibuat ulang otomatis), input jumlah match, tombol **Acak ulang**, penanda **Seimbang/Selisih MPR**, dan rekap **Jumlah main pemain**.
 - **Verifikasi**: `npm run test:unit` 421/421 lulus (termasuk tes baru `phase2-rotation`), `npx tsc --noEmit` dan eslint bersih.
 
+## Phase 5K — Rating awal MPR per kategori diselaraskan (2026-12-09)
+
+- **Satu tabel anchor**: `MPR_INITIAL_RATINGS` = Novice **1.500**, Beginner **2.500**, Intermediate **3.000**, Upper Intermediate **3.500**, Advanced **4.000**. Setiap anchor sama dengan `minRating` kategorinya. Kategori yang ditawarkan hanya lima; **newbie** dan **low-intermediate** bukan pilihan lagi.
+- **Drift database**: `handle_new_user()` dan `apply_dtr_starting_rating()` di database live masih memakai tabel v4 dari 00069 (1000/2500/3750/4250/4750) karena 00088 menulis ulang fungsi untuk cast enum. Migrasi `supabase/migrations/00091_fix_mpr_initial_ratings.sql` menulis ulang kedua fungsi, `ensure_user_records` (default 1500), policy insert rating, default kolom, dan view `public_players` (fallback 1500).
+- **Normalisasi data lama**: level `newbie` → `novice`, `low-intermediate` → `intermediate`. Pemain tanpa pertandingan di-anchor ulang ke rating kategorinya; pemain yang sudah bertanding tidak diubah. `LEVEL_ALIASES` tetap ada hanya untuk membaca metadata/akun lama, tidak pernah ditawarkan.
+- **Validasi API**: `/api/profile/starting-level` dan `/api/profile` hanya menerima lima kategori sah; nilai lama ditolak.
+- **Verifikasi**: `npm run test:unit` 608/608 lulus, `npm run test:rating` lulus, `npx tsc --noEmit` dan `npm run lint` bersih.
+
 ## Phase 5D — Copy kualifikasi /tournament & logo komunitas rusak (2026-12-01)
 
 - **Copy Main Event**: teks "8 besar Beginner & 8 besar Intermediate setiap kategori" di `/tournament` diganti menjadi **"Khusus 8 Top Rank Setiap Kategori"** (badge hero, langkah Road to Main Event, dan daftar ketentuan). Deskripsi tiap kategori (Single Man, Double Man, Double Woman) menjadi **"Top 8 Rank Beginner & Intermediate lolos ke Main Event."** Copy yang sama diselaraskan di `/tournament/daftar`.
@@ -77,8 +110,8 @@ Base tag: `pre-refactor`
 ## Phase 5C — Kategori MPR disederhanakan & rating awal registrasi baru (2026-12-01)
 
 - **Lima kategori**: Novice 0–1.999, Beginner 2.000–2.999, Intermediate 3.000–3.499, Upper Intermediate 3.500–3.999, Advanced 4.000–4.999. Kategori **Low Intermediate dihapus**; Advanced menjadi kategori teratas dan mencakup 4.000–4.999. Satu sumber tetap `MPR_CATEGORIES` di `src/lib/rating/mpr-core.mjs`.
-- **Rating awal saat daftar** (`MPR_INITIAL_RATINGS` / `MPR_PLAYER_LEVELS`): Novice **1.500**, Beginner **2.500**, Intermediate **3.500**, Advanced **4.000**. Hanya empat pilihan ini yang tampil di `/register` dan `/pilih-kategori`; tidak ada pilihan **competitive**. Default tanpa kategori = **1.500**.
-- **Akun lama tetap valid**: `low-intermediate` dipetakan ke Intermediate (3.500), `upper-intermediate` ke 3.750, `newbie` ke 1.500, dan `competitive`/`expert` ke Advanced (4.000) lewat `LEVEL_ALIASES`.
+- **Rating awal saat daftar** (`MPR_INITIAL_RATINGS` / `MPR_PLAYER_LEVELS`): Novice **1.500**, Beginner **2.500**, Intermediate **3.500**, Advanced **4.000** (diganti oleh Phase 5K: Intermediate **3.000**, Upper Intermediate **3.500**). Hanya pilihan di `MPR_PLAYER_LEVELS` yang tampil di `/register` dan `/pilih-kategori`; tidak ada pilihan **competitive**. Default tanpa kategori = **1.500**.
+- **Akun lama tetap valid**: `low-intermediate` dipetakan ke Intermediate (3.500), `upper-intermediate` ke 3.750, `newbie` ke 1.500, dan `competitive`/`expert` ke Advanced (4.000) lewat `LEVEL_ALIASES`. (Anchor Intermediate/Upper Intermediate diganti oleh Phase 5K menjadi 3.000/3.500.)
 - **Migrasi** `supabase/migrations/00070_mpr_initial_rating_v5.sql` memperbarui `apply_dtr_starting_rating`, `handle_new_user`, dan `ensure_user_records`. Rating pemain yang sudah ada tidak diubah.
 - **Kualifikasi liga**: Intermediate + Upper Intermediate masuk kelas **Intermediate**; Advanced masuk kelas **Advanced**. Batas kelas liga mengikuti batas tier Intermediate (3.000).
 - **Verifikasi**: `npm run test:unit` 388/388 lulus, `npm run typecheck` bersih, `npm run test:rating` lulus.
@@ -98,7 +131,7 @@ Base tag: `pre-refactor`
 
 - **Konfigurasi terpusat** `src/lib/site-config.ts`: `SITE_URL` (dari `NEXT_PUBLIC_SITE_URL`, fallback `https://matchpoin.web.id`, tanpa trailing slash), `SOCIALS` (Instagram/Threads + handle), dan `absoluteUrl(path)`. Semua metadata, sitemap, robots, tautan referral/QR, serta teks WhatsApp membaca dari modul ini; tidak ada domain/handle yang ditulis ulang di `src`.
 - **QR referral** di kartu tautan host (`/host`): dibuat di browser dengan paket `qrcode`, isinya string yang sama persis dengan tautan yang ditampilkan/disalin (tanpa parameter tambahan). QR 1024×1024 px, margin (quiet zone) 4 modul, warna gelap di atas putih. Tombol **Download QR** mengunduh PNG `matchpoin-referral-<nama-komunitas>.png`; tombol **Salin Tautan** memberi umpan balik "Tersalin". Di mobile QR berada di bawah tautan, di desktop di sampingnya. Saat `npm run dev` tautan tetap memakai `http://localhost:3000` agar alur referral bisa diuji lokal; di produksi memakai `SITE_URL`.
-- **Tautan sosial** Instagram & Threads (`@joinmatchpoin`) di footer semua halaman dan blok "Ikuti kami" di beranda, dengan `target="_blank"`, `rel="noopener noreferrer"`, `aria-label`, dan target sentuh 44 px.
+- **Tautan sosial** Instagram & Threads (`@joinmatchpoin`) di footer semua halaman, dengan `target="_blank"`, `rel="noopener noreferrer"`, `aria-label`, dan target sentuh 44 px. Blok "Ikuti kami" di beranda dihapus karena menduplikasi footer secara identik.
 - **Domain**: `metadataBase`, canonical, Open Graph/Twitter, sitemap, robots memakai `SITE_URL`; `NEXT_PUBLIC_APP_URL` diganti `NEXT_PUBLIC_SITE_URL` di kode dan `.env.example` (variabel lama masih didokumentasikan untuk script uji). Redirect auth/email tetap memakai origin permintaan sehingga domain baru dan localhost sama-sama bekerja.
 - **Verifikasi**: unit test baru `scripts/unit/site-config.test.mjs` (6 tes) memastikan tidak ada domain/handle hardcoded di `src`; `referral-core.test.mjs` mengunci aturan localhost. Pemeriksaan browser (Playwright): QR tampil 1024×1024, unduhan 1024×1024 PNG, isi clipboard identik dengan tautan, tautan sosial benar (44 px, href, aria-label), tanpa error konsol.
 
@@ -498,3 +531,75 @@ Local DB credentials are invalid (`Unregistered API key`), so `/matches` timing 
 - Tombol **Kirim Hasil** di kartu **Aksi** (sidebar) dihapus; tombol tetap tersedia di kartu **Hasil Pertandingan** di bagian bawah halaman.
 - Saran format pada detail laga diseragamkan ke **Race to 6 poin** (`raceTo` memakai `DEFAULT_RACE_TO_SCORE`), termasuk badge ringkas di header.
 - Verifikasi: `npm run test:unit` **496/496** lulus (termasuk `scripts/unit/match-detail-layout.test.mjs`), `npx tsc --noEmit` bersih, `npm run lint` bersih.
+
+## Phase 5M - Mexicano Pasangan Tetap & Avatar yang Gagal Dimuat (2026-12-06)
+
+### Pasangan tetap di Mexicano
+- Hub `/host/matches/new` mendapat kartu **Mexicano Pasangan Tetap** yang membuka `/host/matches/mexicano?pairs=1`; halaman Mexicano meneruskan `searchParams.pairs === "1"` sebagai `initialFixedPartnerMode`.
+- Panel baru di scheduler (`src/components/matches/mexicano-scheduler.tsx`) memungkinkan host mengunci dua pemain. Kunci disimpan bersama sisa sesi di `localStorage` (`matchpoin.mexicano.v2`) dan dipulihkan hanya untuk pemain yang masih ada di daftar.
+- `src/lib/matches/mexicano-core.mjs` menambah `normalizePartnerLocks()`: kunci yang menunjuk pemain tak dikenal, menduplikasi pemain, atau bertabrakan dibuang, sehingga entri `localStorage` yang basi tidak pernah merusak jadwal.
+- `planLockedRound()` memperlakukan pasangan sebagai satu unit rotasi (selalu bermain atau istirahat bersama) dan tetap menyeimbangkan jumlah main; `buildLockedDoublesMatches()` memasangkan pemain bebas kuat–lemah lalu memilih lawan dengan selisih kekuatan terkecil, memprioritaskan tim yang belum pernah bertemu.
+- `generateSchedule()`, `appendRounds()`, dan `regenerateAfterSwap()` menerima `partnerLocks`, sehingga kunci tetap berlaku saat menambah match maupun saat menukar pemain. Mode tunggal mengabaikan kunci.
+
+### Bug yang ditemukan saat menutup pekerjaan ini
+- `lineupLocked` sempat memakai `fixedPartnerMode && mode === "doubles"`, sehingga menyalakan mode pasangan tanpa satu pun kunci mematikan seluruh dropdown pemain. Sekarang memakai `locksActive` (mode aktif **dan** ada pasangan terkunci).
+- `regenerateAfterSwap()` dipanggil tanpa `partnerLocks` dari scheduler, sehingga menukar satu pemain diam-diam membubarkan pasangan tetap pada ronde-ronde setelahnya.
+- Pesan kunci pada kartu match tidak lagi menampilkan "skor sudah tersimpan" untuk kunci pasangan.
+
+### Avatar yang gagal dimuat
+- `NavbarAvatar` memakai state `broken` + `onError` agar URL OAuth kedaluwarsa atau berkas Storage yang hilang kembali ke ikon pengguna, bukan lingkaran kosong.
+- `signAvatarUrl()`/`signAvatarUrls()` melewati URL `http(s)` lewat `normalizeAvatarUrl()` sehingga garis miring ganda dari env tetap dirapikan.
+- `compressImage()` menolak gambar di bawah 8×8 piksel supaya berkas rusak tidak tersimpan sebagai avatar satu piksel.
+- `PlayerCard` memakai `min-w-0`/`shrink-0` agar nama panjang tidak mendorong badge rating keluar kartu.
+
+### Verifikasi
+- `npm run test:unit` **547/547** lulus, termasuk berkas baru `scripts/unit/mexicano-partner-lock.test.mjs` (9 test) dan tambahan di `scripts/unit/avatar-url.test.mjs`.
+- `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` berhasil.
+- Tidak ada perubahan skema database.
+
+## Phase 5N - Edit Pengaturan Pertandingan Setelah Dibuat (2026-12-10)
+
+### Host dapat "membuat ulang" pengaturan tanpa membuat match baru
+- Modul murni `src/lib/matches/match-settings-core.mjs` (+ `.d.mts`) memuat aturan edit yang sama dengan wizard pembuatan: status yang boleh diedit (`open`/`full`), batas judul 3–100 karakter, jadwal WITA (+08:00) dengan durasi 30 menit–12 jam dan larangan jadwal lampau, normalisasi rentang MPR 0–4.999, normalisasi pengulangan, serta `resolveSettingsCapacity()` yang tidak pernah menurunkan kapasitas di bawah jumlah peserta aktif.
+- `updateMatchSettings()` di `src/lib/services/match-service.ts` hanya untuk penyelenggara (`assertOrganizer`), menolak ajakan sparring (`is_challenge`), dan menghitung ulang `matches.max_players` + `metadata.open_slots` dari baris peserta aktif. Jenis pertandingan (tunggal/ganda) kini juga dapat diubah; `match_kind`, kategori, dan kapasitas dihitung ulang, dengan batas aman saat menurunkan ke tunggal pada format standar (maksimal 2 peserta aktif).
+- `resolveSettingsCapacity()` menjaga kapasitas tepat sesuai format (tunggal 2, ganda 4, host tidak dihitung dua kali) dan `updateMatchSettings()` ikut menyinkronkan kolom `status` (`full`/`open`) seperti `updateMatchCapacity`, sehingga slot yang dibuka kembali pada pertandingan `full` benar-benar bisa diisi.
+- Rute baru `PATCH /api/matches/[id]/settings` dengan rate limit `match-settings:<userId>` (20 permintaan / 10 menit), `logError`, dan pesan error Indonesia lewat `safeApiErrorMessage`.
+- Privasi kini disinkronkan: `is_private` ditulis bersama `metadata.match_type` (`private`/`open`) agar pemeriksaan "Open Match" pada tambah pemain komunitas, susunan tim, dan kapasitas tidak bertentangan setelah host mengubah privasi.
+
+### Data privasi dan formulir edit di halaman pertandingan
+- `MATCH_SELECT`, `MatchRow`, dan `buildMatchDetail()` kini memuat `is_private`; `OpenMatchDetail.isPrivate` diisi dari kolom tersebut (fallback `metadata.match_type === "private"`), sehingga panel komunitas dan flag privat memakai data yang benar (sebelumnya selalu `undefined`).
+- Komponen baru `src/components/matches/match-settings-panel.tsx` (Card + `PATCH` + `router.refresh()`) dirender di `match-detail-client.tsx` hanya untuk `viewer.isOrganizer`, bukan ajakan sparring, dan selama status `open`/`full`. Form mencakup judul, deskripsi, format tunggal/ganda, tanggal + satu kolom **Jadwal Match** (rentang jam `HH:mm - HH:mm`), provinsi/kota, lapangan, rentang MPR, gender, privasi, dan slot terbuka.
+- Deskripsi mempertahankan baris baru: panel mengirim teks apa adanya dan detail merendernya dengan `whitespace-pre-line`, sehingga Enter yang diketik host tidak lagi menyatu saat ditampilkan.
+- Halaman `src/app/matches/[id]/page.tsx` memuat provinsi/kota aktif lewat `getActiveCities()` hanya untuk penyelenggara lalu meneruskannya ke panel.
+
+### Verifikasi
+- `npm run test:unit` **624/624** lulus, termasuk berkas baru `scripts/unit/match-settings-edit.test.mjs` (15 test: aturan murni, kapasitas default, sinkronisasi status, deskripsi multi-baris, ubah format, dan jadwal gabungan).
+- `npx tsc --noEmit` bersih, `npm run lint` bersih, `npm run build` berhasil (rute `/api/matches/[id]/settings` ikut ter-build).
+- Tidak ada perubahan skema database; RLS `organizers can update their matches` sudah ada dan kolom `matches.gender`/`is_private` sudah tersedia.
+
+## Phase 5O - Satukan pengelolaan pertandingan host & rapikan "Pertandingan Saya" (2026-12-12)
+
+### Satu pintu membuat pertandingan
+- `/matches/new` menjadi satu-satunya halaman **Buat Pertandingan**, untuk host maupun pemain. Semua tautan (beranda pemain, papan peringkat, daftar pemain, catat hasil) diarahkan ke sana.
+- Alamat lama tetap hidup sebagai pengalihan agar bookmark tidak 404: `/host/matches` → `/host`, `/host/matches/new` → `/matches/new`, dan `/host/matches/mexicano` → `/matches/new`.
+- `MexicanoScheduler` mandiri (`src/components/matches/mexicano-scheduler.tsx`) dan re-export `HostMatchWizard` dihapus. Format Mexicano kini dipilih langsung di wizard pembuatan, dan rotasi per-match diatur di detail laga.
+
+### Dasbor host dan halaman komunitas
+- `/host` kini berisi daftar **Pertandingan yang Anda Buat** (termasuk laga yang host tidak ikuti), tombol **Buat Pertandingan**, **Catat Hasil**, dan ringkasan komunitas (Host Utama, anggota, WhatsApp, tautan referral, QR, daftar pendaftar). Kartu Mexicano dihapus.
+- Pengelolaan komunitas (logo, pengaturan, daftar host, pengajuan host, permintaan bergabung, anggota & undangan) dipindahkan ke `/communities/[id]` dan hanya dirender untuk host komunitas tersebut; pemain biasa tidak melihatnya.
+- Penghapusan permanen di daftar match host dihapus. Pembatalan tetap lewat kartu **Aksi** di detail laga; hapus data khusus tetap milik Super Admin.
+
+### "Pertandingan Saya" lebih lengkap
+- `getMyMatches` kini menyertakan permohonan slot `pending`/`rejected` dan pertandingan yang dibuat pengguna sebagai host (termasuk laga tanpa baris peserta). `OpenMatchDetail.viewerParticipationStatus` menandai status keikutsertaan.
+- `/matches/mine` menampilkan bagian **Permohonan Slot Menunggu** dan **Permohonan Slot Ditolak**. Kartu laga yang dibuat pengguna tetap memakai bagian normal dengan lencana **Anda buat**.
+
+### Nama host dan kartu Aksi
+- Kartu **Jadwal Pertandingan Terdekat** di beranda dan daftar **Pertandingan Mendatang** di dasbor pemain kini menampilkan nama host.
+- Isi kartu **Aksi** di detail laga disatukan dalam satu variabel `actionCardContent` yang dipakai versi mobile (bawah) dan desktop (sidebar). Tombol **Batalkan Pertandingan** kini juga tersedia di mobile untuk host/peserta.
+
+### Hapus per match di panel rotasi/Mexicano
+- Setiap kartu match di panel rotasi mendapat tombol **Hapus**. Match draft dibuang dari susunan lokal; match tersimpan dikirim ke `DELETE /api/host/matches/[id]`.
+- Migrasi **00095** memperbarui RPC `admin_delete_match`: host boleh menghapus match yang hasilnya masih `pending`, tetapi hasil `confirmed`, `under_review`, atau `disputed` ditolak dengan pesan jelas. Tombol tetap terlihat agar host tahu alasannya; Super Admin tetap tanpa batas. Migrasi sudah diterapkan di database live dan tercatat di `schema_migrations` (`npm run audit:migrations` → bersih).
+
+### Verifikasi
+- `npx tsc --noEmit` bersih. `npm run test:unit` diperbarui untuk menghapus acuan ke scheduler/hub lama dan menambah pengujian alur baru; sisa kegagalan hanya tes lama yang tidak terkait (admin settings, liga, footer) dan sudah gagal sebelum perubahan ini.

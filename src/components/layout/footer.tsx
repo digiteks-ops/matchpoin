@@ -2,25 +2,44 @@ import React from "react";
 import Link from "next/link";
 import { Logo } from "./logo";
 import { SocialLinks } from "./social-links";
-import { MapPin, ShieldCheck, Heart, User, LogIn, UserPlus, Trophy, Users } from "lucide-react";
+import { MapPin, Heart, User, LogIn, UserPlus, Trophy, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+
+const mainLinks = [
+  { href: "/", label: "Beranda" },
+  { href: "/players", label: "Cari Pemain (Direktori)" },
+  { href: "/leaderboard", label: "Leaderboard" },
+];
+
+const accountLinks = [
+  { href: "/profile", label: "Profil Saya", icon: User },
+  { href: "/player", label: "Dasbor Pemain", icon: Heart },
+  { href: "/tournament", label: "Turnamen", icon: Trophy },
+  { href: "/communities", label: "Liga Komunitas", icon: Users },
+];
+
+const legalLinks = [
+  { href: "/privacy", label: "Kebijakan Privasi" },
+  { href: "/terms", label: "Ketentuan Layanan" },
+  { href: "/privacy#hapus-data", label: "Hapus Data" },
+];
 
 export async function Footer() {
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
   return (
-    <footer className="border-t border-line bg-[#0B1F44] text-white">
-      <div className="page-shell py-12 md:py-16">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+    <footer className="border-t border-line bg-ink text-white">
+      <div className="page-shell py-8 md:py-14">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)] md:gap-8 lg:gap-12">
           {/* Brand Info */}
-          <div className="md:col-span-2 space-y-4">
+          <div className="min-w-0 space-y-4">
             <Logo variant="dark" />
-            <p className="text-slate-300 text-sm max-w-sm leading-relaxed">
+            <p className="text-sm leading-relaxed text-slate-300">
               Platform matchmaking dan rating independen komunitas tenis pertama di Makassar, menghubungkan pemain untuk bertanding secara adil, terjadwal, dan kompetitif.
             </p>
-            <div className="flex items-center gap-2 text-xs text-matchpoin-tennis font-medium">
-              <MapPin className="w-4 h-4" />
+            <div className="flex items-start gap-2 text-xs font-medium text-matchpoin-tennis">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
               <span>Fokus Peluncuran Awal: Kota Makassar, Sulawesi Selatan</span>
             </div>
             <div className="space-y-2 pt-1">
@@ -32,92 +51,89 @@ export async function Footer() {
           </div>
 
           {/* Navigasi Utama */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="min-w-0 space-y-3">
+            <h4 className="whitespace-nowrap text-xs font-bold uppercase tracking-wider text-slate-400">
               Menu Utama
             </h4>
             <ul className="space-y-2 text-sm text-slate-300">
-              <li>
-                <Link href="/" className="hover:text-matchpoin-tennis transition-colors">
-                  Beranda
-                </Link>
-              </li>
-              <li>
-                <Link href="/players" className="hover:text-matchpoin-tennis transition-colors">
-                  Cari Pemain (Direktori)
-                </Link>
-              </li>
-              <li>
-                <Link href="/leaderboard" className="hover:text-matchpoin-tennis transition-colors">
-                  Leaderboard
-                </Link>
-              </li>
+              {mainLinks.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className="whitespace-nowrap transition-colors hover:text-matchpoin-tennis"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
           {/* AKUN SAYA - Dynamic based on auth status */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="min-w-0 space-y-3">
+            <h4 className="whitespace-nowrap text-xs font-bold uppercase tracking-wider text-slate-400">
               AKUN SAYA
             </h4>
             {user ? (
               <ul className="space-y-2 text-sm text-slate-300">
+                {accountLinks.map((link) => {
+                  const Icon = link.icon;
+                  return (
+                    <li key={link.href}>
+                      <Link
+                        href={link.href}
+                        className="flex items-center gap-2 whitespace-nowrap transition-colors hover:text-matchpoin-tennis"
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        {link.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <ul className="space-y-2 text-sm text-slate-300">
                 <li>
-                  <Link href="/profile" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
-                    <User className="w-4 h-4" />
-                    Profil Saya
+                  <Link
+                    href="/login"
+                    className="flex items-center gap-2 whitespace-nowrap transition-colors hover:text-matchpoin-tennis"
+                  >
+                    <LogIn className="h-4 w-4 shrink-0" />
+                    Masuk
                   </Link>
                 </li>
                 <li>
-                  <Link href="/player" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
-                    <Heart className="w-4 h-4" />
-                    Dasbor Pemain
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/tournament" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
-                    <Trophy className="w-4 h-4" />
-                    Turnamen
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/communities" className="flex items-center gap-2 hover:text-matchpoin-tennis transition-colors">
-                    <Users className="w-4 h-4" />
-                    Liga Komunitas
+                  <Link
+                    href="/register"
+                    className="flex items-center gap-2 whitespace-nowrap transition-colors hover:text-matchpoin-tennis"
+                  >
+                    <UserPlus className="h-4 w-4 shrink-0" />
+                    Daftar Gratis
                   </Link>
                 </li>
               </ul>
-            ) : (
-              <div className="space-y-2">
-                <Link href="/login" className="flex items-center gap-2 text-sm text-slate-300 hover:text-matchpoin-tennis transition-colors">
-                  <LogIn className="w-4 h-4" />
-                  Masuk
-                </Link>
-                <Link href="/register" className="flex items-center gap-2 text-sm text-slate-300 hover:text-matchpoin-tennis transition-colors">
-                  <UserPlus className="w-4 h-4" />
-                  Daftar Gratis
-                </Link>
-              </div>
             )}
           </div>
         </div>
 
         {/* Bottom bar */}
-        <div className="mt-12 pt-8 border-t border-slate-800 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-          <p>
+        <div className="mt-8 flex flex-col gap-3 border-t border-slate-800 pt-5 text-xs text-slate-400 md:mt-12 md:flex-row md:items-center md:justify-between md:gap-6">
+          <p className="whitespace-nowrap">
             &copy; {new Date().getFullYear()} MATCHPOIN. Seluruh hak cipta dilindungi.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-            <Link href="/privacy" className="hover:text-matchpoin-tennis transition-colors">
-              Kebijakan Privasi
-            </Link>
-            <Link href="/terms" className="hover:text-matchpoin-tennis transition-colors">
-              Ketentuan Layanan
-            </Link>
-            <Link href="/privacy#hapus-data" className="hover:text-matchpoin-tennis transition-colors">
-              Hapus Data
-            </Link>
-            <span className="hidden sm:inline text-slate-600">Pantau Rating, Tingkatkan Permainan.</span>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 md:flex-nowrap">
+            {legalLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="whitespace-nowrap transition-colors hover:text-matchpoin-tennis"
+              >
+                {link.label}
+              </Link>
+            ))}
+            <span className="hidden whitespace-nowrap text-slate-600 lg:inline">
+              Pantau Rating, Tingkatkan Permainan.
+            </span>
           </div>
         </div>
       </div>

@@ -1,0 +1,28 @@
+# Keep production uploads small: only the app and its runtime assets are needed.
+# Leading slashes anchor these to the repo root so nested folders such as
+# src/lib/supabase are never excluded.
+/.next/
+/node_modules/
+/.video-build/
+/backups/
+/test-results/
+/playwright-report/
+/mysql/
+/supabase/
+/scripts/
+/tests/
+/docs/
+/matchpoin-v2/
+/matchpoin-v2-foundation/
+/.vscode/
+/.github/
+
+# Local-only artifacts and secrets
+*.log
+*.pptx
+*.docx
+*.tsbuildinfo
+/.env
+/.env*.local
+/public/matchpoin-*.mp4
+/public/matchpoin-reel-*.jpg

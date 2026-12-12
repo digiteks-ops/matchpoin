@@ -8,6 +8,7 @@ import {
   normalizeReferralCode,
 } from "@/lib/referral/referral-core.mjs";
 import { normalizeWhatsappNumber } from "@/lib/notifications/whatsapp-core.mjs";
+import { normalizeAvatarUrl } from "@/lib/profile/avatar-core.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +91,60 @@ export async function GET(request: Request) {
     console.error("OAuth player sync error:", err);
   }
 
+  const createdAt = data.user.created_at
+    ? new Date(data.user.created_at).getTime()
+    : 0;
+  const isNewAccount = createdAt > 0 && Date.now() - createdAt < 5 * 60 * 1000;
+
+  // Akun baru dari Google belum melewati formulir pendaftaran: belum ada
+  // pilihan Pemain/Host maupun kategori + MPR awal. Arahkan ke onboarding
+  // sebelum halaman tujuan agar datanya lengkap seperti pendaftaran email.
+  let needsOnboarding = false;
+  if (isNewAccount) {
+    try {
+      const admin = createAdminClient();
+      if (admin) {
+        const { data: rating } = await admin
+          .from("player_ratings")
+          .select("starting_rating_set_at")
+          .eq("user_id", data.user.id)
+          .maybeSingle();
+        needsOnboarding = !rating?.starting_rating_set_at;
+      }
+    } catch (err) {
+      console.error("OAuth onboarding check error:", err);
+    }
+  }
+
+  // Foto dari penyedia OAuth disalin ke `users.avatar_url` bila kolom itu masih
+  // kosong. Tanpa ini, halaman profil (yang hanya membaca tabel `users`) tidak
+  // pernah menampilkan foto akun Google, sementara navbar memakai metadata
+  // sebagai cadangan — tampilan jadi tidak konsisten.
+  try {
+    const admin = createAdminClient();
+    const oauthAvatar =
+      normalizeAvatarUrl(data.user.user_metadata?.picture) ??
+      normalizeAvatarUrl(data.user.user_metadata?.avatar_url);
+    if (admin && oauthAvatar) {
+      const { data: account } = await admin
+        .from("users")
+        .select("avatar_url")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (account && !account.avatar_url) {
+        const { error: avatarError } = await admin
+          .from("users")
+          .update({ avatar_url: oauthAvatar })
+          .eq("id", data.user.id);
+        if (avatarError) {
+          console.error("OAuth avatar sync error:", avatarError.message);
+        }
+      }
+    }
+  } catch (err) {
+    console.error("OAuth avatar sync error:", err);
+  }
+
   // OAuth dan tautan verifikasi email tidak melewati formulir pendaftaran lagi
   // di titik ini, jadi referral dan nomor WhatsApp dibaca dari metadata akun
   // (plus `ref` pada tautan OAuth) sebagai jalur cadangan trigger database.
@@ -128,10 +183,6 @@ export async function GET(request: Request) {
   // belum punya nomor disalin dari metadata pendaftaran, lalu diarahkan ke
   // formulir profil bila nomor itu tetap tidak tersedia.
   let needsWhatsapp = false;
-  const createdAt = data.user.created_at
-    ? new Date(data.user.created_at).getTime()
-    : 0;
-  const isNewAccount = createdAt > 0 && Date.now() - createdAt < 5 * 60 * 1000;
   if (isNewAccount) {
     try {
       const admin = createAdminClient();
@@ -166,6 +217,12 @@ export async function GET(request: Request) {
     await recordLastSeenServer(data.user.id);
   } catch (err) {
     console.error("OAuth last-seen error:", err);
+  }
+
+  if (needsOnboarding) {
+    return NextResponse.redirect(
+      `${origin}/pilih-kategori?next=${encodeURIComponent(safeNextPath)}`
+    );
   }
 
   if (needsWhatsapp) {

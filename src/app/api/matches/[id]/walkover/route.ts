@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiRole } from "@/lib/auth/guards";
 import { hasRole } from "@/lib/auth/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -100,7 +100,9 @@ export async function POST(
         metadata: {
           is_walkover: true,
           walkover_by: user.id,
-          walkover_reason: payload.reason || "Walkover",
+          // Batasi panjang alasan (audit 2026-12): klien bisa mengirim string
+          // raksasa yang masuk ke JSONB metadata tanpa batas.
+          walkover_reason: String(payload.reason ?? "").slice(0, 500) || "Walkover",
           photo_urls: [],
         },
       });
@@ -126,7 +128,7 @@ export async function POST(
       message: `WO dicatat. Tim ${payload.winnerTeam} menang 8–0. Rating tidak berubah.`,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Gagal mencatat WO.";
+    const message = safeApiErrorMessage(err, "Gagal mencatat WO.");
     logError("walkover.submit", err, { matchId: params.id, userId: user.id });
     return NextResponse.json({ success: false, message }, { status: 400 });
   }

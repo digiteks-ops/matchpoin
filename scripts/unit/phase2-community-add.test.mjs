@@ -34,16 +34,14 @@ test("kapasitas awal tetap mengikuti slot yang dibuka host", () => {
   assert.match(service, /Math\.max\(logicalPlayers, hostRows \+ openSlotsRaw\)/);
 });
 
-test("host boleh menambah pemain melebihi slot awal; kapasitas diperluas", () => {
-  // Slot awal hanya patokan: penambahan pemain komunitas tidak lagi ditolak
-  // dengan pesan "Slot tersisa ...".
-  assert.doesNotMatch(service, /Slot tersisa \$\{remainingSlots\}/);
-  assert.match(
-    service,
-    /const targetCapacity = Math\.max\(context\.capacity, context\.confirmedCount \+ requested\.length\)/
-  );
-  assert.match(service, /if \(targetCapacity > context\.capacity\) \{/);
-  assert.match(service, /max_players: targetCapacity/);
+test("slot pertandingan dikunci setelah dibuat; pemain komunitas tidak memperluas kapasitas", () => {
+  // Jumlah slot ditetapkan saat pertandingan dibuat. Menambah pemain komunitas
+  // hanya boleh mengisi sisa slot, tidak mengubah kapasitas.
+  assert.match(service, /const availableSlots = Math\.max\(0, context\.capacity - context\.confirmedCount\)/);
+  assert.match(service, /if \(requested\.length > availableSlots\) \{/);
+  assert.match(service, /const targetCapacity = context\.capacity/);
+  assert.doesNotMatch(service, /if \(targetCapacity > context\.capacity\) \{/);
+  assert.doesNotMatch(service, /max_players: targetCapacity/);
 });
 
 test("duplikat, rentang MPR, dan gender tetap dihormati", () => {
@@ -71,6 +69,19 @@ test("panel hanya tampil untuk host pada Open Match dengan slot tersisa", () => 
   assert.match(detail, /match\.communityId/);
   assert.match(detail, /match\.availableSlots > 0/);
   assert.match(panel, /\/api\/matches\/\$\{matchId\}\/community-players/);
+});
+
+test("rotasi menampilkan menu tambah pemain komunitas saat slot masih kosong", () => {
+  // Panel tambah pemain dirender di dalam kartu Pemain terdaftar (rotasi),
+  // lalu versi mandiri hanya untuk pertandingan non-rotasi.
+  const firstPanel = detail.indexOf("<MatchCommunityAddPanel");
+  const standaloneMatch = detail.match(/\{!isRotation &&\s*viewer\.isOrganizer/);
+  assert.ok(firstPanel >= 0, "panel tambah pemain komunitas harus ada");
+  assert.ok(
+    standaloneMatch && (standaloneMatch.index ?? 0) > firstPanel,
+    "panel di kartu rotasi harus muncul sebelum panel mandiri non-rotasi"
+  );
+  assert.match(detail, /Setelah jumlah pemain diubah dan masih ada slot kosong/);
 });
 
 test("host memilih Tim A atau Tim B saat menambah pemain ganda", () => {

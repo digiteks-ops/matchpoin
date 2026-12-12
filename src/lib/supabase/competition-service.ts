@@ -1,8 +1,8 @@
-import "server-only";
+﻿import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { leagueClassOfRating, leagueTeamRating } from "@/lib/tournaments/league-core.mjs";
-import { buildQualificationStandings } from "@/lib/tournaments/qualification-core.mjs";
+import { leagueClassOfRating } from "@/lib/tournaments/league-core.mjs";
+import { buildGlobalStandings } from "@/lib/tournaments/qualification-core.mjs";
 
 export interface TournamentListItem {
   id: string;
@@ -251,33 +251,39 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
   if (error) throw new Error(`Gagal memuat turnamen: ${error.message}`);
   if (!league) return { league: null, participants: [], standings: [] };
 
-  const [{ data: entries, error: entryError }, { data: qualificationMatches, error: matchError }] =
-    await Promise.all([
-      data
-        .from("tournament_participants")
-        .select("entry_id, user_id, joined_at, status")
-        .eq("tournament_id", league.id)
-        .in("status", ["accepted", "confirmed"])
-        .order("joined_at", { ascending: true }),
-      // Kualifikasi memakai pertandingan yang dicatat Host Komunitas, bukan
-      // pertandingan liga biasa. Hasil yang belum dikonfirmasi tidak dihitung.
-      data
-        .from("matches")
-        .select(
-          "id, metadata, match_results(team1_score, team2_score, winner_team, status), match_participants(user_id, team, left_at)"
-        )
-        .not("community_id", "is", null)
-        .limit(20000),
-    ]);
-  if (entryError) throw new Error(`Gagal memuat peserta turnamen: ${entryError.message}`);
+  // Klasemen bersifat global: SEMUA pertandingan terkonfirmasi pada kategori
+  // ini dihitung, baik yang dibuat Host Komunitas maupun pemain biasa. Tidak
+  // ada pendaftaran khusus; pemain yang punya hasil langsung masuk klasemen.
+  // `match_results!inner` + filter status membuat hanya pertandingan yang sudah
+  // dikonfirmasi yang diambil, sehingga payload jauh lebih kecil.
+  const { data: qualificationMatches, error: matchError } = await data
+    .from("matches")
+    .select(
+      "id, metadata, match_results!inner(team1_score, team2_score, winner_team, status), match_participants(user_id, team, left_at)"
+    )
+    .eq("match_results.status", "confirmed")
+    .filter("metadata->>category", "eq", category)
+    .limit(20000);
   if (matchError) throw new Error(`Gagal memuat pertandingan kualifikasi: ${matchError.message}`);
 
-  const userIds = Array.from(new Set((entries ?? []).map((entry) => entry.user_id)));
-  const { data: players } = userIds.length
-    ? await supabase
+  // Kumpulkan pemain dari pertandingan kategori ini, lalu ambil profil publik.
+  const userIds = new Set<string>();
+  for (const match of qualificationMatches ?? []) {
+    for (const participant of (match.match_participants ?? []) as Array<{
+      user_id?: string | null;
+      left_at?: string | null;
+    }>) {
+      if (participant?.user_id && !participant.left_at) userIds.add(participant.user_id);
+    }
+  }
+  const userIdList = Array.from(userIds);
+  const { data: players } = userIdList.length
+    ? await data
         .from("public_players")
-        .select("user_id, display_name, full_name, avatar_url, province, city_name, self_assessed_level, current_rating")
-        .in("user_id", userIds)
+        .select(
+          "user_id, display_name, full_name, avatar_url, province, city_name, self_assessed_level, current_rating"
+        )
+        .in("user_id", userIdList)
     : { data: [] as Array<Record<string, unknown>> };
   const playerById = new Map(
     (players ?? []).map((player) => [
@@ -295,39 +301,23 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
     ])
   );
 
-  const entryKey = (entry: { entry_id: string | null; user_id: string }) =>
-    entry.entry_id ?? entry.user_id;
-
-  const byEntry = new Map<string, Array<{ user_id: string; joined_at: string | null }>>();
-  for (const entry of entries ?? []) {
-    const key = entryKey(entry);
-    const list = byEntry.get(key) ?? [];
-    list.push({ user_id: entry.user_id, joined_at: entry.joined_at });
-    byEntry.set(key, list);
-  }
-
-  const participants = (entries ?? []).map((entry) => {
-    const player = playerById.get(entry.user_id);
-    const rating =
-      player?.current_rating === null || player?.current_rating === undefined
-        ? null
-        : Number(player.current_rating);
-    return {
-      entryId: entryKey(entry),
-      userId: entry.user_id,
-      name: player?.display_name || player?.full_name || "Pemain MATCHPOIN",
-      avatarUrl: player?.avatar_url ?? null,
-      province: player?.province ?? null,
-      cityName: player?.city_name ?? null,
-      joinedAt: entry.joined_at,
-      rating: rating !== null && Number.isFinite(rating) ? rating : null,
-    };
+  const qualification = buildGlobalStandings({
+    category,
+    doubles: category.includes("doubles"),
+    matches: qualificationMatches ?? [],
+    ratings: new Map(
+      (players ?? []).map((player) => [
+        player.user_id as string,
+        player.current_rating as number | string | null,
+      ])
+    ),
   });
 
   const mapStanding = (
     entryId: string,
-    values?: {
-      position: number | null;
+    row: {
+      userIds: string[];
+      position: number;
       played: number;
       won: number;
       lost: number;
@@ -336,50 +326,35 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
       game_diff: number;
       points: number;
       needs_tiebreak: boolean;
-    },
-    fallbackRank = 0
+      rating: number | null;
+    }
   ) => {
-    const entryPlayers = byEntry.get(entryId) ?? [];
-    const first = entryPlayers[0] ? playerById.get(entryPlayers[0].user_id) : undefined;
-    const name = entryPlayers
-      .map((entry) => playerById.get(entry.user_id)?.display_name)
-      .filter((value): value is string => Boolean(value))
-      .join(" & ");
-    // Kelas liga tidak dipilih pemain: ditentukan dari MPR hasil pertandingan.
-    // Tim ganda memakai rata-rata MPR kedua pemain.
-    const teamRating = leagueTeamRating(
-      entryPlayers.map((entry) => playerById.get(entry.user_id)?.current_rating ?? null)
-    );
+    const entryPlayers = row.userIds
+      .map((userId) => playerById.get(userId))
+      .filter((player): player is NonNullable<typeof player> => Boolean(player));
+    const names = entryPlayers
+      .map((player) => player.display_name || player.full_name)
+      .filter((value): value is string => Boolean(value));
+    const first = entryPlayers[0];
     return {
       entryId,
-      name: name || first?.full_name || "Peserta",
+      name: names.join(" & ") || "Peserta",
       avatarUrl: first?.avatar_url ?? null,
       province: first?.province ?? null,
       cityName: first?.city_name ?? null,
-      points: Number(values?.points ?? 0),
-      wins: Number(values?.won ?? 0),
-      losses: Number(values?.lost ?? 0),
-      matchesPlayed: Number(values?.played ?? 0),
-      gamesFor: Number(values?.games_won ?? 0),
-      gamesAgainst: Number(values?.games_lost ?? 0),
-      gameDiff: Number(values?.game_diff ?? 0),
-      rank: Number(values?.position && values.position > 0 ? values.position : fallbackRank),
-      needsTiebreak: Boolean(values?.needs_tiebreak),
-      level: leagueClassOfRating(teamRating),
-      rating: teamRating,
+      points: Number(row.points ?? 0),
+      wins: Number(row.won ?? 0),
+      losses: Number(row.lost ?? 0),
+      matchesPlayed: Number(row.played ?? 0),
+      gamesFor: Number(row.games_won ?? 0),
+      gamesAgainst: Number(row.games_lost ?? 0),
+      gameDiff: Number(row.game_diff ?? 0),
+      rank: Number(row.position ?? 0),
+      needsTiebreak: Boolean(row.needs_tiebreak),
+      level: leagueClassOfRating(row.rating),
+      rating: row.rating,
     };
   };
-
-  const qualification = buildQualificationStandings({
-    category,
-    doubles: category.includes("doubles"),
-    entries: (entries ?? []).map((entry) => ({
-      entryId: entryKey(entry),
-      userId: entry.user_id,
-      rating: playerById.get(entry.user_id)?.current_rating ?? null,
-    })),
-    matches: qualificationMatches ?? [],
-  });
 
   return {
     league: {
@@ -392,23 +367,34 @@ export async function getLeagueOverview(category: string): Promise<LeagueOvervie
       status: league.status,
       max_participants: league.max_participants,
     },
-    participants,
+    participants: qualification.map((row) => ({
+      entryId: row.entryId,
+      userId: row.userIds[0] ?? row.entryId,
+      name:
+        row.userIds
+          .map((userId) => playerById.get(userId)?.display_name || playerById.get(userId)?.full_name)
+          .filter((value): value is string => Boolean(value))
+          .join(" & ") || "Pemain MATCHPOIN",
+      avatarUrl: playerById.get(row.userIds[0] ?? "")?.avatar_url ?? null,
+      province: playerById.get(row.userIds[0] ?? "")?.province ?? null,
+      cityName: playerById.get(row.userIds[0] ?? "")?.city_name ?? null,
+      joinedAt: null,
+      rating: row.rating,
+    })),
     standings: qualification.map((row) =>
-      mapStanding(
-        row.entryId,
-        {
-          position: row.rank,
-          played: row.played,
-          won: row.wins,
-          lost: row.losses,
-          games_won: row.gamesFor,
-          games_lost: row.gamesAgainst,
-          game_diff: row.gameDiff,
-          points: 0,
-          needs_tiebreak: false,
-        },
-        row.rank
-      )
+      mapStanding(row.entryId, {
+        userIds: row.userIds,
+        position: row.rank,
+        played: row.played,
+        won: row.wins,
+        lost: row.losses,
+        games_won: row.gamesFor,
+        games_lost: row.gamesAgainst,
+        game_diff: row.gameDiff,
+        points: 0,
+        needs_tiebreak: false,
+        rating: row.rating,
+      })
     ),
   };
 }

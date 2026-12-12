@@ -9,7 +9,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getConversation, markConversationRead, sendChatMessage } from "@/lib/services/chat-service";
-import { ERROR_GENERIC, logError } from "@/lib/errors";
+import { ERROR_GENERIC, logError, safeApiErrorMessage } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +69,7 @@ export async function GET(
   } catch (err) {
     logError("chat.messages.list", err, { conversationId: params.conversationId, userId: user.id });
     return NextResponse.json(
-      { success: false, message: err instanceof Error ? err.message : ERROR_GENERIC },
+      { success: false, message: safeApiErrorMessage(err, ERROR_GENERIC) },
       { status: 400 }
     );
   }
@@ -93,6 +94,10 @@ export async function POST(
     );
   }
 
+  // Rate limit (audit Phase 1): cegah spam pesan chat.
+  const limited = await enforceRateLimit(`chat:${user.id}`, 20, 60);
+  if (limited) return limited;
+
   let payload: { content?: unknown };
   try {
     payload = (await request.json()) as typeof payload;
@@ -116,7 +121,7 @@ export async function POST(
   } catch (err) {
     logError("chat.messages.send", err, { conversationId: params.conversationId, userId: user.id });
     return NextResponse.json(
-      { success: false, message: err instanceof Error ? err.message : ERROR_GENERIC },
+      { success: false, message: safeApiErrorMessage(err, ERROR_GENERIC) },
       { status: 400 }
     );
   }

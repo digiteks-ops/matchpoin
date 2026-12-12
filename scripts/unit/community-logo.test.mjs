@@ -173,7 +173,7 @@ test("community logos appear on community, match, and leaderboard surfaces", asy
   const listPage = await read("src/app/communities/page.tsx");
   assert.match(listPage, /<CommunityLogo/);
 
-  const matchCard = await read("src/app/matches/page.tsx");
+  const matchCard = await read("src/components/matches/match-browser.tsx");
   assert.match(matchCard, /communityLogoUrl/);
   assert.match(matchCard, /<CommunityLogo/);
 

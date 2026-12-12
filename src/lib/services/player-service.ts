@@ -125,7 +125,8 @@ export async function ensurePlayerRecordsWithClient(
     .maybeSingle();
 
   // Kategori saat mendaftar menentukan MPR awal. Tanpa kategori (mis. OAuth),
-  // rating awal default 1000 dan halaman pilih-kategori masih bisa menetapkannya.
+  // rating awal default 1500 (Novice) dan halaman pilih-kategori masih bisa
+  // menetapkannya.
   const startingRating = mprInitialRating(startingLevel);
 
   if (!existingRating) {

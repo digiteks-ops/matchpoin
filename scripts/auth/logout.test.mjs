@@ -18,7 +18,6 @@ const sourcePath = (relativePath) => resolve(projectRoot, relativePath);
 test("post-logout target is an existing login page", async () => {
   assert.equal(POST_LOGOUT_PATH, "/login");
   await access(sourcePath("src/app/(auth)/login/page.tsx"));
-  await access(sourcePath("src/app/mysql/auth/login/page.tsx"));
 });
 
 test("logout route exists and clears Supabase session cookies", async () => {
@@ -42,9 +41,8 @@ test("desktop and mobile nav share the working logout handler and links", async 
   assert.match(source, /const registerHref = "\/register"/);
   assert.match(source, /window\.location\.assign\("\/auth\/logout"\)/);
 
-  // Desktop button and mobile drawer both use the same handler.
+  // Desktop and mobile share one dropdown item and the same handler.
   assert.match(source, /onClick=\{handleLogout\}/);
-  assert.match(source, /handleLogout\(\);/);
 });
 
 test("protected pages cannot be reached without a session", () => {
@@ -57,15 +55,6 @@ test("protected pages cannot be reached without a session", () => {
     "/matches/abc/result",
     "/admin",
     "/admin/settings",
-    "/mysql/dashboard",
-    "/mysql/profile",
-    "/mysql/profile/edit",
-    "/mysql/my-matches",
-    "/mysql/invites",
-    "/mysql/notifications",
-    "/mysql/matches/new",
-    "/mysql/matches/abc/result",
-    "/mysql/admin",
   ];
 
   for (const pathname of protectedPaths) {
@@ -91,16 +80,6 @@ test("public pages stay reachable without a session", () => {
     "/leaderboard",
     "/tournaments",
     "/league",
-    "/mysql/auth/login",
-    "/mysql/auth/register",
-    "/mysql/auth/forgot-password",
-    "/mysql/players",
-    "/mysql/players/abc",
-    "/mysql/matches",
-    "/mysql/matches/abc",
-    "/mysql/leaderboard",
-    "/mysql/league",
-    "/mysql/tournaments",
   ];
 
   for (const pathname of publicPaths) {
@@ -109,14 +88,10 @@ test("public pages stay reachable without a session", () => {
 });
 
 test("login redirects target routes that exist", async () => {
-  assert.equal(loginPathFor("/mysql/dashboard"), "/login");
   assert.equal(loginPathFor("/dashboard"), "/login");
-  assert.equal(registerPathFor("/mysql/dashboard"), "/register");
   assert.equal(registerPathFor("/dashboard"), "/register");
 
-  await access(sourcePath("src/app/mysql/auth/login/page.tsx"));
   await access(sourcePath("src/app/(auth)/login/page.tsx"));
-  await access(sourcePath("src/app/mysql/auth/register/page.tsx"));
   await access(sourcePath("src/app/(auth)/register/page.tsx"));
 });
 

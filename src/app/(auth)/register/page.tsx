@@ -254,7 +254,7 @@ export default function RegisterPage() {
           <div className="flex justify-center mb-2">
             <Logo showText={false} />
           </div>
-          <CardTitle className="text-2xl font-bold font-heading text-ink">
+          <CardTitle className="text-xl font-bold font-heading text-ink sm:text-2xl">
             Daftar Akun MATCHPOIN
           </CardTitle>
           <CardDescription>
@@ -430,7 +430,9 @@ export default function RegisterPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="email">Alamat Email</Label>
+                <Label htmlFor="email">
+                  Alamat Email <span className="text-rose-600">*</span>
+                </Label>
                 <Input
                   id="email"
                   type="email"
@@ -440,7 +442,19 @@ export default function RegisterPage() {
                   required
                   autoComplete="email"
                   disabled={isLoading}
+                  aria-describedby="email-verification-note"
                 />
+                <p
+                  id="email-verification-note"
+                  className="flex items-start gap-1.5 text-[11px] leading-snug text-slate-500"
+                >
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    <strong className="font-semibold text-slate-700">Wajib diisi.</strong>{" "}
+                    Kami mengirim tautan verifikasi ke email ini. Akun baru dapat
+                    digunakan setelah email diverifikasi.
+                  </span>
+                </p>
               </div>
 
               <div className="space-y-2">

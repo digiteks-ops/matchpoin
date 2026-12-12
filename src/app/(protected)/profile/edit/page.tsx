@@ -40,13 +40,17 @@ export default function EditProfilePage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [requiresPhone, setRequiresPhone] = useState(false);
+  const [nextPath, setNextPath] = useState("/profile");
 
   // OAuth baru diarahkan ke sini dengan ?required=phone. Nomor WhatsApp wajib
   // dilengkapi sebelum akun dipakai.
   useEffect(() => {
-    setRequiresPhone(
-      new URLSearchParams(window.location.search).get("required") === "phone"
-    );
+    const params = new URLSearchParams(window.location.search);
+    setRequiresPhone(params.get("required") === "phone");
+    const rawNext = params.get("next") || "";
+    if (rawNext.startsWith("/") && !rawNext.startsWith("//")) {
+      setNextPath(rawNext);
+    }
   }, []);
 
   // Form State
@@ -244,7 +248,7 @@ const loadProfile = useCallback(async () => {
 
       setSuccessMessage("Profil Anda berhasil disimpan!");
       setTimeout(() => {
-        router.push("/profile");
+        router.push(nextPath);
         router.refresh();
       }, 1200);
     } catch (err: any) {
@@ -325,7 +329,7 @@ const loadProfile = useCallback(async () => {
                       alt={fullName}
                       width={80}
                       height={80}
-                      className="rounded-full object-cover border-2 border-slate-200 shadow-sm"
+                      className="h-20 w-20 rounded-full object-cover border-2 border-slate-200 shadow-sm"
                     />
                   ) : (
                     <div className="w-20 h-20 rounded-full bg-matchpoin-navy text-white flex items-center justify-center text-2xl font-bold font-heading">

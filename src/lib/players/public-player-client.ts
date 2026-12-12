@@ -13,7 +13,13 @@ export interface SupabasePublicPlayer {
   preferredHand: "right" | "left";
   backhand: "one_handed" | "two_handed";
   playFrequency: "daily" | "weekly" | "biweekly" | "monthly" | "occasional" | null;
-  selfAssessedLevel: "beginner" | "intermediate" | "advanced" | null;
+  selfAssessedLevel:
+    | "novice"
+    | "beginner"
+    | "intermediate"
+    | "upper-intermediate"
+    | "advanced"
+    | null;
   playingSince: string | null;
   preferredCategories: string[];
   preferredTimes: string[];
@@ -31,6 +37,8 @@ export interface SupabasePublicPlayer {
   isVerifiedPlayer: boolean;
   /** Waktu login terakhir (ISO 8601); null bila belum pernah tercatat. */
   lastSeenAt: string | null;
+  /** Total EXP pemain (level diturunkan di sisi klien); null bila view lama. */
+  totalExp?: number | null;
 }
 
 export interface SupabasePlayerCity {

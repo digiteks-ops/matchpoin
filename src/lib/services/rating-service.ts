@@ -1,8 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
+import { hasRole } from "@/lib/auth/roles";
 import { matchProofObjectExists, signMatchProofUrls } from "@/lib/storage/supabase";
 import {
+  notifyResultAuditAdmins,
   notifyResultConfirmed,
   notifyResultDisputed,
   notifyResultResolved,
@@ -473,11 +476,30 @@ export async function submitMatchResult(
     )
     .slice(0, 3);
 
+  // Audit 2026-12: hanya object key bucket sendiri (matches/<matchId>/proof/
+  // <userId>/...) atau URL Supabase yang sah. URL eksternal arbitrary bisa
+  // dipakai menyisipkan pelacak/pixel ke halaman hasil milik pemain lain.
+  // Format lama (sebelum bucket privat, URL publik absolut) tetap diterima.
   const photos = (input.photoUrls ?? [])
     .map((url) => (typeof url === "string" ? url.trim() : ""))
-    .filter((url) => url.length > 0);
+    .filter((url) => url.length > 0)
+    .filter(
+      (url) =>
+        (url.startsWith(`matches/${input.matchId}/proof/${userId}/`) && !url.includes("..")) ||
+        /^https:\/\/[a-z0-9]+\.supabase\.co\//i.test(url)
+    )
+    .slice(0, 6);
 
-  const photoRequired = !asAdmin && match.organizer_id !== userId;
+  let isVerifiedHost = false;
+  if (!asAdmin && match.organizer_id === userId) {
+    try {
+      const roles = await getUserRoles(userId);
+      isVerifiedHost = hasRole(roles, "host");
+    } catch {
+      isVerifiedHost = false;
+    }
+  }
+  const photoRequired = !asAdmin && !(match.organizer_id === userId && isVerifiedHost);
   if (photoRequired) {
     if (proofs.length === 0) {
       throw new Error("Foto bukti hasil pertandingan wajib diunggah sebelum mengirim hasil.");
@@ -563,6 +585,14 @@ export async function submitMatchResult(
       userId,
       [...team1, ...team2].map((participant) => participant.user_id)
     );
+    notifyResultAuditBestEffort(
+      input.matchId,
+      match.title ?? "Pertandingan",
+      teamSnapshot,
+      userId,
+      match.organizer_id,
+      `${input.team1Score}-${input.team2Score}`
+    );
   }
 
   return toMatchResultView(data as MatchResultRow);
@@ -621,6 +651,14 @@ export async function submitMatchResult(
       userId,
       [...team1, ...team2].map((participant) => participant.user_id)
     );
+    notifyResultAuditBestEffort(
+      input.matchId,
+      match.title ?? "Pertandingan",
+      teamSnapshot,
+      userId,
+      match.organizer_id,
+      `${input.team1Score}-${input.team2Score}`
+    );
   }
 
   return toMatchResultView(data as MatchResultRow);
@@ -654,6 +692,31 @@ async function notifyOpponentsResultSubmitted(
   } catch (error) {
     logError("result.submit.notify.whatsapp", error, { matchId });
   }
+}
+
+/**
+ * Notifikasi audit ke super admin: pisahkan skor yang dikirim host dari skor
+ * yang dikirim pemain (non-host) untuk random check foto bukti.
+ */
+function notifyResultAuditBestEffort(
+  matchId: string,
+  matchTitle: string,
+  teamSnapshot: MatchResultTeamSnapshot,
+  submitterId: string,
+  organizerId: string | null,
+  score: string
+): void {
+  const submitterName =
+    [...teamSnapshot.team1, ...teamSnapshot.team2].find(
+      (player) => player.userId === submitterId
+    )?.name ?? "Pemain";
+  void notifyResultAuditAdmins({
+    matchId,
+    matchTitle,
+    score,
+    submitterName,
+    submittedByHost: Boolean(organizerId && organizerId === submitterId),
+  }).catch((error) => logError("result.submit.audit_notify", error, { matchId }));
 }
 
 /**
@@ -896,11 +959,14 @@ export async function getMatchRatingChanges(matchId: string): Promise<MatchRatin
  * ganti pemenang). Elo diputar ulang secara kronologis dari rating awal, lalu
  * setiap baris riwayat diperbarui (old/new/delta) dan player_ratings diselaraskan.
  */
-async function recalculatePlayersFromHistory(
+export async function recalculatePlayersFromHistory(
   userIds: string[],
   client?: SupabaseClient
 ): Promise<void> {
   const supabase = client ?? createClient();
+  // S-2 (audit 2026-12): RPC recalculasi rating hanya boleh berjalan lewat
+  // service-role client (grant authenticated dicabut di 00079).
+  const writer = createAdminClient() ?? supabase;
 
   const seen = new Set<string>();
   for (const userId of userIds) {
@@ -972,7 +1038,7 @@ async function recalculatePlayersFromHistory(
       };
     });
 
-    const { error } = await supabase.rpc("mpr_recalculate_player_history", {
+    const { error } = await writer.rpc("mpr_recalculate_player_history", {
       p_user_id: userId,
       p_rating: recalc.rating,
       p_valid_match_count: recalc.validMatches,
@@ -983,7 +1049,7 @@ async function recalculatePlayersFromHistory(
     if (error) {
       logError("rating.recalc.history", error, { userId });
       // Fallback: selaraskan rating pemain saja bila RPC baru belum diterapkan.
-      const { error: fallbackError } = await supabase.rpc("mpr_set_player_rating", {
+      const { error: fallbackError } = await writer.rpc("mpr_set_player_rating", {
         p_user_id: userId,
         p_rating: recalc.rating,
         p_valid_match_count: recalc.validMatches,
@@ -1106,6 +1172,11 @@ export async function applyVerifiedMatchRatings(
   client?: SupabaseClient
 ): Promise<ApplyRatingResponse> {
   const supabase = client ?? createClient();
+  // S-2 (audit 2026-12): semua tulis rating melewati service-role client.
+  // Grant EXECUTE RPC rating dicabut dari authenticated (00079), jadi klien
+  // pengguna tidak lagi bisa menulis rating — tulis wajib lewat writer ini.
+  // Klien pengguna tetap dipakai untuk baca (konteks match, riwayat).
+  const writer = createAdminClient() ?? supabase;
 
   const { supabase: _s, match, meta, category, team1, team2 } = await getMatchContext(matchId, supabase);
 
@@ -1309,7 +1380,7 @@ export async function applyVerifiedMatchRatings(
   // Terapkan SEMUA perubahan rating satu pertandingan dalam satu transaksi
   // database. Bila migrasi batch belum diterapkan, jatuh kembali ke RPC
   // per-pemain agar hasil tidak hilang.
-  const { error: batchError } = await supabase.rpc("apply_match_rating_changes", {
+  const { error: batchError } = await writer.rpc("apply_match_rating_changes", {
     p_match_id: matchId,
     p_changes: ratingChanges,
   });
@@ -1320,7 +1391,7 @@ export async function applyVerifiedMatchRatings(
     // Fallback: tulis langsung per pemain. RPC batch baru mungkin belum
     // diterapkan di proyek lama; jalur ini tetap menyimpan hasil.
     for (const change of ratingChanges) {
-      const { error: historyError } = await supabase.from("rating_history").insert({
+      const { error: historyError } = await writer.from("rating_history").insert({
         user_id: change.user_id,
         match_id: matchId,
         old_rating: change.old_rating,
@@ -1347,7 +1418,7 @@ export async function applyVerifiedMatchRatings(
         );
       }
 
-      const { error: updateError } = await supabase
+      const { error: updateError } = await writer
         .from("player_ratings")
         .update({
           current_rating: change.new_rating,

@@ -27,8 +27,10 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlayerPicker, type PlayerOption } from "@/components/matches/player-picker";
 import { createClient } from "@/lib/supabase/client";
+import { MPR_MIN, MPR_MAX } from "@/lib/rating/mpr-core.mjs";
 import { DEFAULT_CITY_NAME, DEFAULT_PROVINCE } from "@/lib/constants/location";
 import { ERROR_NETWORK, isOffline, logError } from "@/lib/errors";
+import { formatRatingValue } from "@/lib/players/player-name-core.mjs";
 import { timeToMinutes, toPlatformIsoString } from "@/lib/utils";
 import {
   HOST_ROLE_LABELS,
@@ -43,7 +45,6 @@ import {
 } from "@/lib/matches/constants";
 import {
   defaultOpenSlotsForKind,
-  logicalPlayersForKind,
   minOpenSlotsForKind,
   minimumPlayersForKind,
   type MatchFormat,
@@ -80,10 +81,10 @@ export interface MatchWizardProps {
 // dengan peran host agar pembuatan pertandingan lebih cepat.
 const STEPS = [
   { id: 1, title: "Format", hint: "Komunitas dan jenis pertandingan" },
-  { id: 2, title: "Mode & Pemain", hint: "Open Match / Tantang, slot & pemain" },
+  { id: 2, title: "Mode & Pemain", hint: "Open Match / Ajak Sparring, slot & pemain" },
   { id: 3, title: "Jadwal & Lokasi", hint: "Tanggal, jam, durasi, lapangan" },
   { id: 4, title: "Peserta", hint: "Privasi, gender, rentang MPR" },
-  { id: 5, title: "Pengulangan & Host", hint: "Jadwal berulang dan peran host" },
+  { id: 5, title: "Pengulangan", hint: "Jadwal berulang dan Carikan Sparring" },
 ] as const;
 
 const MATCH_KIND_OPTIONS: Array<{ id: MatchKind; desc: string; comingSoon?: boolean }> = [
@@ -159,9 +160,9 @@ export function MatchWizard({
   const [createMode, setCreateMode] = useState<CreateMode>(initialMode);
   const [title, setTitle] = useState("");
   const [matchDate, setMatchDate] = useState("");
-  const [startTime, setStartTime] = useState("16:00");
-  const [endTime, setEndTime] = useState("17:30");
-  const [durationHours, setDurationHours] = useState("1.5");
+  const [startTime, setStartTime] = useState("19:00");
+  const [endTime, setEndTime] = useState("22:00");
+  const [durationHours, setDurationHours] = useState("3");
   const [province, setProvince] = useState(defaultProvince || DEFAULT_PROVINCE);
   const [cityName, setCityName] = useState(defaultCity || DEFAULT_CITY_NAME);
   const [courtName, setCourtName] = useState("");
@@ -181,14 +182,19 @@ export function MatchWizard({
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([]);
   const [occurrences, setOccurrences] = useState(4);
   const [hostRole, setHostRole] = useState<HostRole>("host_and_play");
-  const [matchFormat, setMatchFormat] = useState<MatchFormat>("standard");
   const [matchFinder, setMatchFinder] = useState(false);
+  const [courtTbd, setCourtTbd] = useState(false);
+  const [meetFeePerPlayer, setMeetFeePerPlayer] = useState("");
 
-  // Tantang & Admin state
+  // Ajak Sparring & Admin state
   const [players, setPlayers] = useState<PlayerOption[]>([]);
   const [playersLoading, setPlayersLoading] = useState(false);
   const [teamACaptainUserId, setTeamACaptainUserId] = useState(isAdmin ? "" : currentUserId);
   const [partnerUserId, setPartnerUserId] = useState("");
+  // Format Open Match ganda: "mexicano" merotasi pasangan, "fix_partner"
+  // mengunci sebagian pasangan. Pasangan Fix Partner dikunci host di halaman
+  // pertandingan setelah match dibuat, bukan saat pembuatan.
+  const [openMatchFormat, setOpenMatchFormat] = useState<"mexicano" | "fix_partner">("mexicano");
   const [opponentUserId, setOpponentUserId] = useState(inviteUserId ?? "");
   const [opponentPartnerUserId, setOpponentPartnerUserId] = useState("");
   const [team1Score, setTeam1Score] = useState("");
@@ -296,16 +302,18 @@ export function MatchWizard({
   const isDoubles = matchKind === "double";
   const isChallengeMatch = !isAdmin && createMode === "challenge";
   const canAttachCommunity = !isAdmin && isHost && communities.length > 0;
+  // Mexicano Fix Partner tersedia untuk ganda Open Match, baik host ikut
+  // bermain maupun hanya mengelola. Pasangan dikunci setelah match dibuat.
+  const canFixPartner = !isAdmin && !isChallengeMatch && isDoubles;
+  const isFixPartnerActive = canFixPartner && openMatchFormat === "fix_partner";
 
-  const corePlayers = logicalPlayersForKind(matchKind);
   const slotsLocked = matchKind === "coaching";
-  const minSlots = minOpenSlotsForKind(matchKind, hostRole);
   const minTotalPlayers = minimumPlayersForKind(matchKind);
-  // Format otomatis: lebih dari 4 pemain tidak lagi cocok untuk format standar,
-  // jadi rotasi Mexicano dipakai supaya semua pemain kebagian bermain.
-  const totalPlayersForFormat = (hostRole === "host_only" ? 0 : 1) + (Number(openSlots) || 0);
-  const autoMexicano = !isChallengeMatch && !isAdmin && totalPlayersForFormat > 4;
-  const effectiveFormat: MatchFormat = autoMexicano ? "mexicano" : matchFormat;
+  const minSlots = minOpenSlotsForKind(matchKind, hostRole);
+  // Open Match selalu memakai rotasi Mexicano. Mode Ajak Sparring tetap memakai
+  // format standar karena sparringnya sudah ditentukan saat pembuatan.
+  const effectiveFormat: MatchFormat =
+    isChallengeMatch || isAdmin ? "standard" : "mexicano";
 
   const autoTitle = useMemo(() => {
     const kindLabel = MATCH_KIND_LABELS[matchKind].split(" (")[0];
@@ -319,6 +327,9 @@ export function MatchWizard({
       String(Math.max(defaultOpenSlotsForKind(next, hostRole), minOpenSlotsForKind(next, hostRole)))
     );
     if (next === "coaching") setHostRole("host_only");
+    if (next !== "double") {
+      setOpenMatchFormat("mexicano");
+    }
     if (next === "single") {
       setPartnerUserId("");
       setOpponentPartnerUserId("");
@@ -328,6 +339,7 @@ export function MatchWizard({
   const changeMode = (next: CreateMode) => {
     if (isAdmin) return;
     setCreateMode(next);
+    setOpenMatchFormat("mexicano");
     if (next === "open") {
       setOpponentUserId("");
       setPartnerUserId("");
@@ -343,11 +355,19 @@ export function MatchWizard({
   const changeHostRole = (next: HostRole) => {
     if ((isChallengeMatch || isAdmin) && next === "host_only") return;
     setHostRole(next);
+    if (next === "host_only") {
+      setPartnerUserId("");
+    }
     if (matchKind !== "coaching") {
       setOpenSlots(
         String(Math.max(defaultOpenSlotsForKind(matchKind, next), minOpenSlotsForKind(matchKind, next)))
       );
     }
+  };
+
+  const changeOpenMatchFormat = (next: "mexicano" | "fix_partner") => {
+    if (!canFixPartner) return;
+    setOpenMatchFormat(next);
   };
 
   const validateStep = (current: number): string | null => {
@@ -366,7 +386,15 @@ export function MatchWizard({
         }
         if (duration > 12) return "Durasi pertandingan maksimal 12 jam.";
       }
-      if (!courtName.trim()) return "Nama lapangan wajib diisi.";
+      if (!courtTbd && !courtName.trim()) {
+        return "Isi nama lapangan, atau centang \"Lapangan belum ditentukan\".";
+      }
+      if (meetFeePerPlayer !== "") {
+        const fee = Number(meetFeePerPlayer);
+        if (!Number.isInteger(fee) || fee < 0) {
+          return "Meet fee harus berupa angka rupiah bulat 0 atau lebih.";
+        }
+      }
       if (!province) return "Pilih provinsi lokasi pertandingan.";
       if (!cityName) return "Pilih kota/kabupaten lokasi pertandingan.";
       const startsAt = toPlatformIsoString(matchDate, startTime);
@@ -406,28 +434,30 @@ export function MatchWizard({
         const needed = isDoubles
           ? [
               { value: partnerUserId, message: "Pilih partner untuk Team A." },
-              { value: opponentUserId, message: "Pilih pemain yang ingin Anda tantang." },
-              { value: opponentPartnerUserId, message: "Pilih partner lawan untuk Team B." },
+              { value: opponentUserId, message: "Pilih pemain yang ingin Anda ajak sparring." },
+              { value: opponentPartnerUserId, message: "Pilih partner sparring untuk Team B." },
             ]
-          : [{ value: opponentUserId, message: "Pilih pemain yang ingin Anda tantang." }];
+          : [{ value: opponentUserId, message: "Pilih pemain yang ingin Anda ajak sparring." }];
         const missing = needed.find((slot) => !slot.value);
         if (missing) return missing.message;
         const chosen = isDoubles
           ? [partnerUserId, opponentUserId, opponentPartnerUserId]
           : [opponentUserId];
         if (currentUserId && chosen.includes(currentUserId)) {
-          return "Anda tidak dapat menantang diri sendiri.";
+          return "Anda tidak dapat mengajak sparring diri sendiri.";
         }
         if (new Set(chosen).size !== chosen.length) {
           return "Setiap pemain hanya boleh mengisi satu posisi.";
         }
       } else {
-        const slots = Number(openSlots);
-        if (!openSlots.trim() || !Number.isInteger(slots) || slots < 1) {
-          return "Jumlah slot minimal 1.";
-        }
-        if (slots < minSlots) {
-          return `Slot minimal ${minSlots} agar total pemain mencapai ${minTotalPlayers} orang (${MATCH_KIND_LABELS[matchKind]}).`;
+        if (minSlots > 0) {
+          const slots = Number(openSlots);
+          if (!openSlots.trim() || !Number.isInteger(slots) || slots < 1) {
+            return "Jumlah slot minimal 1.";
+          }
+          if (slots < minSlots) {
+            return `Slot minimal ${minSlots} agar total pemain mencapai ${minTotalPlayers} orang (${MATCH_KIND_LABELS[matchKind]}).`;
+          }
         }
       }
     }
@@ -435,12 +465,12 @@ export function MatchWizard({
       const min = minRating === "" ? null : Number(minRating);
       const max = maxRating === "" ? null : Number(maxRating);
       for (const value of [min, max]) {
-        if (value !== null && (!Number.isInteger(value) || value < 0 || value > 4999)) {
-          return "Rentang MPR harus berupa angka 0–4.999.";
+        if (value !== null && (!Number.isInteger(value) || value < MPR_MIN || value > MPR_MAX)) {
+          return "Rekomendasi MPR harus berupa angka 0–4.999.";
         }
       }
       if (min !== null && max !== null && min > max) {
-        return "MPR minimal tidak boleh lebih besar dari MPR maksimal.";
+        return "Rekomendasi MPR minimum tidak boleh lebih besar dari maksimum.";
       }
     }
     if (current === 5) {
@@ -578,7 +608,9 @@ export function MatchWizard({
           endTime,
           province,
           cityName,
-          courtName: courtName.trim(),
+          courtName: courtTbd ? "" : courtName.trim(),
+          courtTbd,
+          meetFeePerPlayer: meetFeePerPlayer === "" ? undefined : Number(meetFeePerPlayer),
           openSlots: isChallengeMatch || isAdmin ? undefined : Number(openSlots),
           format: effectiveFormat,
           matchType: isChallengeMatch || isAdmin || isPrivate ? "private" : "open",
@@ -666,9 +698,9 @@ export function MatchWizard({
         <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
           <Swords className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
           <div>
-            <p className="font-bold">Undang Bertanding — {inviteName}</p>
+            <p className="font-bold">Ajak Sparring — {inviteName}</p>
             <p className="mt-0.5 text-[11px] leading-relaxed">
-              Mode <strong>Tantang</strong> aktif dan {inviteName} sudah dipilih sebagai lawan.
+              Mode <strong>Ajak Sparring</strong> aktif dan {inviteName} sudah dipilih sebagai sparring.
             </p>
           </div>
         </div>
@@ -779,6 +811,40 @@ export function MatchWizard({
               <p className="text-[11px] leading-relaxed text-slate-500">
                 Sesi coaching sedang disiapkan dan akan tersedia pada pembaruan berikutnya.
               </p>
+              {!isAdmin && (
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold text-slate-700">
+                    Host Ikut Bermain?
+                  </Label>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(["host_and_play", "host_only"] as HostRole[]).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        onClick={() => changeHostRole(option)}
+                        disabled={matchKind === "coaching" || isChallengeMatch}
+                        className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all disabled:opacity-60 ${
+                          hostRole === option
+                            ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                        }`}
+                      >
+                        <span className="text-xs font-bold">{HOST_ROLE_LABELS[option]}</span>
+                        <span className="text-[10px] text-slate-400">
+                          {option === "host_and_play"
+                            ? "Host menempati satu slot pemain."
+                            : "Host hanya mengatur jadwal dan menyetujui permohonan."}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {isChallengeMatch && (
+                    <p className="text-[11px] text-slate-500">
+                      Mode Ajak Sparring mengharuskan host ikut bermain.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -796,10 +862,10 @@ export function MatchWizard({
                     },
                     {
                       id: "challenge" as CreateMode,
-                      label: "Tantang",
+                      label: "Ajak Sparring",
                       desc: isDoubles
-                        ? "Tentukan 3 pemain lain, lawan harus menerima"
-                        : "Tunjuk satu lawan, menunggu diterima",
+                        ? "Tentukan 3 pemain lain, sparring harus menerima"
+                        : "Tunjuk satu sparring, menunggu diterima",
                     },
                   ] as const
                 ).map((mode) => (
@@ -828,8 +894,8 @@ export function MatchWizard({
               ) : (
                 <p className="text-[11px] leading-relaxed text-slate-500">
                   Pilih <strong>Open Match</strong> lalu ketik jumlah slot yang dibuka, atau{" "}
-                  <strong>Tantang</strong> untuk menunjuk lawan tertentu. Jumlah pemain Tantang
-                  menyesuaikan otomatis (tunggal 1 vs 1, ganda 2 vs 2).
+                  <strong>Ajak Sparring</strong> untuk menunjuk sparring tertentu. Jumlah pemain mode
+                  Ajak Sparring menyesuaikan otomatis (tunggal 1 vs 1, ganda 2 vs 2).
                 </p>
               )}
             </div>
@@ -909,6 +975,25 @@ export function MatchWizard({
                 durasi untuk menghitung jam selesai.
               </p>
 
+              <div className="space-y-2 sm:max-w-xs">
+                <Label htmlFor="meetFeePerPlayer" className="text-xs font-semibold text-slate-700">
+                  Meet Fee per Pemain (Rp)
+                </Label>
+                <Input
+                  id="meetFeePerPlayer"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  inputMode="numeric"
+                  value={meetFeePerPlayer}
+                  onChange={(event) => setMeetFeePerPlayer(event.target.value)}
+                  placeholder="cth. 50000"
+                />
+                <p className="text-[11px] text-slate-400">
+                  Biaya pertemuan tiap pemain. Kosongkan bila tidak ada biaya.
+                </p>
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="province" className="text-xs font-semibold text-slate-700">
@@ -959,16 +1044,21 @@ export function MatchWizard({
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <Input
                     id="courtName"
-                    value={courtName}
+                    value={courtTbd ? "" : courtName}
                     onChange={(event) => {
                       setCourtName(event.target.value);
                       setLocationOpen(true);
                     }}
                     onFocus={() => setLocationOpen(true)}
                     onBlur={() => window.setTimeout(() => setLocationOpen(false), 250)}
-                    placeholder="Cari lokasi (Google Maps) atau ketik manual"
+                    placeholder={
+                      courtTbd
+                        ? "Lapangan belum ditentukan"
+                        : "Cari lokasi (Google Maps) atau ketik manual"
+                    }
                     autoComplete="off"
-                    className="pl-9"
+                    disabled={courtTbd}
+                    className="pl-9 disabled:bg-slate-100"
                   />
                   {locationOpen && (locationLoading || locationSuggestions.length > 0) && (
                     <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
@@ -1009,6 +1099,22 @@ export function MatchWizard({
                   Pilih saran bila lokasi cocok. Jika tidak ditemukan, tetap ketik nama lapangan
                   secara manual.
                 </p>
+                <label className="flex items-center gap-2 text-xs text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={courtTbd}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setCourtTbd(checked);
+                      if (checked) {
+                        setCourtName("");
+                        setLocationOpen(false);
+                      }
+                    }}
+                    className="h-4 w-4 rounded border-slate-300"
+                  />
+                  Lapangan belum ditentukan (To Be Determined)
+                </label>
               </div>
             </div>
           )}
@@ -1021,7 +1127,7 @@ export function MatchWizard({
                     <div>
                       <p className="text-sm font-bold text-slate-900">Susunan tim (Admin)</p>
                       <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                        Pilih pemain Team A dan lawan Team B. Skor bersifat opsional dan bisa
+                        Pilih pemain Team A dan pemain sparring Team B. Skor bersifat opsional dan bisa
                         langsung disimpan saat pertandingan dibuat.
                       </p>
                     </div>
@@ -1171,7 +1277,7 @@ export function MatchWizard({
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="doublesOpponent" className="text-xs text-slate-600">
-                          Pemain yang Ditantang
+                          Pemain yang Diajak Sparring
                         </Label>
                         <PlayerPicker
                           id="doublesOpponent"
@@ -1180,13 +1286,13 @@ export function MatchWizard({
                           players={players}
                           loading={playersLoading}
                           disabled={isSubmitting}
-                          placeholder="Cari lawan utama"
+                          placeholder="Cari sparring utama"
                           excludeIds={[partnerUserId, opponentPartnerUserId]}
                         />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="opponentPartnerUserId" className="text-xs text-slate-600">
-                          Partner Lawan
+                          Partner Sparring
                         </Label>
                         <PlayerPicker
                           id="opponentPartnerUserId"
@@ -1195,7 +1301,7 @@ export function MatchWizard({
                           players={players}
                           loading={playersLoading}
                           disabled={isSubmitting}
-                          placeholder="Cari partner lawan"
+                          placeholder="Cari partner sparring"
                           excludeIds={[partnerUserId, opponentUserId]}
                         />
                       </div>
@@ -1203,7 +1309,7 @@ export function MatchWizard({
                   ) : (
                     <div className="space-y-2">
                       <Label htmlFor="singlesOpponent" className="text-xs font-semibold text-slate-700">
-                        Pemain yang Ditantang
+                        Pemain yang Diajak Sparring
                       </Label>
                       <PlayerPicker
                         id="singlesOpponent"
@@ -1212,7 +1318,7 @@ export function MatchWizard({
                         players={players}
                         loading={playersLoading}
                         disabled={isSubmitting}
-                        placeholder="Cari nama lawan"
+                        placeholder="Cari nama sparring"
                       />
                     </div>
                   )}
@@ -1221,21 +1327,70 @@ export function MatchWizard({
                     <span>
                       Slot otomatis:{" "}
                       <strong>{isDoubles ? "2 vs 2 · 4 pemain" : "1 vs 1 · 2 pemain"}</strong>. Mode
-                      Tantang tidak perlu mengisi jumlah slot.
+                      Ajak Sparring tidak perlu mengisi jumlah slot.
                     </span>
                   </div>
                   {inviteName && inviteUserId && opponentUserId === inviteUserId && (
                     <p className="text-[11px] text-emerald-700">
-                      {inviteName} sudah dipilih sebagai lawan dari halaman profil.
+                      {inviteName} sudah dipilih sebagai sparring dari halaman profil.
                     </p>
                   )}
                   <p className="text-[11px] text-amber-700">
-                    Tantangan menunggu diterima. Jika jadwal lewat tanpa jawaban, statusnya menjadi{" "}
+                    Ajakan sparring menunggu diterima. Jika jadwal lewat tanpa jawaban, statusnya menjadi{" "}
                     <strong>Kedaluwarsa</strong> dan tidak memengaruhi MPR.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-3">
+                  {canFixPartner && (
+                    <div className="space-y-2">
+                      <Label className="text-xs font-semibold text-slate-700">
+                        Format Pasangan
+                      </Label>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {(
+                          [
+                            {
+                              id: "mexicano" as const,
+                              label: "Mexicano Biasa",
+                              desc: "Pasangan dirotasi tiap match; tim diseimbangkan menurut MPR.",
+                            },
+                            {
+                              id: "fix_partner" as const,
+                              label: "Mexicano Fix Partner",
+                              desc: "Sebagian pasangan dikunci; sisanya tetap dirotasi dan tim tetap seimbang.",
+                            },
+                          ] as const
+                        ).map((option) => (
+                          <button
+                            key={option.id}
+                            type="button"
+                            onClick={() => changeOpenMatchFormat(option.id)}
+                            disabled={isSubmitting}
+                            aria-pressed={openMatchFormat === option.id}
+                            className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
+                              openMatchFormat === option.id
+                                ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
+                                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                            }`}
+                          >
+                            <span className="text-xs font-bold">{option.label}</span>
+                            <span className="text-[10px] text-slate-400">{option.desc}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {isFixPartnerActive && (
+                    <p className="rounded-lg border border-matchpoin-navy/20 bg-matchpoin-navy/[0.03] px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+                      Pasangan Fix Partner tidak dipilih saat pembuatan. Setelah pertandingan
+                      dibuat, host menguncinya lewat kartu <strong>Pasangan Tetap</strong> di
+                      halaman pertandingan; pasangan yang dikunci selalu bermain bersama dan
+                      sisanya tetap dirotasi.
+                    </p>
+                  )}
+
                   <Label htmlFor="openSlots" className="text-xs font-semibold text-slate-700">
                     Jumlah Slot Pemain yang Dibuka
                   </Label>
@@ -1258,61 +1413,27 @@ export function MatchWizard({
                   <p className="text-[11px] leading-relaxed text-slate-500">
                     {hostRole === "host_only"
                       ? "Host tidak bermain, sehingga seluruh slot pemain terbuka."
-                      : `Host menempati satu slot, jadi ${minSlots} slot lawan/partner sudah memenuhi pertandingan ${MATCH_KIND_LABELS[matchKind]}.`}{" "}
+                      : `Host menempati satu slot, jadi ${minSlots} slot sparring/partner sudah memenuhi pertandingan ${MATCH_KIND_LABELS[matchKind]}.`}{" "}
                     Ketik jumlah slot yang ingin dibuka; tidak ada batas maksimum.
                   </p>
 
-                  <div className="space-y-2 pt-1">
-                    <Label className="text-xs font-semibold text-slate-700">
-                      Format Pertandingan
-                    </Label>
-                    {autoMexicano ? (
-                      <div className="flex items-start gap-2 rounded-xl border border-matchpoin-navy/30 bg-matchpoin-navy/[0.04] p-3 text-[11px] leading-relaxed text-slate-600">
-                        <Repeat className="mt-0.5 h-3.5 w-3.5 shrink-0 text-matchpoin-tennis" />
-                        <span>
-                          <strong className="text-matchpoin-navy">Mexicano otomatis.</strong> Total{" "}
-                          {totalPlayersForFormat} pemain lebih dari 4, jadi pertandingan memakai
-                          rotasi pasangan supaya semua pemain kebagian bermain.
-                        </span>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {[
-                            {
-                              id: "standard" as MatchFormat,
-                              label: "Standar",
-                              desc: `${corePlayers} pemain inti, ${MATCH_KIND_LABELS[matchKind]}.`,
-                            },
-                            {
-                              id: "mexicano" as MatchFormat,
-                              label: "Mexicano",
-                              desc: "Rotasi pasangan; pemain boleh lebih dari pemain inti.",
-                            },
-                          ].map((option) => (
-                            <button
-                              key={option.id}
-                              type="button"
-                              onClick={() => setMatchFormat(option.id)}
-                              className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all ${
-                                matchFormat === option.id
-                                  ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
-                                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                              }`}
-                            >
-                              <span className="flex items-center gap-1.5 text-xs font-bold">
-                                <Repeat className="h-3 w-3" />
-                                {option.label}
-                              </span>
-                              <span className="text-[10px] text-slate-400">{option.desc}</span>
-                            </button>
-                          ))}
-                        </div>
-                        <p className="text-[11px] text-slate-500">
-                          Lebih dari 4 pemain akan otomatis memakai format Mexicano.
-                        </p>
-                      </>
-                    )}
+                  <div className="flex items-start gap-2 rounded-xl border border-matchpoin-navy/30 bg-matchpoin-navy/[0.04] p-3 text-[11px] leading-relaxed text-slate-600">
+                    <Repeat className="mt-0.5 h-3.5 w-3.5 shrink-0 text-matchpoin-tennis" />
+                    <span>
+                      {isFixPartnerActive ? (
+                        <>
+                          <strong className="text-matchpoin-navy">Mexicano Fix Partner.</strong>{" "}
+                          Sebagian pasangan dikunci dan selalu bermain bersama; sisanya tetap
+                          dirotasi dan tim diseimbangkan menurut MPR. Pasangan dikunci host di
+                          halaman pertandingan setelah match dibuat.
+                        </>
+                      ) : (
+                        <>
+                          <strong className="text-matchpoin-navy">Format Mexicano otomatis.</strong>{" "}
+                          Open Match memakai rotasi pasangan agar semua pemain kebagian bermain.
+                        </>
+                      )}
+                    </span>
                   </div>
                 </div>
               )}
@@ -1347,7 +1468,7 @@ export function MatchWizard({
               </div>
               {(isChallengeMatch || isAdmin) && (
                 <p className="text-[11px] text-slate-500">
-                  Mode Tantang dan Admin otomatis bersifat privat untuk pemain yang ditentukan.
+                  Mode Ajak Sparring dan Admin otomatis bersifat privat untuk pemain yang ditentukan.
                 </p>
               )}
             </div>
@@ -1358,38 +1479,40 @@ export function MatchWizard({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="minRating" className="text-xs font-semibold text-slate-700">
-                    MPR Minimal
+                    Rekomendasi MPR (minimum)
                   </Label>
                   <Input
                     id="minRating"
                     type="number"
-                    min={0}
-                    max={4999}
+                    min={MPR_MIN}
+                    max={MPR_MAX}
                     step={100}
                     value={minRating}
                     onChange={(event) => setMinRating(event.target.value)}
-                    placeholder="0"
+                    placeholder={String(MPR_MIN)}
                   />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="maxRating" className="text-xs font-semibold text-slate-700">
-                    MPR Maksimal
+                    Rekomendasi MPR (maksimum)
                   </Label>
                   <Input
                     id="maxRating"
                     type="number"
-                    min={0}
-                    max={4999}
+                    min={MPR_MIN}
+                    max={MPR_MAX}
                     step={100}
                     value={maxRating}
                     onChange={(event) => setMaxRating(event.target.value)}
-                    placeholder="4999"
+                    placeholder={String(MPR_MAX)}
                   />
                 </div>
               </div>
               <p className="text-[11px] leading-relaxed text-slate-500">
-                Pemain di luar rentang ini tidak dapat mengajukan diri. Rentang yang sama dipakai
-                opsi <strong>Carikan Lawan</strong> untuk mengundang pemain otomatis.
+                Rentang ini bersifat <strong>rekomendasi</strong>, bukan syarat: semua pemain
+                tetap dapat mengajukan slot dan host yang memutuskan. Kosongkan untuk menerima
+                semua level. Rentang yang sama dipakai opsi <strong>Carikan Sparring</strong> untuk
+                mengundang pemain otomatis.
               </p>
             </div>
           )}
@@ -1492,34 +1615,9 @@ export function MatchWizard({
 
           {step === 5 && (
             <div className="space-y-4">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {(["host_and_play", "host_only"] as HostRole[]).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => changeHostRole(option)}
-                    disabled={
-                      matchKind === "coaching" ||
-                      ((isChallengeMatch || isAdmin) && option === "host_only")
-                    }
-                    className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all disabled:opacity-60 ${
-                      hostRole === option
-                        ? "border-matchpoin-navy bg-matchpoin-navy/[0.05] text-matchpoin-navy shadow-sm"
-                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                    }`}
-                  >
-                    <span className="text-xs font-bold">{HOST_ROLE_LABELS[option]}</span>
-                    <span className="text-[10px] text-slate-400">
-                      {option === "host_and_play"
-                        ? "Host menempati satu slot pemain."
-                        : "Host hanya mengatur jadwal dan menyetujui permohonan."}
-                    </span>
-                  </button>
-                ))}
-              </div>
               {(isChallengeMatch || isAdmin) && (
                 <p className="text-[11px] text-slate-500">
-                  Tantangan pribadi mengharuskan pembuat ikut bermain.
+                  Ajakan sparring pribadi mengharuskan pembuat ikut bermain.
                 </p>
               )}
 
@@ -1545,11 +1643,11 @@ export function MatchWizard({
                   <span>
                     <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
                       <Search className="h-3.5 w-3.5 text-matchpoin-navy" />
-                      Carikan Lawan
+                      Carikan Sparring
                     </span>
                     <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">
                       Sistem otomatis mengundang pemain yang MPR-nya di dalam rentang{" "}
-                      {minRating || "0"}–{maxRating || "4999"} setelah pertandingan dibuat.
+                      {minRating || MPR_MIN}–{maxRating || MPR_MAX} setelah pertandingan dibuat.
                     </span>
                   </span>
                 </button>
@@ -1624,7 +1722,7 @@ export function MatchWizard({
             {MATCH_KIND_LABELS[matchKind]}
           </Badge>
           <Badge variant="outline">
-            {isAdmin ? "Admin" : createMode === "challenge" ? "Tantang" : "Open Match"}
+            {isAdmin ? "Admin" : createMode === "challenge" ? "Ajak Sparring" : "Open Match"}
           </Badge>
           <Badge variant="outline" className="gap-1">
             <CalendarDays className="h-3 w-3" />
@@ -1633,24 +1731,34 @@ export function MatchWizard({
           </Badge>
           <Badge variant="outline" className="gap-1">
             <MapPin className="h-3 w-3" />
-            {courtName || "Lapangan belum diisi"}
+            {courtTbd ? "Lapangan belum ditentukan" : courtName || "Lapangan belum diisi"}
           </Badge>
+          {meetFeePerPlayer !== "" && (
+            <Badge variant="outline" className="gap-1">
+              Meet Fee Rp {Number(meetFeePerPlayer).toLocaleString("id-ID")} / pemain
+            </Badge>
+          )}
           {!isChallengeMatch && !isAdmin && (
             <Badge variant="outline" className="gap-1">
               <Users className="h-3 w-3" />
-              {openSlots} slot · {HOST_ROLE_LABELS[hostRole]}
+              {minSlots > 0 ? `${openSlots} slot` : "Tanpa slot terbuka"} ·{" "}
+              {HOST_ROLE_LABELS[hostRole]}
             </Badge>
           )}
           <Badge variant="outline" className="gap-1">
             <Repeat className="h-3 w-3" />
-            {effectiveFormat === "mexicano" ? "Mexicano (rotasi)" : "Standar"}
+            {effectiveFormat !== "mexicano"
+              ? "Standar"
+              : isFixPartnerActive
+              ? "Mexicano Fix Partner"
+              : "Mexicano (rotasi)"}
           </Badge>
           <Badge variant="outline">{MATCH_GENDER_LABELS[gender]}</Badge>
           <Badge variant="outline">
             {isChallengeMatch || isAdmin || isPrivate ? "Privat" : "Publik"}
           </Badge>
           <Badge variant="outline">
-            MPR {minRating || "0"}–{maxRating || "4999"}
+            MPR {formatRatingValue(minRating) ?? String(MPR_MIN)}–{formatRatingValue(maxRating) ?? String(MPR_MAX)}
           </Badge>
           <Badge variant="outline">
             {repeatMode === "none"
@@ -1660,7 +1768,7 @@ export function MatchWizard({
               : `${daysOfWeek.map((day) => REPEAT_DAY_LABELS[day - 1]).join(", ") || "Hari belum dipilih"} × ${occurrences}`}
           </Badge>
           {matchFinder && !isChallengeMatch && !isAdmin && (
-            <Badge variant="tennis">Carikan Lawan aktif</Badge>
+            <Badge variant="tennis">Carikan Sparring aktif</Badge>
           )}
           <Badge variant="secondary">{summaryCategory.replace(/_/g, " ")}</Badge>
         </CardContent>

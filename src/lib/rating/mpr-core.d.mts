@@ -122,6 +122,8 @@ export interface MprDoublesResult {
 
 export const MPR_MIN_RATING: number;
 export const MPR_MAX_RATING: number;
+export const MPR_MIN: number;
+export const MPR_MAX: number;
 export const MPR_K_FACTOR: number;
 export const MPR_DIFF_SCALE: number;
 export const MPR_POINT_SWING: number;

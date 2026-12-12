@@ -1,9 +1,12 @@
 /**
  * Aturan alur TANTANGAN (Phase 4 PART 1).
  *
- * Modul murni (tanpa dependensi) supaya bisa diuji lewat `node --test` dan
- * dipakai bersama oleh service server, route API, dan UI.
+ * Modul murni (hanya dependensi pada modul murni lain) supaya bisa diuji
+ * lewat `node --test` dan dipakai bersama oleh service server, route API,
+ * dan UI.
  */
+
+import { formatRatingValue } from "../players/player-name-core.mjs";
 
 /** Maksimum tantangan aktif (belum dijawab) per pemain. */
 export const MAX_ACTIVE_CHALLENGES = 5;
@@ -101,10 +104,14 @@ export function isWithinRatingRange(rating, minRating, maxRating) {
 
 export function ratingRangeLabel(minRating, maxRating) {
   const { min, max } = normalizeRatingRange(minRating, maxRating);
-  if (!min && !max) return "Semua level MPR";
-  if (min && max) return `MPR ${min}–${max}`;
-  if (min) return `MPR minimal ${min}`;
-  return `MPR maksimal ${max}`;
+  // Pemisah ribuan id-ID (audit 2026-12 P1-8): "Disarankan MPR 1.000–1.400".
+  // Batas 0/4999 dianggap "tidak dibatasi" (Phase 2 audit: MPR rekomendasi).
+  const minLabel = min > 0 ? formatRatingValue(min) : null;
+  const maxLabel = max > 0 && max < 4999 ? formatRatingValue(max) : null;
+  if (!minLabel && !maxLabel) return "Semua level";
+  if (minLabel && maxLabel) return `Disarankan MPR ${minLabel}–${maxLabel}`;
+  if (minLabel) return `Disarankan MPR ≥ ${minLabel}`;
+  return `Disarankan MPR ≤ ${maxLabel}`;
 }
 
 /**

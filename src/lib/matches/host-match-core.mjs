@@ -2,9 +2,11 @@
  * Aturan pembuatan pertandingan oleh host (Phase 2).
  *
  * Modul murni tanpa akses database supaya mudah diuji: validasi pilihan host,
- * pembuatan jadwal berulang, penyaringan kandidat lawan ("Carikan Lawan"),
+ * pembuatan jadwal berulang, penyaringan kandidat sparring ("Carikan Sparring"),
  * dan aturan peran host.
  */
+
+import { MPR_MIN, MPR_MAX } from "../rating/mpr-core.mjs";
 
 export const MATCH_KINDS = ["single", "double", "coaching"];
 export const MATCH_GENDERS = ["male", "female", "mixed", "any"];
@@ -30,7 +32,7 @@ export function minimumPlayersForKind(kind) {
   return logicalPlayersForKind(kind);
 }
 
-/** Slot lawan bawaan untuk jenis dan peran host ini. */
+/** Slot sparring bawaan untuk jenis dan peran host ini. */
 export function defaultOpenSlotsForKind(kind, hostRole) {
   if (kind === "coaching") return 1;
   const players = logicalPlayersForKind(kind);
@@ -115,31 +117,37 @@ export function validateHostMatchOptions(input) {
     ? null
     : toInt(options.maxRating);
 
-  if (minRating !== null && (minRating < 0 || minRating > 4999)) {
-    throw new HostMatchError("MPR minimal harus antara 0 dan 4.999.");
+  if (minRating !== null && (minRating < MPR_MIN || minRating > MPR_MAX)) {
+    throw new HostMatchError("Rekomendasi MPR minimum harus antara 0 dan 4.999.");
   }
-  if (maxRating !== null && (maxRating < 0 || maxRating > 4999)) {
-    throw new HostMatchError("MPR maksimal harus antara 0 dan 4.999.");
+  if (maxRating !== null && (maxRating < MPR_MIN || maxRating > MPR_MAX)) {
+    throw new HostMatchError("Rekomendasi MPR maksimum harus antara 0 dan 4.999.");
   }
   if (minRating !== null && maxRating !== null && minRating > maxRating) {
-    throw new HostMatchError("MPR minimal tidak boleh lebih besar dari MPR maksimal.");
+    throw new HostMatchError("Rekomendasi MPR minimum tidak boleh lebih besar dari maksimum.");
   }
 
   const openSlotsRaw = toInt(options.openSlots);
+  // Mode Fix Partner: host mengunci beberapa pasangan pemain. Setiap pemain
+  // terkunci mengurangi jumlah slot yang masih harus dibuka.
+  const fixedPartner =
+    options.fixedPartner === true && kind === "double" && hostRole === "host_and_play";
+  const hostRows = kind === "coaching" || hostRole === "host_only" ? 0 : 1;
+  const lockedRows =
+    hostRows + (fixedPartner ? 1 : 0) + Math.max(0, toInt(options.lockedPlayerCount) ?? 0);
   // Tidak ada batas maksimum slot: host bebas membuka slot sebanyak yang
   // dibutuhkan (format mexicano merotasi pemain). Yang dijaga hanya minimum
   // pemain inti agar pertandingan bisa dimainkan.
-  const minSlots = minOpenSlotsForKind(kind, hostRole);
+  const minSlots = Math.max(0, minimumPlayersForKind(kind) - lockedRows);
   const openSlots =
-    openSlotsRaw && openSlotsRaw >= 1
+    openSlotsRaw !== null && openSlotsRaw >= 0
       ? Math.max(openSlotsRaw, minSlots)
       : Math.max(defaultOpenSlotsForKind(kind, hostRole), minSlots);
 
   // Lebih dari 4 pemain tidak lagi cocok untuk format standar: rotasi
   // Mexicano dipakai otomatis supaya semua pemain kebagian bermain. Aturan ini
   // diulang di server agar klien lama / permintaan langsung tetap konsisten.
-  const hostRows = kind === "coaching" || hostRole === "host_only" ? 0 : 1;
-  const totalPlayers = hostRows + openSlots;
+  const totalPlayers = lockedRows + openSlots;
   const format =
     totalPlayers > 4 ? "mexicano" : normalizeMatchFormat(cleanText(options.format));
 
@@ -236,7 +244,7 @@ export function matchesGender(gender, playerGender) {
 }
 
 /**
- * Pilih kandidat lawan untuk "Carikan Lawan".
+ * Pilih kandidat sparring untuk "Carikan Sparring".
  * Kandidat adalah pemain yang ratingnya di dalam rentang pertandingan, gender
  * sesuai, bukan host, dan belum menjadi peserta pertandingan.
  */

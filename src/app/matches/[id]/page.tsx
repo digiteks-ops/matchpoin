@@ -12,6 +12,7 @@ import {
   listHostCommunities,
   resolveMatchShareReferralCode,
 } from "@/lib/supabase/community-service";
+import { getActiveCities } from "@/lib/supabase/public-player-service";
 import {
   isReferralCode,
   normalizeReferralCode,
@@ -40,7 +41,7 @@ export default async function MatchDetailPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams?: { created?: string; ref?: string };
+  searchParams?: { created?: string; ref?: string; join?: string };
 }) {
   const supabase = createClient();
   const {
@@ -133,6 +134,8 @@ export default async function MatchDetailPage({
 
   // Penyelenggara dapat memasang komunitas setelah pertandingan dibuat.
   let hostCommunities: Array<{ id: string; name: string }> = [];
+  // Pilihan provinsi/kota untuk form edit pengaturan; hanya perlu untuk host.
+  let cities: Array<{ name: string; province: string }> = [];
   if (user && match.organizerId === user.id) {
     try {
       hostCommunities = (await listHostCommunities(user.id)).map((community) => ({
@@ -142,11 +145,19 @@ export default async function MatchDetailPage({
     } catch (error) {
       logError("match.detail.communities", error, { matchId: match.id, userId: user.id });
     }
+    try {
+      cities = (await getActiveCities()).map((city) => ({
+        name: city.name,
+        province: city.province,
+      }));
+    } catch (error) {
+      logError("match.detail.cities", error, { matchId: match.id, userId: user.id });
+    }
   }
 
-  // Tautan berbagi pertandingan sekaligus membawa referral host. Kode dari
-  // komunitas laga/host diutamakan; bila tidak ada, pertahankan kode yang
-  // sudah terbawa di URL agar atribusi tidak hilang saat tautan diteruskan.
+  // Tautan berbagi pertandingan membawa referral komunitas penyelenggara.
+  // Kode yang sudah terbawa di URL dipertahankan bila laga belum punya
+  // komunitas, supaya atribusi tidak hilang saat tautan diteruskan.
   let shareReferralCode: string | null = null;
   try {
     shareReferralCode = await resolveMatchShareReferralCode({
@@ -169,7 +180,9 @@ export default async function MatchDetailPage({
       ratingChanges={ratingChanges}
       justCreated={searchParams?.created === "1"}
       hostCommunities={hostCommunities}
+      cities={cities}
       shareReferralCode={shareReferralCode}
+      autoRequest={searchParams?.join === "1"}
     />
   );
 }

@@ -23,6 +23,7 @@
  *   SMTP_FROM               default "MATCHPOIN <noreply@matchpoin.web.id>"
  *   SMTP_ADMIN_EMAIL        default alamat di dalam SMTP_FROM
  *   SMTP_SENDER_NAME        default "MATCHPOIN"
+ *   AUTH_EMAIL_RATE_LIMIT   email per jam (default 30; maksimum yang diizinkan)
  */
 const PROJECT_REF = process.env.SUPABASE_PROJECT_REF ?? "flbiltsyobllkxydyufq";
 const API = `https://api.supabase.com/v1/projects/${PROJECT_REF}/config/auth`;
@@ -82,12 +83,18 @@ if (checkOnly) {
   console.log(`  user          : ${current.smtp_user ?? "-"}`);
   console.log(`  pengirim      : ${current.smtp_sender_name ?? "-"} <${current.smtp_admin_email ?? "-"}>`);
   console.log(`  konfirmasi    : ${current.mailer_autoconfirm ? "tidak wajib" : "wajib"}`);
+  console.log(`  batas email   : ${current.rate_limit_email_sent ?? "-"} per jam`);
+  // SMTP kustom tidak otomatis menaikkan batas email. Selama batas masih 2/jam,
+  // pendaftaran ke-3 di jam yang sama tetap gagal 429 walau SMTP sudah benar.
+  const rateLimitOk = Number(current.rate_limit_email_sent ?? 0) > 2;
   console.log(
-    configured
-      ? "\nStatus: SMTP kustom aktif — email verifikasi memakai kuota penyedia, bukan mailer bawaan."
-      : "\nStatus: BELUM ada SMTP kustom. Mailer bawaan hanya ~2 email/jam; pendaftaran akan gagal 429."
+    configured && rateLimitOk
+      ? "\nStatus: SMTP kustom aktif dan batas email dinaikkan — email verifikasi memakai kuota penyedia."
+      : !configured
+        ? "\nStatus: BELUM ada SMTP kustom. Mailer bawaan hanya ~2 email/jam; pendaftaran akan gagal 429."
+        : `\nStatus: SMTP aktif TETAPI batas email masih ${current.rate_limit_email_sent}/jam. Jalankan tanpa --check untuk menaikkannya.`
   );
-  process.exitCode = configured ? 0 : 1;
+  process.exitCode = configured && rateLimitOk ? 0 : 1;
   process.exit();
 }
 
@@ -98,6 +105,13 @@ const password = process.env.SMTP_PASSWORD ?? "";
 const from = (process.env.SMTP_FROM ?? "MATCHPOIN <noreply@matchpoin.web.id>").trim();
 const adminEmail = (process.env.SMTP_ADMIN_EMAIL ?? addressOf(from)).trim();
 const senderName = (process.env.SMTP_SENDER_NAME ?? "MATCHPOIN").trim();
+// Dengan SMTP kustom Supabase mengizinkan batas hingga 30 email/jam. Nilai
+// bawaan 2/jam tetap berlaku bila tidak diubah, sehingga pendaftaran ramai
+// gagal 429 meski kredensial SMTP sudah benar.
+const emailRateLimit = Math.min(
+  Math.max(Number(process.env.AUTH_EMAIL_RATE_LIMIT ?? 30) || 30, 1),
+  30
+);
 
 if (!password) {
   console.error(
@@ -120,6 +134,7 @@ console.log(`Mengatur SMTP untuk project ${PROJECT_REF}...`);
 console.log(`  host     : ${host}:${port}`);
 console.log(`  user     : ${user}`);
 console.log(`  pengirim : ${senderName} <${adminEmail}>`);
+console.log(`  batas    : ${emailRateLimit} email/jam`);
 
 const updated = await writeConfig({
   smtp_host: host,
@@ -128,12 +143,17 @@ const updated = await writeConfig({
   smtp_pass: password,
   smtp_admin_email: adminEmail,
   smtp_sender_name: senderName,
+  // Naikkan kuota pengiriman email auth. Tanpa ini Supabase tetap membatasi
+  // 2 email/jam walau SMTP kustom sudah aktif.
+  rate_limit_email_sent: emailRateLimit,
   // Verifikasi email tetap diwajibkan; yang diperbaiki adalah jalur
   // pengirimannya, bukan syaratnya.
   mailer_autoconfirm: false,
 });
 
-const active = Boolean(updated.smtp_host && updated.smtp_user);
+const active =
+  Boolean(updated.smtp_host && updated.smtp_user) &&
+  Number(updated.rate_limit_email_sent ?? 0) > 2;
 console.log(
   active
     ? "\nSelesai. SMTP kustom aktif — tautan verifikasi dan reset kata sandi kini dikirim lewat penyedia."

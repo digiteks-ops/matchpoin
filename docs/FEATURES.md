@@ -39,6 +39,7 @@ Status legend: **PASS** = verified by build/unit test; **MANUAL** = requires liv
 | 29 | MySQL data import | `scripts/supabase/migrate-mysql-data.mjs` | MANUAL | Backup-first, idempotent, count + FK validation |
 | 30 | Google login | `/login`, `/register`, `/auth/callback` | PASS | Supabase OAuth, profiles trigger (00018), Indonesian error states; `test:supabase-oauth` |
 | 31 | Avatar + match-result uploads | `/profile/edit`, match result form | PASS | Client compression ≤300 KB/WebP, `avatars`/`match-results` buckets + policies (00019), old-file cleanup; `test:supabase-storage` |
+| 32 | WhatsApp broadcast (Super Admin) | `/admin/whatsapp`, `/api/admin/whatsapp/broadcast*` | PASS | All users or selected communities, optional MPR range, per-recipient `{nama}`/`{komunitas}`/`{situs}`; auto "Balas BERHENTI" footer; respects opt-out/empty number; no 30/creator/day cap (global 60/hour still drains in batches); `test:unit` (`whatsapp-broadcast`) |
 
 ## Manual verification checklist (Phase 4)
 

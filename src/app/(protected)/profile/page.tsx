@@ -8,7 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CommunityLogo } from "@/components/community/community-logo";
+import { ReferralLinkCard } from "@/components/community/referral-link-card";
 import { CalibrationBadge, CalibrationNote } from "@/components/players/calibration-badge";
+import { LevelBadge } from "@/components/players/level-badge";
+import { ExpProgress } from "@/components/players/exp-progress";
 import { WhatsappOptOutToggle } from "@/components/profile/whatsapp-opt-out-toggle";
 import { createClient } from "@/lib/supabase/client";
 import { resolveCommunityLogoUrl } from "@/lib/community/logo";
@@ -36,6 +39,7 @@ import {
   mprCategoryDescription,
   mprCategoryLabel,
 } from "@/lib/rating/mpr-core.mjs";
+import { expLevelInfo } from "@/lib/players/exp-level-core.mjs";
 
 type MyCommunityItem = {
   id: string;
@@ -62,8 +66,17 @@ export default function ProfilePage() {
   const [rating, setRating] = useState<PlayerRating | null>(null);
   const [city, setCity] = useState<City | null>(null);
   const [stats, setStats] = useState<PlayerStats | null>(null);
+  const [totalExp, setTotalExp] = useState<number>(0);
   const [myCommunities, setMyCommunities] = useState<MyCommunityItem[]>([]);
+  const [hostReferral, setHostReferral] = useState<{
+    code: string;
+    count: number;
+    communityName: string;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  /** Foto dari metadata OAuth; dipakai bila `users.avatar_url` kosong/gagal. */
+  const [oauthAvatarUrl, setOauthAvatarUrl] = useState<string | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   useEffect(() => {
     async function loadData() {
@@ -77,6 +90,13 @@ export default function ProfilePage() {
           router.push("/login?redirectTo=/profile");
           return;
         }
+
+        // Foto dari penyedia OAuth adalah cadangan bila baris `users` belum
+        // menyimpan foto (akun lama yang mendaftar lewat Google).
+        const metadata = (authUser.user_metadata ?? {}) as Record<string, unknown>;
+        setOauthAvatarUrl(
+          normalizeAvatarUrl(metadata.picture) ?? normalizeAvatarUrl(metadata.avatar_url)
+        );
 
         // Fetch user from public.users
         const { data: userData } = await supabase
@@ -119,6 +139,15 @@ export default function ProfilePage() {
           setRating(ratingData as PlayerRating);
         }
 
+        // Player EXP & Level (terpisah dari MPR).
+        const { data: expData } = await supabase
+          .from("player_exp")
+          .select("total_exp")
+          .eq("user_id", authUser.id)
+          .maybeSingle();
+
+        setTotalExp(Number(expData?.total_exp ?? 0));
+
         const { data: membershipRows } = await supabase
           .from("community_members")
           .select("community_id, status, role")
@@ -130,17 +159,21 @@ export default function ProfilePage() {
           );
           const { data: communityRows } = await supabase
             .from("communities")
-            .select("id, name, city, logo_key, logo_updated_at")
+            .select("id, name, city, logo_key, logo_updated_at, referral_code, admin_id")
             .in("id", communityIds);
 
+          const typedCommunityRows = (communityRows ?? []) as Array<{
+            id: string;
+            name: string;
+            city: string | null;
+            logo_key: string | null;
+            logo_updated_at: string | null;
+            referral_code: string | null;
+            admin_id: string | null;
+          }>;
+
           const communityById = new Map(
-            ((communityRows ?? []) as Array<{
-              id: string;
-              name: string;
-              city: string | null;
-              logo_key: string | null;
-              logo_updated_at: string | null;
-            }>).map((community) => [community.id, community])
+            typedCommunityRows.map((community) => [community.id, community])
           );
 
           setMyCommunities(
@@ -159,6 +192,21 @@ export default function ProfilePage() {
               })
               .filter((entry): entry is MyCommunityItem => entry !== null)
           );
+
+          const hostedCommunity = typedCommunityRows.find(
+            (c) => c.admin_id === authUser.id && Boolean(c.referral_code)
+          );
+          if (hostedCommunity?.referral_code) {
+            const { count: referralCount } = await supabase
+              .from("community_referrals")
+              .select("id", { count: "exact", head: true })
+              .eq("community_id", hostedCommunity.id);
+            setHostReferral({
+              code: hostedCommunity.referral_code,
+              count: referralCount ?? 0,
+              communityName: hostedCommunity.name,
+            });
+          }
         }
 
         try {
@@ -192,7 +240,13 @@ export default function ProfilePage() {
   }
 
   const completion = calculateProfileCompletion(user, profile);
-  const avatarSrc = normalizeAvatarUrl(user?.avatar_url);
+  // Kandidat berurutan: foto tersimpan lebih diutamakan, foto OAuth menjadi
+  // cadangan. `avatarFailed` maju satu langkah setiap <Image> gagal memuat.
+  const avatarCandidates = [
+    normalizeAvatarUrl(user?.avatar_url),
+    oauthAvatarUrl,
+  ].filter((value): value is string => Boolean(value));
+  const avatarSrc = avatarCandidates[avatarFailed ? 1 : 0] ?? null;
   const currentRating = Number(rating?.current_rating ?? MPR_STARTING_RATING);
   const validMatches = Number(rating?.valid_match_count ?? 0);
 
@@ -213,7 +267,8 @@ export default function ProfilePage() {
                   alt={user?.full_name || "Foto Profil"}
                   width={80}
                   height={80}
-                  className="rounded-full object-cover border-4 border-slate-100 shadow-sm"
+                  className="h-20 w-20 rounded-full object-cover border-4 border-slate-100 shadow-sm"
+                  onError={() => setAvatarFailed(true)}
                 />
               ) : (
                 <div className="w-20 h-20 rounded-full bg-matchpoin-navy text-white flex items-center justify-center text-2xl font-bold font-heading shadow-sm">
@@ -233,6 +288,7 @@ export default function ProfilePage() {
                   </Badge>
                 )}
                 <CalibrationBadge validMatchCount={validMatches} className="text-[10px] px-1.5" />
+                <LevelBadge totalExp={totalExp} className="text-[10px] px-1.5" />
               </div>
               <p className="text-xs text-slate-500 flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-slate-400" />
@@ -333,6 +389,25 @@ export default function ProfilePage() {
 
             <Card className="border-slate-200">
               <CardHeader className="pb-2">
+                <CardDescription className="text-xs uppercase font-bold text-slate-500">
+                  Level Pemain (EXP)
+                </CardDescription>
+                <div className="flex items-baseline justify-between mt-1">
+                  <div className="text-3xl font-extrabold font-heading text-matchpoin-navy">
+                    Lv. {expLevelInfo(totalExp).level}
+                  </div>
+                  <Badge variant="outline" className="text-[10px] bg-indigo-50 text-indigo-700 border-indigo-200">
+                    {totalExp.toLocaleString("id-ID")} EXP
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-2">
+                <ExpProgress totalExp={totalExp} />
+              </CardContent>
+            </Card>
+
+            <Card className="border-slate-200">
+              <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-bold text-slate-800">
                   Informasi Kontak
                 </CardTitle>
@@ -409,6 +484,18 @@ export default function ProfilePage() {
                 )}
               </CardContent>
             </Card>
+
+            {hostReferral && (
+              <Card className="border-slate-200">
+                <CardContent className="p-4">
+                  <ReferralLinkCard
+                    code={hostReferral.code}
+                    count={hostReferral.count}
+                    communityName={hostReferral.communityName}
+                  />
+                </CardContent>
+              </Card>
+            )}
           </div>
 
           {/* Playing Style & Attributes */}

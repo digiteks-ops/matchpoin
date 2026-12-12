@@ -1,4 +1,6 @@
 import { requirePageRole } from "@/lib/auth/guards";
+import { hasRole } from "@/lib/auth/roles";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
 import {
   ADMIN_ACTIVITY_PAGE_SIZE,
   getAdminDashboard,
@@ -7,6 +9,8 @@ import {
 } from "@/lib/supabase/admin-service";
 import { parsePageParam } from "@/lib/players/pagination";
 import { logError } from "@/lib/errors";
+import { getStorageUsage } from "@/lib/storage/usage";
+import type { StorageUsage } from "@/lib/storage/usage-types";
 import AdminDashboardClient from "./AdminDashboardClient";
 
 export const dynamic = "force-dynamic";
@@ -23,11 +27,13 @@ const EMPTY_STATS: AdminDashboardStats = {
 export default async function AdminDashboardPage({
   searchParams,
 }: {
-  searchParams?: { activityPage?: string };
+  searchParams?: { activityPage?: string; activityQ?: string };
 }) {
-  await requirePageRole("admin", "/admin");
+  const session = await requirePageRole("admin", "/admin");
 
   const requestedActivityPage = parsePageParam(searchParams?.activityPage);
+  const activityQuery =
+    typeof searchParams?.activityQ === "string" ? searchParams.activityQ.trim() : "";
 
   let stats = EMPTY_STATS;
   let activity: AdminActivityItem[] = [];
@@ -38,7 +44,10 @@ export default async function AdminDashboardPage({
   let loadDetail: string | null = null;
 
   try {
-    const data = await getAdminDashboard({ activityPage: requestedActivityPage });
+    const data = await getAdminDashboard({
+      activityPage: requestedActivityPage,
+      activityQuery,
+    });
     stats = data.stats;
     activity = data.activity;
     activityPage = data.activityPage;
@@ -56,6 +65,16 @@ export default async function AdminDashboardPage({
     }
   }
 
+  let storageUsage: StorageUsage | null = null;
+  try {
+    const roles = await getUserRoles(session.user.id);
+    if (hasRole(roles, "super_admin")) {
+      storageUsage = await getStorageUsage();
+    }
+  } catch (error) {
+    logError("admin.dashboard.storage_usage", error);
+  }
+
   return (
     <AdminDashboardClient
       initialStats={stats}
@@ -63,8 +82,10 @@ export default async function AdminDashboardPage({
       activityPage={activityPage}
       activityPageSize={activityPageSize}
       activityTotal={activityTotal}
+      activityQuery={activityQuery}
       errorMessage={loadError}
       errorDetail={loadDetail}
+      storageUsage={storageUsage}
     />
   );
 }

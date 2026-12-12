@@ -1,10 +1,15 @@
 /**
- * Menyusun baris kartu "Format Papan Skor & Jadwal" di beranda dari jadwal
+ * Menyusun baris kartu "Jadwal Pertandingan Terdekat" di beranda dari jadwal
  * pertandingan yang benar-benar dibuat pemain lain (match open/full mendatang).
  *
  * Modul ini murni: tanpa akses jaringan, tanpa tanggal "sekarang" implisit,
  * sehingga hasilnya bisa diuji langsung dengan data contoh.
  */
+
+// Pertandingan seed/uji (metadata.seed = "dummy") tidak ditampilkan di beranda;
+// aturan yang sama dengan daftar pertandingan tersedia (listing-core).
+import { isSeedMatch } from "./listing-core.mjs";
+import { formatRatingValue } from "../players/player-name-core.mjs";
 
 const CATEGORY_LABELS = {
   mens_singles: "Tunggal Putra",
@@ -80,18 +85,24 @@ export function categoryLabel(category) {
 }
 
 /**
- * Rentang MPR yang dicari host, mis. "MPR 1200–1900". Rentang kosong berarti
- * semua level, dan hanya satu batas berarti terbuka sebelah.
+ * Rentang MPR yang dicari host, mis. "MPR 1.200–1.900" (pemisah ribuan
+ * id-ID, audit 2026-12 P1-8). Rentang kosong berarti semua level, dan hanya
+ * satu batas berarti terbuka sebelah.
  */
 export function ratingRangeLabel(minRating, maxRating) {
   const min = integer(minRating);
   const max = integer(maxRating);
+  const minLabel = min !== null ? formatRatingValue(min) : null;
+  const maxLabel = max !== null ? formatRatingValue(max) : null;
+  // Rentang kosong = semua level. Batas 0/4999 dianggap "tidak dibatasi"
+  // karena model daftar mengisi default 0 dan 4999 saat host tidak memilih
+  // rentang (Phase 2 audit: MPR adalah rekomendasi, bukan gerbang).
   const hasMin = min !== null && min > 0;
-  const hasMax = max !== null && max > 0;
-  if (!hasMin && !hasMax) return "Semua level MPR";
-  if (hasMin && hasMax) return `MPR ${min}–${max}`;
-  if (hasMin) return `MPR ≥ ${min}`;
-  return `MPR ≤ ${max}`;
+  const hasMax = max !== null && max > 0 && max < 4999;
+  if (!hasMin && !hasMax) return "Semua level";
+  if (hasMin && hasMax) return `Disarankan MPR ${minLabel}–${maxLabel}`;
+  if (hasMin) return `Disarankan MPR ≥ ${minLabel}`;
+  return `Disarankan MPR ≤ ${maxLabel}`;
 }
 
 function isPrivateMatch(match) {
@@ -152,6 +163,8 @@ export function buildScheduleCard(match, href) {
 
   const city = text(meta.court_city);
 
+  const host = text(match?.organizer_name);
+
   const tag = text(match?.status) === "full" ? "Penuh" : "Slot Terbuka";
 
   return {
@@ -161,12 +174,13 @@ export function buildScheduleCard(match, href) {
     tone: tag === "Penuh" ? "closed" : "open",
     title: text(match?.title) ?? categoryLabel(meta.category),
     category: categoryLabel(meta.category),
+    host,
     date: date?.full ?? "Tanggal menyusul",
     time:
       startTime && endTime
-        ? `${startTime}–${endTime} WITA`
+        ? `${startTime}–${endTime}`
         : startTime
-        ? `${startTime} WITA`
+        ? `${startTime}`
         : "Jam menyusul",
     court: city ? `${courtName} · ${city}` : courtName,
     ratingRange: ratingRangeLabel(meta.min_rating, meta.max_rating),
@@ -185,6 +199,7 @@ function asArrayFirst(value) {
  *
  * Aturan pemilihan:
  * - laga privat tidak pernah tampil di beranda publik;
+ * - laga seed/uji (metadata.seed = "dummy") dibuang dari beranda;
  * - laga yang tanggal/jam mulainya sudah lewat dibuang;
  * - urut dari tanggal dan jam terdekat.
  */
@@ -195,6 +210,7 @@ export function selectScheduleCards(matches, { limit = 3, now = new Date() } = {
 
   return list
     .filter((match) => match && !isPrivateMatch(match))
+    .filter((match) => !isSeedMatch(match))
     .filter((match) => {
       const date = dateLabel(match.match_date);
       const start = clockLabel(match.start_time);

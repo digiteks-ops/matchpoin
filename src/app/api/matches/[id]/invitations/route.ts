@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 import {
   listMatchInvitations,
   sendMatchInvitations,
@@ -38,7 +38,7 @@ export async function GET(
   } catch (error) {
     logError("invite.list", error, { matchId: params.id, userId: user.id });
     return NextResponse.json(
-      { success: false, message: error instanceof Error ? error.message : "Gagal memuat undangan." },
+      { success: false, message: safeApiErrorMessage(error, "Gagal memuat undangan.") },
       { status: 400 }
     );
   }
@@ -62,6 +62,8 @@ export async function POST(
 
   let body: {
     targetRating?: unknown;
+    minRating?: unknown;
+    maxRating?: unknown;
     selectedUserIds?: unknown;
     communityOnly?: unknown;
   };
@@ -91,6 +93,10 @@ export async function POST(
       targetRating: body.targetRating,
       selectedUserIds,
       communityOnly: body.communityOnly === true,
+      minRating:
+        body.minRating === undefined || body.minRating === null ? null : Number(body.minRating),
+      maxRating:
+        body.maxRating === undefined || body.maxRating === null ? null : Number(body.maxRating),
     });
     return NextResponse.json({
       success: true,
@@ -103,7 +109,7 @@ export async function POST(
   } catch (error) {
     logError("invite.send", error, { matchId: params.id, userId: user.id });
     return NextResponse.json(
-      { success: false, message: error instanceof Error ? error.message : "Gagal mengirim undangan." },
+      { success: false, message: safeApiErrorMessage(error, "Gagal mengirim undangan.") },
       { status: 400 }
     );
   }

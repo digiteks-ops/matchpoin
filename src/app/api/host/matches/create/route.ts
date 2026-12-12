@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { getSupabaseSession } from "@/lib/auth/supabase-auth";
 import { hasRole } from "@/lib/auth/roles";
 import { getUserRoles } from "@/lib/supabase/rbac-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
+import { trackEvent, ANALYTICS_EVENTS } from "@/lib/analytics";
 import { createOpenMatch } from "@/lib/services/match-service";
 import {
   HOST_ROLES,
@@ -46,6 +48,10 @@ export async function POST(request: Request) {
   }
   const hostId = session.user.id;
 
+  // Rate limit (audit Phase 1): cegah spam pembuatan pertandingan.
+  const limited = await enforceRateLimit(`match-create:${hostId}`, 5, 600);
+  if (limited) return limited;
+
   let isAdmin = false;
   try {
     isAdmin = hasRole(await getUserRoles(hostId), "admin");
@@ -65,6 +71,17 @@ export async function POST(request: Request) {
 
   const title = text(payload.title);
   const courtName = text(payload.courtName);
+  const courtTbd = payload.courtTbd === true;
+  // Biaya pertemuan per pemain (rupiah). Kosong/negatif/pecahan diabaikan.
+  const rawMeetFee = payload.meetFeePerPlayer;
+  const meetFeeNumber =
+    typeof rawMeetFee === "number"
+      ? rawMeetFee
+      : rawMeetFee === null || rawMeetFee === undefined || String(rawMeetFee).trim() === ""
+        ? Number.NaN
+        : Number(String(rawMeetFee).trim());
+  const meetFeePerPlayer =
+    Number.isInteger(meetFeeNumber) && meetFeeNumber >= 0 ? meetFeeNumber : null;
   const matchDate = text(payload.matchDate);
   const startTime = text(payload.startTime);
   const endTime = text(payload.endTime);
@@ -75,7 +92,7 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-  if (courtName.length < 2) {
+  if (!courtTbd && courtName.length < 2) {
     return NextResponse.json(
       { success: false, message: "Nama lapangan minimal 2 karakter." },
       { status: 400 }
@@ -116,12 +133,38 @@ export async function POST(request: Request) {
     );
   }
 
+  // Mode Fix Partner: host mengunci beberapa pasangan pemain. Pasangan yang
+  // tidak valid dibuang di sini; aturan lengkap divalidasi di lapisan roster.
+  const fixedPartnerPairs: string[][] = [];
+  if (Array.isArray(payload.fixedPartnerPairs)) {
+    for (const entry of payload.fixedPartnerPairs as unknown[]) {
+      if (!Array.isArray(entry) || entry.length < 2) continue;
+      const a = text(entry[0]);
+      const b = text(entry[1]);
+      if (!a || !b || a === b) continue;
+      fixedPartnerPairs.push([a, b]);
+    }
+  }
+  const usesFixedPairs = fixedPartnerPairs.length > 0 && matchKind === "double";
+  const lockedPairIds = new Set<string>();
+  for (const pair of fixedPartnerPairs) {
+    for (const id of pair) lockedPairIds.add(id);
+  }
+  const lockedPlayerCount = usesFixedPairs
+    ? Math.max(
+        0,
+        lockedPairIds.size - (hostRole === "host_only" ? 0 : lockedPairIds.has(hostId) ? 1 : 0)
+      )
+    : 0;
+
   let options;
   try {
     options = validateHostMatchOptions({
       matchKind,
       gender,
       hostRole,
+      fixedPartner: payload.fixedPartner === true && !usesFixedPairs,
+      lockedPlayerCount,
       minRating: payload.minRating,
       maxRating: payload.maxRating,
       openSlots: payload.openSlots,
@@ -134,7 +177,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Pilihan pertandingan tidak valid.",
+        message: safeApiErrorMessage(error, "Pilihan pertandingan tidak valid."),
       },
       { status: 400 }
     );
@@ -149,7 +192,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Jadwal berulang tidak valid.",
+        message: safeApiErrorMessage(error, "Jadwal berulang tidak valid."),
       },
       { status: 400 }
     );
@@ -178,6 +221,8 @@ export async function POST(request: Request) {
       title,
       description: text(payload.description) || undefined,
       courtName,
+      courtTbd,
+      meetFeePerPlayer,
       province: text(payload.province) || undefined,
       cityName: text(payload.cityName) || undefined,
       matchDate,
@@ -199,7 +244,13 @@ export async function POST(request: Request) {
       matchFinder: matchTypeForCreate === "open" ? options.matchFinder : false,
       repeat,
       inviteOpponent,
-      partnerUserId: inviteOpponent ? text(payload.partnerUserId) || undefined : undefined,
+      fixedPartner: payload.fixedPartner === true && !inviteOpponent && !usesExplicitTeams,
+      fixedPartnerPairs:
+        usesFixedPairs && !inviteOpponent && !usesExplicitTeams ? fixedPartnerPairs : undefined,
+      partnerUserId:
+        inviteOpponent || (payload.fixedPartner === true && !usesExplicitTeams)
+          ? text(payload.partnerUserId) || undefined
+          : undefined,
       opponentUserId: inviteOpponent ? text(payload.opponentUserId) || undefined : undefined,
       opponentPartnerUserId: inviteOpponent
         ? text(payload.opponentPartnerUserId) || undefined
@@ -208,7 +259,12 @@ export async function POST(request: Request) {
       team2UserIds: usesExplicitTeams ? explicitTeam2 : undefined,
     });
 
-    // "Carikan Lawan": undang otomatis pemain yang MPR-nya di dalam rentang.
+    void trackEvent(ANALYTICS_EVENTS.MATCH_CREATED, {
+      userId: hostId,
+      properties: { matchId, matchType: matchTypeForCreate, source: "host.matches.create" },
+    });
+
+    // "Carikan Sparring": undang otomatis pemain yang MPR-nya di dalam rentang.
     let invited = 0;
     if (matchTypeForCreate === "open" && options.matchFinder) {
       try {
@@ -246,7 +302,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "Pertandingan gagal dibuat.",
+        message: safeApiErrorMessage(error, "Pertandingan gagal dibuat."),
       },
       { status: 400 }
     );

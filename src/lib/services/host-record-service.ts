@@ -2,6 +2,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getHostCommunity, listCommunityMembers } from "@/lib/supabase/community-service";
+import { hasRole } from "@/lib/auth/roles";
+import { getUserRoles } from "@/lib/supabase/rbac-service";
 import { createNotificationsForUsers } from "@/lib/notifications/notification-service";
 import { logError } from "@/lib/errors";
 import { todayInPlatformTimeZone } from "@/lib/utils";
@@ -25,6 +27,8 @@ const CONFIRM_WINDOW_HOURS = 24;
 
 export interface HostRecordInput {
   matchDate: string;
+  /** Jam pertandingan (HH:mm) di zona WITA. Bila kosong, dianggap 00:00. */
+  matchTime?: string;
   category: MatchCategory;
   team1UserIds: string[];
   team2UserIds: string[];
@@ -32,6 +36,10 @@ export interface HostRecordInput {
   team2Score: number;
   winnerTeam: 1 | 2;
   photos: File[];
+  /** Lokasi lapangan tempat pertandingan dicatat. Opsional untuk jalur Mexicano. */
+  courtName?: string;
+  courtProvince?: string;
+  courtCity?: string;
   /** `mexicano` allows rematches and validates players against all MATCHPOIN accounts. */
   source?: "manual" | "mexicano";
   /** Stable client id used to block duplicate submissions of the same Mexicano match. */
@@ -282,6 +290,31 @@ export async function recordHostMatch(
     throw new HostRecordError("Tanggal pertandingan tidak boleh di masa depan.");
   }
 
+  // Jam pertandingan bersifat informatif: disimpan di `start_time` agar kartu
+  // dan detail pertandingan menampilkan kapan laga dimainkan. Nilai lama yang
+  // tidak mengirim jam tetap diterima sebagai 00:00.
+  const rawMatchTime = (input.matchTime ?? "").trim();
+  const matchTime = rawMatchTime ? rawMatchTime.slice(0, 5) : "00:00";
+  if (!/^\d{2}:\d{2}$/.test(matchTime)) {
+    throw new HostRecordError("Jam pertandingan tidak valid.");
+  }
+  const [matchHour, matchMinute] = matchTime.split(":").map(Number);
+  if (matchHour > 23 || matchMinute > 59) {
+    throw new HostRecordError("Jam pertandingan tidak valid.");
+  }
+
+  // Lokasi lapangan opsional; bila diisi, batasi panjangnya agar metadata tetap
+  // wajar dan aman ditampilkan di kartu pertandingan.
+  const courtName = (input.courtName ?? "").trim();
+  const courtProvince = (input.courtProvince ?? "").trim();
+  const courtCity = (input.courtCity ?? "").trim();
+  if (courtName.length > 120) {
+    throw new HostRecordError("Nama lapangan maksimal 120 karakter.");
+  }
+  if (courtProvince.length > 80 || courtCity.length > 80) {
+    throw new HostRecordError("Provinsi atau kota maksimal 80 karakter.");
+  }
+
   const playersPerTeam = input.category.includes("singles") ? 1 : 2;
   const team1 = cleanIds(input.team1UserIds);
   const team2 = cleanIds(input.team2UserIds);
@@ -324,19 +357,22 @@ export async function recordHostMatch(
   const isMexicano = input.source === "mexicano";
   const sourceId = isMexicano ? (input.sourceId ?? "").trim() : "";
   const community = await getHostCommunity(hostId);
-  if (!community && !isMexicano) {
+  // Admin dan Super Admin bebas mencatat pemain mana pun, termasuk di luar
+  // komunitas dan tanpa harus memiliki komunitas sendiri.
+  const isAdmin = hasRole(await getUserRoles(hostId), "admin");
+  if (!community && !isMexicano && !isAdmin) {
     throw new HostRecordError("Buat komunitas terlebih dahulu sebelum mencatat hasil.");
   }
 
   let nameOf: (playerId: string) => string;
-  if (isMexicano) {
+  if (isMexicano || isAdmin) {
     const { data: users, error: usersError } = await admin
       .from("users")
       .select("id, full_name, email")
       .in("id", allPlayers);
 
     if (usersError) {
-      logError("host.record.mexicano_players", usersError, { hostId });
+      logError("host.record.player_lookup", usersError, { hostId });
       throw new HostRecordError("Gagal memeriksa data pemain.", 500);
     }
 
@@ -476,7 +512,7 @@ export async function recordHostMatch(
       organizer_id: hostId,
       community_id: community?.id ?? null,
       match_date: input.matchDate,
-      start_time: "00:00:00",
+      start_time: `${matchTime}:00`,
       duration_minutes: 90,
       max_players: logicalMaxPlayers(input.category),
       current_players: 0,
@@ -503,10 +539,11 @@ export async function recordHostMatch(
         court_switch_at: 3,
         court_swapped: false,
         manual_court: true,
-        court_name: isMexicano ? "Mexicano" : "Catatan Host",
-        court_province: null,
-        court_city: null,
-        court_address: null,
+        court_name: courtName || (isMexicano ? "Mexicano" : "Catatan Host"),
+        court_province: courtProvince || null,
+        court_city: courtCity || null,
+        court_address:
+          [courtName, courtCity, courtProvince].filter(Boolean).join(", ") || null,
         recorded_by_host: true,
         is_ranked: true,
         ranked_by: hostId,

@@ -6,8 +6,10 @@
 //   2. Double Man
 //   3. Double Woman
 //
-// Turnamen adalah main event dari pertandingan kualifikasi yang dicatat oleh
-// Host Komunitas. Delapan besar setiap kategori lolos ke Main Event.
+// Turnamen adalah main event dari klasemen global: semua pertandingan yang
+// hasilnya sudah dikonfirmasi — dibuat Host Komunitas maupun pemain biasa —
+// masuk klasemen kategori. Delapan besar setiap kategori lolos ke Main Event.
+// Tidak ada pendaftaran khusus; syarat tambahan Main Event diumumkan menyusul.
 //
 // Kelas MPR (beginner/intermediate) tetap ditampilkan sebagai informasi, tetapi
 // tidak lagi menentukan kuota lolos. Untuk kategori ganda, MPR tim adalah
@@ -24,17 +26,18 @@ export const LEAGUE_START_DATE = "2027-01-01";
 export const LEAGUE_END_DATE = "2027-03-31";
 export const LEAGUE_MAIN_EVENT_START = "2027-04-03";
 export const LEAGUE_MAIN_EVENT_END = "2027-04-04";
-/** Periode pendaftaran liga: 1 - 31 Desember 2026. */
+/** Tanggal buka pendaftaran lama (dipertahankan untuk skrip seed). Tidak dipakai UI. */
 export const LEAGUE_REGISTRATION_OPEN = "2026-12-01";
+/** Tanggal tutup pendaftaran lama (dipertahankan untuk skrip seed). Tidak dipakai UI. */
 export const LEAGUE_REGISTRATION_DEADLINE = "2026-12-31";
-/** Tanpa batas kuota: pendaftaran ditutup hanya oleh periode/status liga. */
+/** Tanpa batas kuota: tidak ada pendaftaran khusus lagi. */
 export const LEAGUE_QUOTA = null;
 /** Jumlah peserta/tim teratas setiap kategori yang lolos ke Main Event. */
 export const LEAGUE_MAIN_EVENT_SLOTS = 8;
 
 /**
  * Dua kelas MPR yang ditampilkan sebagai informasi. Pemain tidak memilih kelas
- * ini saat mendaftar; nilainya dibentuk otomatis dari hasil pertandingan.
+ * ini; nilainya dibentuk otomatis dari hasil pertandingan.
  */
 export const LEAGUE_CLASSES = ["beginner", "intermediate"];
 
@@ -83,7 +86,7 @@ export function leagueTeamRating(ratings) {
   return values.reduce((total, value) => total + value, 0) / values.length;
 }
 
-/** Pernyataan yang harus disetujui pemain sebelum mendaftar. */
+/** Pernyataan syarat turnamen (ditampilkan sebagai informasi, tanpa formulir). */
 export function leagueEligibilityStatement() {
   return LEAGUE_ELIGIBILITY_STATEMENT;
 }

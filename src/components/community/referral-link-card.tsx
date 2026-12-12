@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { SITE_URL } from "@/lib/site-config";
 import {
   isReferralCode,
-  referralSignupPath,
-  referralSignupUrl,
+  referralJoinPath,
+  referralJoinUrl,
   resolveReferralOrigin,
 } from "@/lib/referral/referral-core.mjs";
 import { Check, Copy, Download, Link2, MessageCircle, Users } from "lucide-react";
@@ -52,10 +52,10 @@ export function ReferralLinkCard({
   // localhost atau domain preview deployment.
   const origin = resolveReferralOrigin(SITE_URL, "");
   const validCode = Boolean(code && isReferralCode(code));
-  const path = referralSignupPath(code);
+  const path = referralJoinPath(code, { autoJoin: true });
 
   const fullUrl = validCode
-    ? referralSignupUrl(origin, code) || path
+    ? referralJoinUrl(origin, code, { autoJoin: true }) || path
     : path;
 
   // QR memakai string yang sama persis dengan tautan di atas (tanpa parameter
@@ -114,7 +114,7 @@ export function ReferralLinkCard({
   };
 
   const shareMessage = validCode
-    ? `Ayo daftar sekarang gratis, tracking kemampuan tenismu di MatchPoin! Daftar lewat tautan komunitas kami: ${fullUrl}`
+    ? `Ayo daftar sekarang gratis, tracking kemampuan tenismu di MATCHPOIN! Buka tautan komunitas kami untuk langsung bergabung${fullUrl ? `: ${fullUrl}` : "."}`
     : "";
 
   return (
@@ -129,16 +129,13 @@ export function ReferralLinkCard({
       {validCode ? (
         <>
           <p className="mt-2 text-[11px] font-medium leading-snug text-slate-600">
-            Ayo daftar sekarang gratis, tracking kemampuan tenismu di MatchPoin!
+            Ayo daftar sekarang gratis, tracking kemampuan tenismu di MATCHPOIN!
           </p>
           <div className="mt-2 space-y-2">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
               <div className="min-w-0 flex-1 space-y-2">
                 <p className="select-all break-all rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-600">
                   {fullUrl}
-                </p>
-                <p className="text-[11px] leading-snug text-slate-500">
-                  Salin tautan ini atau minta pemain memindai QR di sampingnya.
                 </p>
               </div>
               <div className="flex shrink-0 justify-center rounded-lg border border-slate-200 bg-white p-2">
@@ -193,8 +190,7 @@ export function ReferralLinkCard({
             </div>
           </div>
           <p className="mt-2 text-[11px] leading-snug text-slate-500">
-            Setiap pemain yang mendaftar lewat tautan ini tercatat sebagai
-            pendaftar komunitas Anda.
+            Pemain yang membuka link langsung bergabung ke komunitas.
           </p>
           <div className="mt-3 border-t border-slate-200/80 pt-3">
             <div className="mb-2 flex items-center justify-between gap-2">

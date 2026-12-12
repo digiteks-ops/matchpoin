@@ -41,22 +41,19 @@ test("label tombol simpan mengikuti status draft", () => {
   assert.equal(scoreButtonLabel("saved"), "Tersimpan");
 });
 
-test("panel rotasi dan scheduler memakai alur edit skor yang sama", async () => {
+test("panel rotasi memakai alur edit skor yang sama", async () => {
   const panel = await read("src/components/matches/match-rotation-panel.tsx");
-  const scheduler = await read("src/components/matches/mexicano-scheduler.tsx");
-  for (const source of [panel, scheduler]) {
-    assert.match(source, /from "@\/lib\/matches\/score-edit-core\.mjs"/);
-    assert.match(source, /isScoreLocked\(draft\.status\)/);
-    assert.match(source, /canTypeScore\(/);
-    assert.match(source, /canEditScore\(/);
-    assert.match(source, /scoreButtonLabel\(draft\.status\)/);
-    // Skor yang sudah tersimpan diperbarui lewat endpoint PATCH per match,
-    // bukan dikirim ulang sebagai match baru.
-    assert.match(source, /method: "PATCH"/);
-    assert.match(source, /\/api\/host\/matches\/\$\{[^}]+\}\/score/);
-    // Status `editing` harus bertahan setelah halaman dimuat ulang.
-    assert.match(source, /status: "editing"/);
-  }
+  assert.match(panel, /from "@\/lib\/matches\/score-edit-core\.mjs"/);
+  assert.match(panel, /isScoreLocked\(draft\.status\)/);
+  assert.match(panel, /canTypeScore\(/);
+  assert.match(panel, /canEditScore\(/);
+  assert.match(panel, /scoreButtonLabel\(draft\.status\)/);
+  // Skor yang sudah tersimpan diperbarui lewat endpoint PATCH per match,
+  // bukan dikirim ulang sebagai match baru.
+  assert.match(panel, /method: "PATCH"/);
+  assert.match(panel, /\/api\/host\/matches\/\$\{[^}]+\}\/score/);
+  // Status `editing` harus bertahan setelah halaman dimuat ulang.
+  assert.match(panel, /status: "editing"/);
 });
 
 test("endpoint PATCH hanya mengubah skor match milik host", async () => {

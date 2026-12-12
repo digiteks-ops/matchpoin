@@ -49,6 +49,11 @@ CREATE TABLE IF NOT EXISTS public.migration_markers (
   applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Tabel ini hanya dibaca/ditulis oleh migrasi itu sendiri (role postgres,
+-- yang melewati RLS). Tidak ada klien yang boleh membacanya, jadi RLS
+-- diaktifkan tanpa policy: semua akses selain owner ditolak.
+ALTER TABLE public.migration_markers ENABLE ROW LEVEL SECURITY;
+
 -- ---------------------------------------------------------------------------
 -- 2. Constraint level: izinkan enam kategori baru + nilai lama.
 -- ---------------------------------------------------------------------------
@@ -159,15 +164,19 @@ BEGIN
   WHERE p.user_id = r.user_id;
 
   -- Current/peak lama dipetakan. Pemain tanpa laga memakai initial baru.
+  -- BARIS YANG SUDAH BVERSI 4 TIDAK dipetakan ulang: nilainya sudah v4,
+  -- memetakan lagi akan menduplikasi konversi (mis. 3785 -> 2892).
   UPDATE public.player_ratings r
   SET current_rating = CASE
         WHEN COALESCE(r.matches_played, 0) = 0 THEN r.initial_rating
+        WHEN COALESCE(r.rating_algorithm_version, 0) >= 4 THEN r.current_rating
         ELSE public.mpr_v3_to_v4(r.current_rating)
       END,
       peak_rating = GREATEST(
         r.initial_rating,
         CASE
           WHEN COALESCE(r.matches_played, 0) = 0 THEN r.initial_rating
+          WHEN COALESCE(r.rating_algorithm_version, 0) >= 4 THEN r.peak_rating
           ELSE public.mpr_v3_to_v4(r.peak_rating)
         END
       ),
@@ -989,22 +998,22 @@ $do$;
 -- ---------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS public.mpr_v3_to_v4(INTEGER);
 
-REVOKE ALL ON FUNCTION public.apply_match_rating_change(UUID, UUID, NUMERIC, NUMERIC, NUMERIC, TEXT, TEXT, UUID, NUMERIC, INTEGER, INTEGER, INTEGER, INTEGER, NUMERIC) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.apply_match_rating_change(UUID, UUID, NUMERIC, NUMERIC, NUMERIC, TEXT, TEXT, UUID, NUMERIC, INTEGER, INTEGER, INTEGER, INTEGER, NUMERIC) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.apply_match_rating_change(UUID, UUID, NUMERIC, NUMERIC, NUMERIC, TEXT, TEXT, UUID, NUMERIC, INTEGER, INTEGER, INTEGER, INTEGER, NUMERIC) TO authenticated, service_role;
 
-REVOKE ALL ON FUNCTION public.apply_match_rating_changes(UUID, JSONB) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.apply_match_rating_changes(UUID, JSONB) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.apply_match_rating_changes(UUID, JSONB) TO authenticated, service_role;
 
-REVOKE ALL ON FUNCTION public.mpr_set_player_rating(UUID, INTEGER, INTEGER, INTEGER) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.mpr_set_player_rating(UUID, INTEGER, INTEGER, INTEGER) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mpr_set_player_rating(UUID, INTEGER, INTEGER, INTEGER) TO authenticated, service_role;
 
-REVOKE ALL ON FUNCTION public.mpr_recalculate_player_history(UUID, INTEGER, INTEGER, INTEGER, JSONB) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.mpr_recalculate_player_history(UUID, INTEGER, INTEGER, INTEGER, JSONB) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mpr_recalculate_player_history(UUID, INTEGER, INTEGER, INTEGER, JSONB) TO authenticated, service_role;
 
-REVOKE ALL ON FUNCTION public.mpr_recalculate_all_players() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.mpr_recalculate_all_players() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mpr_recalculate_all_players() TO service_role;
 
-REVOKE ALL ON FUNCTION public.admin_reverse_match_ratings(UUID, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.admin_reverse_match_ratings(UUID, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_reverse_match_ratings(UUID, TEXT) TO authenticated, service_role;
 
 COMMIT;

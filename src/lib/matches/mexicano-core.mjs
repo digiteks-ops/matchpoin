@@ -214,6 +214,265 @@ export function computePlayCounts(rounds) {
 }
 
 /**
+ * Normalize the host's fixed-partner locks against the current roster.
+ *
+ * Locks are plain `[playerA, playerB]` pairs. Unknown players (removed from the
+ * roster) and conflicting locks (a player already paired) are dropped so a
+ * stale localStorage entry can never corrupt a schedule. Every player that is
+ * not locked becomes a free agent and joins the normal rotation.
+ *
+ * @param {MexicanoPlayer[]} players
+ * @param {Array<[string, string] | { a: string, b: string }> | null | undefined} locks
+ * @returns {{ pairs: Array<[string, string]>, freeAgents: string[], dropped: number }}
+ */
+export function normalizePartnerLocks(players, locks) {
+  const roster = (Array.isArray(players) ? players : []).filter((player) => player && player.id);
+  const known = new Set(roster.map((player) => player.id));
+  const used = new Set();
+  const pairs = [];
+  let dropped = 0;
+
+  for (const lock of Array.isArray(locks) ? locks : []) {
+    const a = Array.isArray(lock) ? lock[0] : lock?.a;
+    const b = Array.isArray(lock) ? lock[1] : lock?.b;
+    if (typeof a !== "string" || typeof b !== "string" || a === b) {
+      dropped += 1;
+      continue;
+    }
+    if (!known.has(a) || !known.has(b) || used.has(a) || used.has(b)) {
+      dropped += 1;
+      continue;
+    }
+    used.add(a);
+    used.add(b);
+    pairs.push([a, b]);
+  }
+
+  return {
+    pairs,
+    freeAgents: roster.map((player) => player.id).filter((id) => !used.has(id)),
+    dropped,
+  };
+}
+
+/**
+ * Stable key for a doubles team (two player ids, order independent).
+ * @param {string[]} team
+ */
+function teamKey(team) {
+  return [...team].sort().join("+");
+}
+
+/**
+ * Stable key for a doubles pairing of two teams (order independent).
+ * @param {string[]} teamA
+ * @param {string[]} teamB
+ */
+function teamPairKey(teamA, teamB) {
+  const a = teamKey(teamA);
+  const b = teamKey(teamB);
+  return a < b ? `${a}::${b}` : `${b}::${a}`;
+}
+
+/**
+ * How often each pair of teams already met, so fixed-partner rounds avoid
+ * repeating the same court while a fresh opponent team is still available.
+ * @param {MexicanoRound[]} rounds
+ */
+function buildTeamOpponentCounts(rounds) {
+  const counts = new Map();
+  for (const round of Array.isArray(rounds) ? rounds : []) {
+    for (const match of round.matches) {
+      if (match.teamA.length < 2 || match.teamB.length < 2) continue;
+      const key = teamPairKey(match.teamA, match.teamB);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/**
+ * @param {string[]} team
+ * @param {Map<string, number>} strength
+ */
+function teamStrengthOf(team, strength) {
+  return team.reduce((sum, id) => sum + (strength.get(id) ?? 0), 0);
+}
+
+/**
+ * Choose which locked pairs and free agents play this round.
+ *
+ * Fixed partners make the pair the rotation unit: both members always play or
+ * rest together, so per-player play counts stay equal inside a pair. Free
+ * agents still rotate by individual play count. The selected mix rests the
+ * units that already played the most, which keeps the overall play-count spread
+ * at most one match for even rosters.
+ *
+ * @param {Array<[string, string]>} pairs
+ * @param {string[]} freeAgents
+ * @param {number} matchesInRound
+ * @param {Map<string, number>} playCounts
+ * @param {number} rotation
+ * @returns {{ activePairs: Array<[string, string]>, activeFree: string[], resting: string[] } | null}
+ */
+function planLockedRound(pairs, freeAgents, matchesInRound, playCounts, rotation) {
+  const needed = matchesInRound * 4;
+  const pairCount = pairs.length;
+  const freeCount = freeAgents.length;
+  if (needed <= 0) return null;
+
+  const play = (id) => playCounts.get(id) ?? 0;
+  const pairPlay = (pair) => Math.max(play(pair[0]), play(pair[1]));
+  const unitCount = pairCount + freeCount;
+  const rotate = (index) =>
+    unitCount > 0 ? (((index + rotation) % unitCount) + unitCount) % unitCount : 0;
+
+  const orderedPairs = pairs
+    .map((pair, index) => ({ pair, index }))
+    .sort(
+      (a, b) =>
+        pairPlay(a.pair) - pairPlay(b.pair) || rotate(a.index) - rotate(b.index)
+    )
+    .map((entry) => entry.pair);
+  const orderedFree = freeAgents
+    .map((id, index) => ({ id, index }))
+    .sort(
+      (a, b) => play(a.id) - play(b.id) || rotate(a.index + pairCount) - rotate(b.index + pairCount)
+    )
+    .map((entry) => entry.id);
+
+  // Free agents only partner each other, so they must enter in even numbers.
+  let best = null;
+  for (let freeActive = 0; freeActive <= freeCount; freeActive += 2) {
+    const pairsActive = (needed - freeActive) / 2;
+    if (!Number.isInteger(pairsActive) || pairsActive < 0 || pairsActive > pairCount) continue;
+
+    const activePairs = orderedPairs.slice(0, pairsActive);
+    const restingPairs = orderedPairs.slice(pairsActive);
+    const activeFree = orderedFree.slice(0, freeActive);
+    const restingFree = orderedFree.slice(freeActive);
+
+    // Score the roster *after* this round: active units gain one match. Picking
+    // the mix with the smallest post-round spread keeps free agents from being
+    // starved when locked pairs would otherwise fill every court.
+    let maxAfter = 0;
+    let minAfter = Number.POSITIVE_INFINITY;
+    const track = (count) => {
+      if (count > maxAfter) maxAfter = count;
+      if (count < minAfter) minAfter = count;
+    };
+    for (const pair of activePairs) track(pairPlay(pair) + 1);
+    for (const pair of restingPairs) track(pairPlay(pair));
+    for (const id of activeFree) track(play(id) + 1);
+    for (const id of restingFree) track(play(id));
+    if (!Number.isFinite(minAfter)) minAfter = 0;
+
+    const spreadAfter = maxAfter - minAfter;
+    const restCost =
+      restingPairs.reduce((sum, pair) => sum + pairPlay(pair), 0) +
+      restingFree.reduce((sum, id) => sum + play(id), 0);
+
+    const better =
+      !best ||
+      spreadAfter < best.spreadAfter ||
+      (spreadAfter === best.spreadAfter && maxAfter < best.maxAfter) ||
+      (spreadAfter === best.spreadAfter &&
+        maxAfter === best.maxAfter &&
+        restCost > best.restCost) ||
+      (spreadAfter === best.spreadAfter &&
+        maxAfter === best.maxAfter &&
+        restCost === best.restCost &&
+        freeActive > best.freeActive);
+
+    if (better) {
+      best = { activePairs, activeFree, restingPairs, restingFree, spreadAfter, maxAfter, restCost };
+    }
+  }
+  if (!best) return null;
+
+  return {
+    activePairs: best.activePairs,
+    activeFree: best.activeFree,
+    resting: [...best.restingPairs.flat(), ...best.restingFree],
+  };
+}
+
+/**
+ * Build doubles courts without ever splitting a locked pair.
+ *
+ * Locked pairs become teams directly. Free agents are paired strongest with
+ * weakest so the temporary teams stay balanced. Teams are then matched by
+ * closest combined strength, preferring opponent teams that have not met yet.
+ *
+ * @param {{
+ *   activePairs: Array<[string, string]>,
+ *   activeFree: string[],
+ *   strength: Map<string, number>,
+ *   teamOpponentCounts: Map<string, number>,
+ *   prefix: string,
+ * }} input
+ * @returns {MexicanoMatch[]}
+ */
+function buildLockedDoublesMatches({
+  activePairs,
+  activeFree,
+  strength,
+  teamOpponentCounts,
+  prefix,
+}) {
+  const teams = activePairs.map((pair) => [pair[0], pair[1]]);
+  const sortedFree = [...activeFree].sort(
+    (a, b) => (strength.get(b) ?? 0) - (strength.get(a) ?? 0)
+  );
+  let left = 0;
+  let right = sortedFree.length - 1;
+  while (left < right) {
+    teams.push([sortedFree[left], sortedFree[right]]);
+    left += 1;
+    right -= 1;
+  }
+
+  const remaining = [...teams];
+  const strengthByTeam = new Map(teams.map((team) => [team, teamStrengthOf(team, strength)]));
+  const courtCount = Math.floor(teams.length / 2);
+  const matches = [];
+
+  for (let court = 0; court < courtCount; court += 1) {
+    let best = null;
+    for (let i = 0; i < remaining.length; i += 1) {
+      for (let j = i + 1; j < remaining.length; j += 1) {
+        const teamA = remaining[i];
+        const teamB = remaining[j];
+        const gap = Math.abs(
+          (strengthByTeam.get(teamA) ?? 0) - (strengthByTeam.get(teamB) ?? 0)
+        );
+        const repeat = teamOpponentCounts.get(teamPairKey(teamA, teamB)) ?? 0;
+        if (
+          !best ||
+          gap < best.gap ||
+          (gap === best.gap && repeat < best.repeat)
+        ) {
+          best = { teamA, teamB, gap, repeat };
+        }
+      }
+    }
+    if (!best) break;
+
+    remaining.splice(remaining.indexOf(best.teamA), 1);
+    remaining.splice(remaining.indexOf(best.teamB), 1);
+    const key = teamPairKey(best.teamA, best.teamB);
+    teamOpponentCounts.set(key, (teamOpponentCounts.get(key) ?? 0) + 1);
+    matches.push({
+      id: `${prefix}-${court + 1}`,
+      teamA: [...best.teamA],
+      teamB: [...best.teamB],
+    });
+  }
+
+  return matches;
+}
+
+/**
  * @param {string} a
  * @param {string} b
  */
@@ -521,6 +780,7 @@ export function generateRounds(input) {
     count,
     startIndex = 0,
     previousRounds = [],
+    partnerLocks = null,
   } = input;
 
   const roster = players.filter((player) => player && player.id);
@@ -532,39 +792,62 @@ export function generateRounds(input) {
   const playCounts = computePlayCounts(previousRounds);
   const partnerCounts = buildPartnerCounts(previousRounds);
   const opponentCounts = buildOpponentCounts(previousRounds);
+  const lockInfo =
+    mode === "doubles"
+      ? normalizePartnerLocks(roster, partnerLocks)
+      : { pairs: [], freeAgents: [] };
+  const useLocks = lockInfo.pairs.length > 0;
+  const teamOpponentCounts = useLocks ? buildTeamOpponentCounts(previousRounds) : null;
   const restCount = roster.length % perMatch;
   const generated = [];
 
   for (let offset = 0; offset < count; offset += 1) {
     const roundIndex = startIndex + offset;
-    const resting = chooseResting(
-      roster,
-      restCount,
-      rankIndex,
-      playCounts,
-      roundIndex * restCount
-    );
-    const active = roster
-      .filter((player) => !resting.has(player.id))
-      .sort((a, b) => byRank(a, b, rankIndex));
-
     const prefix = `r${roundIndex + 1}`;
-    const matches =
-      mode === "singles"
-        ? buildSinglesMatches(active, rankIndex, roundIndex, prefix, {
-            ratingAware,
-            strength,
-            opponentCounts,
-          })
-        : buildDoublesMatches(
-            active,
-            rankIndex,
-            strength,
-            ratingAware,
-            roundIndex,
-            partnerCounts,
-            prefix
-          );
+    let resting;
+    let matches;
+
+    if (useLocks) {
+      const plan = planLockedRound(
+        lockInfo.pairs,
+        lockInfo.freeAgents,
+        matchesPerRound(roster, mode),
+        playCounts,
+        roundIndex * Math.max(1, restCount)
+      );
+      if (!plan) break;
+      resting = new Set(plan.resting);
+      matches = buildLockedDoublesMatches({
+        activePairs: plan.activePairs,
+        activeFree: plan.activeFree,
+        strength,
+        teamOpponentCounts,
+        prefix,
+      });
+    } else {
+      resting = chooseResting(roster, restCount, rankIndex, playCounts, roundIndex * restCount);
+      const active = roster
+        .filter((player) => !resting.has(player.id))
+        .sort((a, b) => byRank(a, b, rankIndex));
+      matches =
+        mode === "singles"
+          ? buildSinglesMatches(active, rankIndex, roundIndex, prefix, {
+              ratingAware,
+              strength,
+              opponentCounts,
+            })
+          : buildDoublesMatches(
+              active,
+              rankIndex,
+              strength,
+              ratingAware,
+              roundIndex,
+              partnerCounts,
+              prefix
+            );
+    }
+
+    if (matches.length === 0) break;
 
     const round = {
       index: roundIndex,
@@ -603,6 +886,7 @@ export function generateRounds(input) {
  *   matchCount: number,
  *   startIndex?: number,
  *   previousRounds?: MexicanoRound[],
+ *   partnerLocks?: Array<[string, string] | { a: string, b: string }> | null,
  * }} input
  * @returns {MexicanoRound[]}
  */
@@ -614,6 +898,7 @@ export function generateSchedule(input) {
     matchCount,
     startIndex = 0,
     previousRounds = [],
+    partnerLocks = null,
   } = input;
 
   const roster = players.filter((player) => player && player.id);
@@ -629,6 +914,12 @@ export function generateSchedule(input) {
   const playCounts = computePlayCounts(previousRounds);
   const partnerCounts = buildPartnerCounts(previousRounds);
   const opponentCounts = buildOpponentCounts(previousRounds);
+  const lockInfo =
+    mode === "doubles"
+      ? normalizePartnerLocks(roster, partnerLocks)
+      : { pairs: [], freeAgents: [] };
+  const useLocks = lockInfo.pairs.length > 0;
+  const teamOpponentCounts = useLocks ? buildTeamOpponentCounts(previousRounds) : null;
   const baseRest = roster.length % perMatch;
   let rotation = startIndex * baseRest;
   let roundIndex = startIndex;
@@ -637,29 +928,50 @@ export function generateSchedule(input) {
 
   while (remaining > 0) {
     const matchesInRound = Math.min(perRound, remaining);
-    const restingCount = roster.length - matchesInRound * perMatch;
-    const resting = chooseResting(roster, restingCount, rankIndex, playCounts, rotation);
-    const active = roster
-      .filter((player) => !resting.has(player.id))
-      .sort((a, b) => byRank(a, b, rankIndex));
-
     const prefix = `r${roundIndex + 1}`;
-    const matches =
-      mode === "singles"
-        ? buildSinglesMatches(active, rankIndex, roundIndex, prefix, {
-            ratingAware,
-            strength,
-            opponentCounts,
-          })
-        : buildDoublesMatches(
-            active,
-            rankIndex,
-            strength,
-            ratingAware,
-            roundIndex,
-            partnerCounts,
-            prefix
-          );
+    let resting;
+    let matches;
+
+    if (useLocks) {
+      const plan = planLockedRound(
+        lockInfo.pairs,
+        lockInfo.freeAgents,
+        matchesInRound,
+        playCounts,
+        rotation
+      );
+      if (!plan) break;
+      resting = new Set(plan.resting);
+      matches = buildLockedDoublesMatches({
+        activePairs: plan.activePairs,
+        activeFree: plan.activeFree,
+        strength,
+        teamOpponentCounts,
+        prefix,
+      });
+    } else {
+      const restingCount = roster.length - matchesInRound * perMatch;
+      resting = chooseResting(roster, restingCount, rankIndex, playCounts, rotation);
+      const active = roster
+        .filter((player) => !resting.has(player.id))
+        .sort((a, b) => byRank(a, b, rankIndex));
+      matches =
+        mode === "singles"
+          ? buildSinglesMatches(active, rankIndex, roundIndex, prefix, {
+              ratingAware,
+              strength,
+              opponentCounts,
+            })
+          : buildDoublesMatches(
+              active,
+              rankIndex,
+              strength,
+              ratingAware,
+              roundIndex,
+              partnerCounts,
+              prefix
+            );
+    }
     if (matches.length === 0) break;
 
     generated.push({ index: roundIndex, matches, resting: [...resting] });
@@ -669,7 +981,7 @@ export function generateSchedule(input) {
       }
     }
 
-    rotation += restingCount;
+    rotation += resting.size;
     remaining -= matches.length;
     roundIndex += 1;
   }
@@ -692,6 +1004,7 @@ export function generateSchedule(input) {
  *   mode: MexicanoMode,
  *   seedOrder?: string[] | null,
  *   count?: number,
+ *   partnerLocks?: Array<[string, string] | { a: string, b: string }> | null,
  * }} input
  * @returns {MexicanoRound[]} ronde lama ditambah ronde baru
  */
@@ -702,6 +1015,7 @@ export function appendRounds(input) {
     mode,
     seedOrder = null,
     count = 1,
+    partnerLocks = null,
   } = input;
 
   const existing = Array.isArray(rounds) ? rounds : [];
@@ -725,6 +1039,7 @@ export function appendRounds(input) {
     matchCount: wanted,
     startIndex: nextIndex,
     previousRounds: existing,
+    partnerLocks,
   });
 
   // generateSchedule berhenti sendiri bila roster tidak bisa mengisi satu match
@@ -892,11 +1207,12 @@ export function isSwapSafe(savedRoundIndexes, editedRoundIndex) {
  *   roundIndex: number,
  *   fromId: string,
  *   toId: string,
+ *   partnerLocks?: Array<[string, string] | { a: string, b: string }> | null,
  * }} input
  * @returns {{ rounds: MexicanoRound[], seedOrder: string[] }}
  */
 export function regenerateAfterSwap(input) {
-  const { players, mode, seedOrder, rounds, roundIndex, fromId, toId } = input;
+  const { players, mode, seedOrder, rounds, roundIndex, fromId, toId, partnerLocks = null } = input;
   if (!rounds[roundIndex] || fromId === toId) {
     return { rounds, seedOrder };
   }
@@ -927,6 +1243,7 @@ export function regenerateAfterSwap(input) {
         matchCount: remaining,
         startIndex: roundIndex + 1,
         previousRounds: nextRounds,
+        partnerLocks,
       })
     );
   }

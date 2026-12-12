@@ -90,7 +90,7 @@ export function RatingCalculator({
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <Calculator className="h-4 w-4 text-matchpoin-navy" />
-          Kalkulator MPR Satu Laga
+          Kalkulator MPR
         </CardTitle>
         <p className="text-xs text-slate-500">
           Masukkan MPR kedua pemain dan pilih pemenang. Rumus Elo yang sama dipakai di

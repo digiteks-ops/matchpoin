@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getPlayerStats } from "@/lib/services/match-history-service";
+import { safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,7 @@ async function handle(_request: Request) {
     const stats = await getPlayerStats(user.id);
     return NextResponse.json({ success: true, stats });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Gagal memuat riwayat.";
+    const message = safeApiErrorMessage(err, "Gagal memuat riwayat.");
     console.error("Profile history error:", err);
     return NextResponse.json({ success: false, message }, { status: 400 });
   }

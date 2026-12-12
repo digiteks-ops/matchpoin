@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { cancelOpenMatch } from "@/lib/services/match-service";
-import { logError } from "@/lib/errors";
+import { logError, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +34,7 @@ export async function POST(
     await cancelOpenMatch(params.id, user.id, reason);
     return NextResponse.json({ success: true, message: "Pertandingan dibatalkan." });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Pertandingan gagal dibatalkan.";
+    const message = safeApiErrorMessage(err, "Pertandingan gagal dibatalkan.");
     logError("match.cancel", err, { matchId: params.id, userId: user.id });
     return NextResponse.json({ success: false, message }, { status: 400 });
   }

@@ -6,6 +6,8 @@ import {
   matchSharePath,
   matchShareUrl,
   normalizeReferralCode,
+  referralJoinPath,
+  referralJoinUrl,
   referralSignupPath,
   referralSignupUrl,
   resolveReferralOrigin,
@@ -29,6 +31,21 @@ test("referralSignupPath returns the register route", () => {
   assert.equal(referralSignupPath(""), "/register");
 });
 
+test("referralJoinPath hanya menandai tautan host sebagai auto-join", () => {
+  assert.equal(referralJoinPath("ab12cd"), "/r/AB12CD");
+  assert.equal(referralJoinPath("ab12cd", { autoJoin: true }), "/r/AB12CD?autoJoin=1");
+  assert.equal(referralJoinPath("ab12cd", { autoJoin: false }), "/r/AB12CD");
+  assert.equal(referralJoinPath(""), "/communities");
+  assert.equal(
+    referralJoinUrl("https://matchpoin.web.id/", "ab12cd"),
+    "https://matchpoin.web.id/r/AB12CD"
+  );
+  assert.equal(
+    referralJoinUrl("https://matchpoin.web.id/", "ab12cd", { autoJoin: true }),
+    "https://matchpoin.web.id/r/AB12CD?autoJoin=1"
+  );
+});
+
 test("referralSignupUrl joins the origin without duplicate slashes", () => {
   assert.equal(
     referralSignupUrl("https://matchpoin.app/", "ab12cd"),
@@ -37,13 +54,13 @@ test("referralSignupUrl joins the origin without duplicate slashes", () => {
   assert.equal(referralSignupUrl("", "ab12cd"), "/register?ref=AB12CD");
 });
 
-test("matchSharePath membawa referral tanpa menghilangkan tujuan laga", () => {
-  assert.equal(matchSharePath("abc-123", "ab12cd"), "/matches/abc-123?ref=AB12CD");
-  assert.equal(matchSharePath("abc-123", ""), "/matches/abc-123");
+test("matchSharePath membawa permohonan otomatis dan referral tanpa menghilangkan tujuan laga", () => {
+  assert.equal(matchSharePath("abc-123", "ab12cd"), "/matches/abc-123?join=1&ref=AB12CD");
+  assert.equal(matchSharePath("abc-123", ""), "/matches/abc-123?join=1");
   assert.equal(matchSharePath("", "ab12cd"), "");
   assert.equal(
     matchShareUrl("https://matchpoin.web.id/", "abc-123", "ab12cd"),
-    "https://matchpoin.web.id/matches/abc-123?ref=AB12CD"
+    "https://matchpoin.web.id/matches/abc-123?join=1&ref=AB12CD"
   );
 });
 

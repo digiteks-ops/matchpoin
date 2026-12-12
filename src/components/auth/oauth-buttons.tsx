@@ -180,7 +180,7 @@ export function OAuthButtons({ redirectTo = "/player", mode = "signin", referral
     }
   };
 
-  const label = mode === "signup" ? "Daftar" : "Masuk";
+  const label = mode === "signup" ? "Sign up with Google" : "Sign in with Google";
 
   return (
     <div className="space-y-3">
@@ -189,17 +189,17 @@ export function OAuthButtons({ redirectTo = "/player", mode = "signin", referral
         <Button
           type="button"
           variant="outline"
-          className="w-full justify-start gap-2"
+          className="w-full justify-center gap-2"
           disabled={isLoading !== null}
           onClick={() => handleOAuth("google")}
           title={
             enabled.google === false
               ? "Provider Google belum diaktifkan di Supabase"
-              : "Lanjutkan dengan Google"
+              : "Continue with Google"
           }
         >
           <GoogleLogo />
-          {label} dengan Google
+          {label}
         </Button>
       </div>
 

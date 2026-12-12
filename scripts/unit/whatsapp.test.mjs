@@ -67,7 +67,7 @@ test("grup WhatsApp liga memakai tautan yang diminta", () => {
   assert.equal(LEAGUE_WHATSAPP_GROUP_URL, "https://chat.whatsapp.com/Lea6qDW5yuNAU5YruHALTV");
 });
 
-test("pesan tantangan memuat lawan, jadwal, dan tautan match", () => {
+test("pesan ajakan sparring memuat sparring, jadwal, dan tautan match", () => {
   const message = buildChallengeMessage({
     hostName: "Andi Pratama",
     matchTitle: "Sparring Sabtu Pagi",
@@ -80,7 +80,7 @@ test("pesan tantangan memuat lawan, jadwal, dan tautan match", () => {
     groupUrl: LEAGUE_WHATSAPP_GROUP_URL,
   });
 
-  assert.match(message, /Andi Pratama menantang Anda/);
+  assert.match(message, /Andi Pratama mengajak Anda sparring/);
   assert.match(message, /Sparring Sabtu Pagi/);
   assert.match(message, /2027-01-09 pukul 07:30/);
   assert.match(message, /Lapangan Banteng/);
@@ -155,16 +155,13 @@ test("pendaftaran liga menyimpan nomor WhatsApp yang sudah dinormalkan", () => {
   assert.equal(isValidWhatsapp("0812-3456-7890"), true);
 });
 
-test("formulir pendaftaran liga mengirim nomor WhatsApp", async () => {
+test("formulir pendaftaran liga tidak lagi dikirim dari halaman klasemen", async () => {
   const league = await read("src/app/tournament/daftar/page.tsx");
-  const route = await read("src/app/api/tournaments/register/route.ts");
 
-  assert.match(league, /whatsappNumber/);
-  assert.match(league, /isValidWhatsapp\(/);
-  assert.match(league, /LEAGUE_WHATSAPP_GROUP_URL/);
-  // API menolak payload tanpa nomor dan menyimpannya ke profil.
-  assert.match(route, /whatsappNumber/);
-  assert.match(route, /from\("users"\)\.update\(\{ phone: whatsappNumber \}\)/);
+  // Turnamen tanpa pendaftaran khusus: halaman klasemen hanya menampilkan peserta.
+  assert.doesNotMatch(league, /whatsappNumber/);
+  assert.doesNotMatch(league, /isValidWhatsapp\(/);
+  assert.doesNotMatch(league, /api\/tournaments\/register/);
 });
 
 test("halaman turnamen tidak lagi memuat formulir pendaftaran", async () => {
@@ -209,9 +206,12 @@ test("upload foto bukti memakai route privat dan object key", async () => {
 test("tombol floating chat admin terpasang di layout", async () => {
   const layout = await read("src/app/layout.tsx");
   const float = await read("src/components/layout/whatsapp-float.tsx");
+  const css = await read("src/app/globals.css");
   assert.match(layout, /<WhatsappFloat \/>/);
   assert.match(float, /adminWhatsappUrl\(/);
-  assert.match(float, /fixed bottom-/);
+  // Offset vertikal ditetapkan .fab-wa agar tidak menumpuk FAB chat.
+  assert.match(float, /fab-wa fixed right-4/);
+  assert.match(css, /\.fab-wa\s*\{[^}]*bottom:/);
 });
 
 test("notifikasi WhatsApp dikirim ke lawan saat host menantang", async () => {

@@ -7,6 +7,7 @@ import {
 } from "@/lib/mysql/competition-registration-core.mjs";
 import { todayInPlatformTimeZone } from "@/lib/utils";
 import { logError } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { LEAGUE_WHATSAPP_GROUP_URL } from "@/lib/notifications/whatsapp-core.mjs";
 import {
   notifyAdminsPendingRegistration,
@@ -223,6 +224,10 @@ export async function POST(request: Request) {
       { status: 401 }
     );
   }
+
+  // Rate limit (audit Phase 1): pendaftaran menulis baris + notifikasi admin.
+  const limited = await enforceRateLimit(`tournament-register:${user.id}`, 5, 600);
+  if (limited) return limited;
 
   let payload: unknown;
   try {

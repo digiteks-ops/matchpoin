@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { invitePlayerToMatch } from "@/lib/services/invite-service";
-import { ERROR_INVITE, logError, toUserMessage } from "@/lib/errors";
+import { ERROR_INVITE, logError, toUserMessage, safeApiErrorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +37,7 @@ export async function POST(
   } catch (err) {
     logError("invite.send", err, { matchId: params.id, inviteeId: payload.inviteeId });
     return NextResponse.json(
-      { success: false, message: err instanceof Error ? err.message : ERROR_INVITE },
+      { success: false, message: safeApiErrorMessage(err, ERROR_INVITE) },
       { status: 400 }
     );
   }

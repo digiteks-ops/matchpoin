@@ -32,8 +32,8 @@ export default async function CommunitiesPage() {
   }
 
   return (
-    <div className="flex-1 bg-court py-8 md:py-12">
-      <div className="page-shell space-y-6">
+    <div className="flex-1 bg-court py-4 md:py-12">
+      <div className="page-shell space-y-4 md:space-y-6">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-3 py-1 font-display text-xs font-semibold uppercase tracking-[0.14em] text-ink">
             <Users className="h-3.5 w-3.5 text-win" />
@@ -70,7 +70,7 @@ export default async function CommunitiesPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
             {communities.map((community) => (
               <Card
                 key={community.id}
@@ -99,7 +99,7 @@ export default async function CommunitiesPage() {
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent className="flex flex-1 flex-col justify-between gap-4">
+                <CardContent className="flex flex-1 flex-col justify-between gap-3 sm:gap-4">
                   <p className="line-clamp-3 text-xs leading-relaxed text-slate-600">
                     {community.description ||
                       "Komunitas ini belum menambahkan deskripsi."}

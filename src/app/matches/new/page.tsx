@@ -89,8 +89,8 @@ export default async function NewMatchPage({
   const inviteName = inviteProfileResult.data?.display_name ?? undefined;
 
   return (
-    <div className="flex-1 bg-slate-50 py-8 md:py-12">
-      <div className="page-shell space-y-6 px-4 sm:px-6">
+    <div className="flex-1 bg-slate-50 py-4 md:py-12">
+      <div className="page-shell space-y-4 md:space-y-6 px-4 sm:px-6">
         <div className="flex items-center justify-between">
           <Link
             href={inviteUserId ? `/players/${inviteUserId}` : "/matches"}
@@ -102,17 +102,17 @@ export default async function NewMatchPage({
           <span className="text-xs text-slate-400">
             {isHost && communityOptions.length > 0
               ? `${communityOptions.length} komunitas dikelola`
-              : "Atur jadwal tandingmu"}
+              : "Atur jadwal sparringmu"}
           </span>
         </div>
 
         <div>
           <h1 className="font-heading text-3xl font-extrabold tracking-tight text-slate-900">
-            {inviteUserId ? "Undang Bertanding" : "Buat Pertandingan"}
+            {inviteUserId ? "Ajak Sparring" : "Buat Pertandingan"}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             {inviteUserId
-              ? "Tentukan jadwal dan lokasi lapangan, lalu undangan dikirim otomatis."
+              ? "Tentukan jadwal dan lokasi lapangan, lalu ajakan sparring dikirim otomatis."
               : "Tentukan jenis, mode, lokasi, dan jadwal. Pemain lain dapat melihat dan mengajukan diri."}
           </p>
         </div>

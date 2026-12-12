@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { getPlatformAccountId } from "@/lib/community/platform-account";
 import {
   notifyCommunityHostDecision,
   notifyCommunityHostRequest,
@@ -610,7 +611,12 @@ export async function decideHostRequest(input: {
   );
 
   if (error) {
-    const message = error.message?.replace(/^.*?:\s*/, "") ?? "";
+    // RPC ini melempar pesan Indonesia yang sudah ditulis untuk admin
+    // (migrasi 00065: "Hanya host utama komunitas yang dapat memutuskan
+    // pengajuan ini." dsb). Pre-fix code membuang prefix "NNNNN: " agar pesan
+    // RPC tampil utuh; jangan pakai safeApiErrorMessage di sini karena pesan
+    // ramah tidak mengandung pola DB — cukup ambil apa adanya.
+    const message = error.message?.replace(/^[0-9A-Z]{4,10}:\s*/i, "") ?? "";
     throw new HostRequestError(message || "Keputusan pengajuan host gagal disimpan.");
   }
 
@@ -738,12 +744,14 @@ export async function listCommunitiesForAdmin(): Promise<AdminCommunityRow[]> {
   if (rows.length === 0) return [];
 
   const ids = rows.map((row) => row.id);
+  const platformUserId = await getPlatformAccountId();
+  const memberCountQuery = client
+    .from("community_members")
+    .select("community_id")
+    .in("community_id", ids)
+    .eq("status", "approved");
   const [membersResult, hostsResult] = await Promise.all([
-    client
-      .from("community_members")
-      .select("community_id")
-      .in("community_id", ids)
-      .eq("status", "approved"),
+    platformUserId ? memberCountQuery.neq("user_id", platformUserId) : memberCountQuery,
     client.from("community_hosts").select("community_id").in("community_id", ids),
   ]);
 

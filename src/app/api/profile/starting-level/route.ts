@@ -7,19 +7,14 @@ import { mprInitialRating } from "@/lib/rating/mpr-core.mjs";
 
 export const dynamic = "force-dynamic";
 
-// Kategori MPR terbaru: hanya novice/beginner/intermediate/advanced yang bisa
-// dipilih saat mendaftar. Nilai lama (low-intermediate/upper-intermediate/
-// newbie/competitive/expert) tetap diterima agar akun lama tetap valid.
+// Lima kategori MPR yang sah. Nilai lama (newbie, low-intermediate, competitive,
+// expert) sudah tidak dipakai; baris lama dinormalkan oleh migrasi 00091.
 const LEVELS = [
   "novice",
   "beginner",
   "intermediate",
-  "advanced",
-  "low-intermediate",
   "upper-intermediate",
-  "newbie",
-  "competitive",
-  "expert",
+  "advanced",
 ] as const;
 type Level = (typeof LEVELS)[number];
 
@@ -29,10 +24,18 @@ function parseLevel(value: unknown): Level | null {
     : null;
 }
 
+function parseRole(value: unknown): "player" | "host" | null {
+  return value === "player" || value === "host" ? value : null;
+}
+
 /**
  * Menetapkan MPR awal tepat satu kali. Nilai rating berasal dari kategori yang
  * dipilih (Novice 1.500 … Advanced 4.000, default 1.500). Trigger database
  * menjaga aturan "sekali" lewat player_ratings.starting_rating_set_at.
+ *
+ * Opsional `role` dipakai alur OAuth (Google): pilihan "host" dicatat sebagai
+ * pengajuan pending, sama seperti pendaftaran email. Role host tetap menunggu
+ * persetujuan Super Admin.
  */
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -57,6 +60,8 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+
+  const role = parseRole((payload as { role?: unknown } | null)?.role);
 
   const supabase = createClient();
   const { data: rating, error: ratingError } = await supabase
@@ -103,6 +108,26 @@ export async function POST(request: Request) {
       { success: false, message: "Gagal menyimpan kategori awal." },
       { status: 500 }
     );
+  }
+
+  // Pilihan "host" dicatat sebagai pengajuan pending: role host tetap harus
+  // disetujui Super Admin, sama seperti pendaftaran lewat formulir email.
+  if (role === "host" && admin) {
+    const { error: hostError } = await admin.from("host_applications").upsert(
+      {
+        user_id: user.id,
+        status: "pending",
+        note: "Pendaftaran host menunggu persetujuan Super Admin",
+      },
+      { onConflict: "user_id", ignoreDuplicates: true }
+    );
+    if (hostError) {
+      logError("starting-level.host_application", hostError, { userId: user.id });
+      return NextResponse.json(
+        { success: false, message: "Gagal menyimpan pengajuan host." },
+        { status: 500 }
+      );
+    }
   }
 
   const { error: updateError } = await writer
