@@ -418,7 +418,12 @@ export function MatchBrowser({
 
 function MatchCard({ match }: { match: MatchListItem }) {
   const isFull = match.currentPlayers >= match.maxPlayers;
-  const hostName = match.communityName?.trim() || match.organizerName;
+  const organizerName = match.organizerName?.trim() || "Penyelenggara";
+  const communityName = match.communityName?.trim() || null;
+  // Komunitas tetap jadi identitas utama; nama host ditambahkan agar peserta
+  // tahu siapa yang membuka slot. Laga perorangan hanya menampilkan nama host.
+  const hostLabel = communityName ? `${communityName} · ${organizerName}` : organizerName;
+  const avatarName = communityName ?? organizerName;
 
   return (
     <Link
@@ -430,26 +435,26 @@ function MatchCard({ match }: { match: MatchListItem }) {
         {match.communityLogoUrl ? (
           <CommunityLogo
             src={match.communityLogoUrl}
-            name={hostName}
+            name={avatarName}
             size="sm"
             className="h-8 w-8 rounded-full sm:h-9 sm:w-9"
           />
         ) : match.organizerAvatarUrl ? (
           <Image
             src={match.organizerAvatarUrl}
-            alt={hostName}
+            alt={avatarName}
             width={32}
             height={32}
             className="h-8 w-8 rounded-full border border-slate-200 object-cover sm:h-9 sm:w-9"
           />
         ) : (
-          <CommunityLogo name={hostName} size="sm" className="h-8 w-8 rounded-full sm:h-9 sm:w-9" />
+          <CommunityLogo name={avatarName} size="sm" className="h-8 w-8 rounded-full sm:h-9 sm:w-9" />
         )}
       </div>
 
       <div className="min-w-0 flex-1">
         <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-          {hostName}
+          {hostLabel}
         </p>
         <h3 className="mt-0.5 truncate font-heading text-sm font-bold leading-snug text-ink sm:text-base">
           {match.title}

@@ -16,7 +16,6 @@ import {
   Swords,
 } from "lucide-react";
 import { RATING_TIERS } from "@/lib/rating/rating-tier-core.mjs";
-import { SocialLinks } from "@/components/layout/social-links";
 import { getHomeSchedule } from "@/lib/services/home-schedule-service";
 
 // Beranda dirender per permintaan (bukan statis). Pembacaan jadwalnya sendiri
@@ -373,9 +372,9 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Guest Callout & Social */}
+      {/* Guest Callout */}
       <section className="border-b border-line bg-court py-8">
-        <div className="page-shell space-y-8">
+        <div className="page-shell">
           <div className="grid gap-5 rounded-xl border border-line bg-paper p-5 sm:p-8 md:grid-cols-[1.4fr_1fr] md:items-center">
             <div className="min-w-0 space-y-3">
               <p className="eyebrow">Gabung komunitas</p>
@@ -410,16 +409,6 @@ export default async function HomePage() {
                 </Button>
               </Link>
             </div>
-          </div>
-
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="font-heading text-base font-bold text-ink">Ikuti kami</h2>
-              <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-                Update pertandingan, turnamen, dan komunitas tenis terbaru.
-              </p>
-            </div>
-            <SocialLinks variant="light" />
           </div>
         </div>
       </section>
